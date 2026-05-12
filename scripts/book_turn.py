@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Run one minimal OpenAI-powered book evolution turn.
+"""Run one minimal provider-powered book evolution turn.
 
 The model is intentionally constrained to return structured JSON. This script
-then applies only safe file writes inside the book project.
+then applies only safe file writes inside the book project. The public entrypoint
+is provider-agnostic; provider-specific API code lives behind MODEL_PROVIDER.
 """
 
 from __future__ import annotations
@@ -16,8 +17,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path.cwd()
-MODEL = os.environ.get("OPENAI_MODEL", "codex-5.3")
-API_KEY = os.environ.get("OPENAI_API_KEY")
+PROVIDER = os.environ.get("MODEL_PROVIDER", "openai").lower()
+MODEL = os.environ.get("MODEL_NAME") or os.environ.get("OPENAI_MODEL", "codex-5.3")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 ALLOWED_PREFIXES = (
     "book/",
@@ -98,7 +100,7 @@ Keep total output modest. Prefer 1-3 file writes.
 
 
 def call_openai(prompt: str) -> str:
-    if not API_KEY:
+    if not OPENAI_API_KEY:
         raise SystemExit("OPENAI_API_KEY is not set. Add it as a GitHub secret or environment variable.")
 
     payload = {
@@ -110,7 +112,7 @@ def call_openai(prompt: str) -> str:
         "https://api.openai.com/v1/responses",
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {API_KEY}",
+            "Authorization": f"Bearer {OPENAI_API_KEY}",
             "Content-Type": "application/json",
         },
         method="POST",
@@ -195,13 +197,20 @@ def prepend_journal(day: str, result: dict, written: list[str]) -> None:
         journal.write_text("# Journal\n\n" + entry + old, encoding="utf-8")
 
 
+def call_model(prompt: str) -> str:
+    if PROVIDER == "openai":
+        return call_openai(prompt)
+    raise SystemExit(f"Unsupported MODEL_PROVIDER={PROVIDER!r}. Supported providers: openai")
+
+
 def main() -> None:
     day = read_text("DAY_COUNT", 100).strip() or "0"
     prompt = build_prompt(day)
-    raw = call_openai(prompt)
+    raw = call_model(prompt)
     result = parse_json(raw)
     written = write_files(result)
     prepend_journal(day, result, written)
+    print(f"Provider: {PROVIDER}")
     print(f"Model: {MODEL}")
     print(f"Summary: {result.get('summary', '(none)')}")
     print("Written files:")
