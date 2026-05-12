@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path.cwd()
 PROVIDER = os.environ.get("MODEL_PROVIDER", "openai").lower()
-MODEL = os.environ.get("MODEL_NAME") or os.environ.get("OPENAI_MODEL", "codex-5.3")
+MODEL = os.environ.get("MODEL_NAME") or os.environ.get("OPENAI_MODEL", "gpt-5.3-codex")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 ALLOWED_PREFIXES = (
