@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Lint evolve heredocs
+        run: python3 scripts/lint_evolve_heredocs.py
+      - name: Format check
+        run: cargo fmt -- --check
+      - name: Build
+        run: cargo build
+      - name: Test
+        run: cargo test

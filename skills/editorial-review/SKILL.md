@@ -1,0 +1,27 @@
+---
+name: editorial-review
+description: Review chapters, drafts, outline, argument flow, evidence quality, style, and revision priorities.
+tools: [bash, read_file, write_file, edit_file]
+origin: creator
+---
+
+# Editorial Review
+
+Use this skill when evaluating existing book material.
+
+## Responsibilities
+
+- Identify unclear argumentation.
+- Find missing evidence and weak transitions.
+- Detect repetition and scope drift.
+- Propose concrete revisions.
+- Store review notes in `book/reviews/`.
+
+## Review checklist
+
+- What is the section trying to do?
+- Does it serve the thesis?
+- Is the reader oriented?
+- Are claims supported?
+- Are transitions clear?
+- What is the smallest useful revision?

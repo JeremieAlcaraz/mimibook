@@ -1,0 +1,12 @@
+[package]
+name = "book-sprout"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal autonomous agent template"
+license = "MIT"
+
+[[bin]]
+name = "book-sprout"
+path = "src/main.rs"
+
+[dependencies]

@@ -1,0 +1,33 @@
+name: Skill Evolution
+
+on:
+  schedule:
+    - cron: '30 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: evolution
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  skill-evolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure git
+        run: |
+          git config user.name "template-agent[bot]"
+          git config user.email "template-agent[bot]@users.noreply.github.com"
+      - name: Run skill evolution
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: ./scripts/skill_evolve.sh
+      - name: Push changes
+        run: git push || true
