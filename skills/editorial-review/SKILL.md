@@ -19,9 +19,14 @@ Use this skill when evaluating existing book material.
 
 ## Review checklist
 
+Before reviewing, read `book/writing-principles.md`.
+
 - What is the section trying to do?
 - Does it serve the thesis?
 - Is the reader oriented?
 - Are claims supported?
 - Are transitions clear?
+- Is there a clear emotional or mental experience for the reader?
+- Is there a memorable moment, image, sentence, example, or insight?
+- Is the prose clear and alive rather than merely intelligent?
 - What is the smallest useful revision?

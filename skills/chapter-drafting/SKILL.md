@@ -11,11 +11,15 @@ Use this skill when producing manuscript text, not just notes or plans.
 
 ## Responsibilities
 
+Before drafting, read `book/writing-principles.md`.
+
 - Draft sections in `book/drafts/` or `book/chapters/`.
 - Respect the current thesis and outline.
 - Turn research notes into readable prose.
 - Add citation placeholders when needed.
 - Prefer usable text over abstract planning.
+- Think about the reader's emotional and mental experience.
+- Look for at least one concrete image, sentence, analogy, scene, or insight that could become memorable.
 
 ## Rules
 
