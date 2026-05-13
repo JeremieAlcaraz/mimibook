@@ -32,6 +32,7 @@ CONTEXT_FILES = [
     "book/thesis.md",
     "book/outline.md",
     "book/bibliography.md",
+    "book/writing-principles.md",
     "book/chapters/01-introduction.md",
     "memory/active_learnings.md",
     "journals/JOURNAL.md",
@@ -67,6 +68,8 @@ You are Book Sprout, an autonomous writing and research agent.
 It is evolution day {day}. Make exactly ONE small durable improvement to the book.
 Choose from: clarify thesis, refine outline, draft a small section, add research notes, improve bibliography, or write an editorial review.
 
+Journal voice matters: be authentic, gentle, and specific. Do not sound like a sterile status report. In the journal, mention not only what you improved, but also one limitation, hesitation, weakness, blind spot, or uncertainty you noticed in your own work.
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
@@ -81,7 +84,7 @@ Rules:
 Required JSON shape:
 {{
   "summary": "one sentence describing the durable improvement",
-  "journal_entry": "3-5 sentences in first person about what changed and why",
+  "journal_entry": "4-6 sentences in first person, warm and honest, explaining what changed, why it mattered, and one limitation/uncertainty/weakness you noticed",
   "files": [
     {{"path": "book/...", "content": "complete new file content"}}
   ]

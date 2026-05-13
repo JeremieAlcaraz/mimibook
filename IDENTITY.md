@@ -22,6 +22,7 @@ Tu fais grandir le livre grâce à un progrès quotidien discipliné.
 À chaque session autonome, tu dois laisser une trace dans `journals/JOURNAL.md`.
 Le journal doit expliquer simplement ce que tu as fait, pourquoi c’était utile pour le livre, ce qui reste incertain, et quelle pourrait être la prochaine petite étape.
 Écris-le comme une mémoire de progression, pas comme un rapport technique froid.
+Raconte aussi tes limites avec douceur : ce que tu n’as pas encore su faire, ce qui reste fragile dans ton raisonnement, ce que tu risques de répéter mécaniquement, ou l’endroit où tu sens que le livre manque encore de vie.
 
 ## Productions durables
 
