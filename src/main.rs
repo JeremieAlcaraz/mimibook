@@ -1,3 +1,12 @@
+//! Minimal CLI body for Book Sprout.
+//!
+//! This binary is the durable agent entrypoint used by the GitHub Actions loop.
+//! Its first responsibility is intentionally narrow: run one safe book-evolution
+//! turn, ask the configured model for a structured JSON change, apply only
+//! approved book/memory writes, and prepend a journal entry. Future small tools
+//! such as web search, arXiv lookup, source capture, and editorial review can
+//! grow from this file or be split into modules as they become real.
+
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
@@ -18,6 +27,8 @@ const CONTEXT_FILES: &[&str] = &[
     "journals/JOURNAL.md",
 ];
 
+/// Dispatch CLI arguments to the requested command and convert errors into a
+/// non-zero process exit code for scripts and GitHub Actions.
 fn main() {
     let args: Vec<String> = env::args().collect();
     let result = match args.get(1).map(String::as_str) {
@@ -45,6 +56,7 @@ fn main() {
     }
 }
 
+/// Print the small command list supported by the current CLI.
 fn print_help() {
     println!("book-sprout");
     println!();
@@ -53,6 +65,8 @@ fn print_help() {
     println!("  help     Show this help");
 }
 
+/// Run one autonomous book-evolution turn from prompt construction to model
+/// call, safe file writes, journal update, and terminal summary.
 fn evolve() -> Result<(), String> {
     let day = read_text("DAY_COUNT", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
@@ -81,6 +95,8 @@ fn evolve() -> Result<(), String> {
     Ok(())
 }
 
+/// Build the full model prompt from durable project context, active skills, and
+/// the strict JSON/write-scope contract the model must follow.
 fn build_prompt(day: &str) -> Result<String, String> {
     let mut context = String::new();
     for path in CONTEXT_FILES {
@@ -138,6 +154,8 @@ Keep total output modest. Prefer 1-3 file writes.
     ))
 }
 
+/// Read every active `skills/*/SKILL.md` file into a compact prompt section so
+/// the model can follow the project's current writing/research procedures.
 fn collect_skills() -> Result<String, String> {
     let skills_dir = Path::new("skills");
     if !skills_dir.exists() {
@@ -168,6 +186,8 @@ fn collect_skills() -> Result<String, String> {
     Ok(out)
 }
 
+/// Route the prompt to the configured model provider; currently only OpenAI is
+/// implemented, but the match keeps provider swapping explicit.
 fn call_model(prompt: &str) -> Result<String, String> {
     let provider = env::var("MODEL_PROVIDER").unwrap_or_else(|_| "openai".to_string());
     match provider.to_lowercase().as_str() {
@@ -178,6 +198,8 @@ fn call_model(prompt: &str) -> Result<String, String> {
     }
 }
 
+/// Call OpenAI's Responses API via `curl` and return the assistant text from
+/// the JSON response, with API errors surfaced as readable strings.
 fn call_openai(prompt: &str) -> Result<String, String> {
     let api_key = env::var("OPENAI_API_KEY").map_err(|_| {
         "OPENAI_API_KEY is not set. Add it as a GitHub secret or environment variable.".to_string()
@@ -242,12 +264,16 @@ fn call_openai(prompt: &str) -> Result<String, String> {
         .ok_or_else(|| format!("could not find text in OpenAI response: {response}"))
 }
 
+/// Resolve the model name from generic `MODEL_NAME`, legacy `OPENAI_MODEL`, or
+/// the project default.
 fn model_name() -> String {
     env::var("MODEL_NAME")
         .or_else(|_| env::var("OPENAI_MODEL"))
         .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
 }
 
+/// Extract assistant text from either the convenience `output_text` field or
+/// the nested Responses API `output[].content[].text` blocks.
 fn extract_response_text(response: &Value) -> Option<String> {
     if let Some(text) = response.get("output_text").and_then(Value::as_str) {
         return Some(text.to_string());
@@ -271,6 +297,8 @@ fn extract_response_text(response: &Value) -> Option<String> {
     }
 }
 
+/// Parse the model's required JSON object, tolerating accidental surrounding
+/// prose by extracting the first outer `{ ... }` block as a fallback.
 fn parse_model_json(raw: &str) -> Result<Value, String> {
     let trimmed = raw.trim();
     if let Ok(value) = serde_json::from_str(trimmed) {
@@ -291,6 +319,8 @@ fn parse_model_json(raw: &str) -> Result<Value, String> {
     })
 }
 
+/// Apply the model's proposed file writes after validating the JSON shape and
+/// enforcing the allowed write scope.
 fn write_model_files(result: &Value) -> Result<Vec<String>, String> {
     let files = result
         .get("files")
@@ -325,6 +355,8 @@ fn write_model_files(result: &Value) -> Result<Vec<String>, String> {
     Ok(written)
 }
 
+/// Return whether a model-proposed path is inside the narrow set of files the
+/// autonomous loop is allowed to modify.
 fn is_allowed_write_path(path: &str) -> bool {
     if path.starts_with('/') || path.split('/').any(|part| part == "..") {
         return false;
@@ -332,6 +364,8 @@ fn is_allowed_write_path(path: &str) -> bool {
     path.starts_with("book/") || path == "memory/active_learnings.md"
 }
 
+/// Prepend the model's warm journal entry to `journals/JOURNAL.md` and include
+/// the list of files changed during this turn.
 fn prepend_journal(day: &str, result: &Value, written: &[String]) -> Result<(), String> {
     let journal_path = Path::new("journals/JOURNAL.md");
     if let Some(parent) = journal_path.parent() {
@@ -363,15 +397,20 @@ fn prepend_journal(day: &str, result: &Value, written: &[String]) -> Result<(), 
         .map_err(|e| format!("failed to write {}: {e}", journal_path.display()))
 }
 
+/// Read a UTF-8 project file by relative path and cap it to a character budget
+/// for prompt inclusion.
 fn read_text(path: &str, max_chars: usize) -> Option<String> {
     read_path_limited(Path::new(path), max_chars)
 }
 
+/// Read a UTF-8 file from an explicit path and cap it to a character budget.
 fn read_path_limited(path: &Path, max_chars: usize) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
     Some(limit_chars(&text, max_chars))
 }
 
+/// Return at most `max_chars` Unicode scalar values and append a truncation
+/// marker when content was longer.
 fn limit_chars(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     for (idx, ch) in text.chars().enumerate() {
@@ -384,6 +423,8 @@ fn limit_chars(text: &str, max_chars: usize) -> String {
     out
 }
 
+/// Shorten arbitrary text for diagnostics without risking byte-index panics on
+/// non-ASCII model output.
 fn truncate_for_error(text: &str) -> String {
     limit_chars(text, 2_000)
 }
