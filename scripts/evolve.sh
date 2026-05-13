@@ -12,10 +12,10 @@ cargo fmt
 cargo build
 cargo test
 
-# Run one constrained provider-powered book turn. The Python harness asks the
+# Run one constrained provider-powered book turn. The Rust CLI asks the
 # configured model for structured JSON, writes only approved book/memory paths,
 # and adds a journal entry.
-python3 scripts/book_turn.py
+cargo run -- evolve
 
 # Verify again after model-written changes.
 cargo fmt
