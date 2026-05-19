@@ -1,9 +1,5 @@
 # Skill Evolution Journal
 
-## Cycle placeholder
+No real skill evolution cycle has been applied yet.
 
-No skill mutation yet. Replace scripts/skill_evolve.sh with your real meta-evolution loop.
-
-## Cycle placeholder
-
-No skill mutation yet. Replace scripts/skill_evolve.sh with your real meta-evolution loop.
+The previous placeholder cycle mechanism has been disabled. Future entries must describe a concrete skill mutation, why it improves future agent behavior, and one remaining limitation or uncertainty.

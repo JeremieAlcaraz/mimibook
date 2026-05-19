@@ -1,0 +1,74 @@
+# Skill Evolution Contract
+
+The skill evolution loop improves the agent's procedural skills only when it can make a small, durable, behavior-changing mutation. It must skip cleanly rather than create placeholder commits.
+
+## Cycle inputs
+
+A cycle may inspect:
+
+- `skills/*/SKILL.md`
+- `skills/_journal.md`
+- recent project journal entries and memory files when they explain repeated agent behavior
+- repository checks needed to validate the mutation
+
+## Required cycle output
+
+A successful cycle must produce a structured result with these fields:
+
+```json
+{
+  "target_skill": "skills/<name>/SKILL.md",
+  "observed_gap": "specific weakness, ambiguity, or repeated failure in the current skill",
+  "mutation_summary": "one sentence describing the behavior-changing improvement",
+  "strong_idea_title": "English Title Case, short, idea-focused title for the improvement",
+  "journal_entry": "short note explaining what changed, why it helps, and one limitation or uncertainty",
+  "files": [
+    {"path": "skills/<name>/SKILL.md", "content": "complete updated file content"}
+  ]
+}
+```
+
+## Success criteria
+
+A cycle is successful only if all of these are true:
+
+1. It targets exactly one skill.
+2. It changes future agent behavior, not just formatting or wording preference.
+3. It writes only allowed paths:
+   - `skills/<target-skill>/SKILL.md`
+   - `skills/_journal.md`
+   - future contract or test files explicitly added by an implementation issue
+4. It adds a meaningful journal entry when a real mutation is applied.
+5. Repository checks pass before commit.
+
+## Mandatory skip cases
+
+The cycle must exit without committing when:
+
+- no concrete skill weakness is found;
+- the proposed mutation is cosmetic only;
+- the proposed output is invalid or incomplete;
+- the only changed file would be `.skill_evolve_counter`;
+- the only journal text would be a placeholder;
+- validation checks fail.
+
+## Human-facing title rules
+
+Skill evolution commit titles must describe the strongest idea created by the mutation. They must not describe how the action was produced.
+
+Good examples:
+
+- `skill-evolve: Teach Research Notes To Reject Weak Sources`
+- `skill-evolve: Make Journal Voice Admit Uncertainty`
+
+Forbidden in human-facing titles:
+
+- placeholder wording;
+- vendor names;
+- infrastructure labels;
+- tool names;
+- generic process phrases like `cycle`, `run`, or `update skills`.
+
+## Current implementation status
+
+The real mutation loop is not implemented yet. Until it is, `scripts/skill_evolve.sh` must treat threshold-triggered runs as a clean skip and must not modify the repository.
