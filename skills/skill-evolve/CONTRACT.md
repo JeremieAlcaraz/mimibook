@@ -71,4 +71,4 @@ Forbidden in human-facing titles:
 
 ## Current implementation status
 
-The targeted mutation loop exists and may write one validated skill mutation to the working tree. Commit gating and counter reset are intentionally deferred to the validation issue: until then, `scripts/skill_evolve.sh` must not commit automatically.
+The targeted mutation loop exists and may write one validated skill mutation plus a meaningful skill journal entry. `scripts/skill_evolve.sh` commits only after repository checks pass, both the skill and journal changed, and the counter can be reset after the validated mutation.
