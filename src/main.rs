@@ -74,7 +74,9 @@ fn evolve() -> Result<(), String> {
     let raw = call_model(&prompt)?;
     let result = parse_model_json(&raw)?;
     let written = write_model_files(&result)?;
-    prepend_journal(day, &result, &written)?;
+    let day_title = format_day_title(day, &result);
+    write_commit_title(&day_title)?;
+    prepend_journal(day, &day_title, &result, &written)?;
 
     println!(
         "Provider: {}",
@@ -135,6 +137,7 @@ Rules:
 Required JSON shape:
 {{
   "summary": "one sentence describing the durable improvement",
+  "zettel_title": "English Title Case, at most 15 words, capturing the strongest idea created by this action, not how the action was produced",
   "journal_entry": "4-6 sentences in first person, warm and honest, explaining what changed, why it mattered, and one limitation/uncertainty/weakness you noticed",
   "files": [
     {{"path": "book/...", "content": "complete new file content"}}
@@ -364,9 +367,78 @@ fn is_allowed_write_path(path: &str) -> bool {
     path.starts_with("book/") || path == "memory/active_learnings.md"
 }
 
+/// Build the shared Day heading used by both the journal and the git commit.
+fn format_day_title(day: &str, result: &Value) -> String {
+    let raw = result
+        .get("zettel_title")
+        .and_then(Value::as_str)
+        .or_else(|| result.get("summary").and_then(Value::as_str))
+        .unwrap_or("Small Durable Book Improvement");
+    let title = title_case_limited(raw, 15);
+    format!("Day {day} : {title}")
+}
+
+/// Persist the commit subject for the shell harness without adding tracked files.
+fn write_commit_title(title: &str) -> Result<(), String> {
+    let path = Path::new("target/evolve_commit_title");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+    }
+    fs::write(path, format!("{}\n", title.trim()))
+        .map_err(|e| format!("failed to write {}: {e}", path.display()))
+}
+
+/// Convert a model title into a compact English title-case sentence capped by words.
+fn title_case_limited(raw: &str, max_words: usize) -> String {
+    let banned = [
+        "openai",
+        "chatgpt",
+        "gpt",
+        "claude",
+        "anthropic",
+        "provider",
+        "model",
+    ];
+    let words: Vec<String> = raw
+        .split_whitespace()
+        .filter_map(|word| {
+            let trimmed = word
+                .trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '\'')
+                .trim_matches(':');
+            let lower = trimmed.to_lowercase();
+            if trimmed.is_empty() || banned.iter().any(|banned_word| lower.contains(banned_word)) {
+                None
+            } else {
+                Some(title_case_word(trimmed))
+            }
+        })
+        .take(max_words)
+        .collect();
+
+    if words.is_empty() {
+        "Small Durable Book Improvement".to_string()
+    } else {
+        words.join(" ")
+    }
+}
+
+fn title_case_word(word: &str) -> String {
+    let mut chars = word.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
+        None => String::new(),
+    }
+}
+
 /// Prepend the model's warm journal entry to `journals/JOURNAL.md` and include
 /// the list of files changed during this turn.
-fn prepend_journal(day: &str, result: &Value, written: &[String]) -> Result<(), String> {
+fn prepend_journal(
+    _day: &str,
+    day_title: &str,
+    result: &Value,
+    written: &[String],
+) -> Result<(), String> {
     let journal_path = Path::new("journals/JOURNAL.md");
     if let Some(parent) = journal_path.parent() {
         fs::create_dir_all(parent)
@@ -385,8 +457,7 @@ fn prepend_journal(day: &str, result: &Value, written: &[String]) -> Result<(), 
         .map(|path| format!("- `{path}`"))
         .collect::<Vec<_>>()
         .join("\n");
-    let entry =
-        format!("## Day {day} — Book evolution\n\n{body}\n\nFiles changed:\n{written_list}\n\n");
+    let entry = format!("## {day_title}\n\n{body}\n\nFiles changed:\n{written_list}\n\n");
 
     let new_content = if let Some(rest) = old.strip_prefix("# Journal\n") {
         format!("# Journal\n\n{}{}", entry, rest.trim_start())
@@ -443,12 +514,25 @@ mod tests {
     }
 
     #[test]
-    fn extracts_openai_output_text_blocks() {
+    fn extracts_response_output_text_blocks() {
         let response = json!({
             "output": [{
                 "content": [{"type": "output_text", "text": "hello"}]
             }]
         });
         assert_eq!(extract_response_text(&response).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn formats_day_title_as_a_strong_idea() {
+        let result = json!({
+            "zettel_title": "a gentler map for readers who are tired and searching for orientation beyond speed"
+        });
+        let title = format_day_title("7", &result);
+        assert_eq!(
+            title,
+            "Day 7 : A Gentler Map For Readers Who Are Tired And Searching For Orientation Beyond Speed"
+        );
+        assert!(title.split(':').nth(1).unwrap().split_whitespace().count() <= 15);
     }
 }

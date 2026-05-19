@@ -35,5 +35,9 @@ if git diff --quiet; then
   echo "No changes to commit."
 else
   git add -A
-  git commit -m "Day $DAY: evolve book with OpenAI"
+  commit_title="$(cat target/evolve_commit_title 2>/dev/null || true)"
+  if [[ -z "${commit_title// }" ]]; then
+    commit_title="Day $DAY : Small Durable Book Improvement"
+  fi
+  git commit -m "$commit_title"
 fi
