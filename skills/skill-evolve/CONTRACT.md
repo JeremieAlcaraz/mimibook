@@ -71,4 +71,4 @@ Forbidden in human-facing titles:
 
 ## Current implementation status
 
-The real mutation loop is not implemented yet. Until it is, `scripts/skill_evolve.sh` must treat threshold-triggered runs as a clean skip and must not modify the repository.
+The targeted mutation loop exists and may write one validated skill mutation to the working tree. Commit gating and counter reset are intentionally deferred to the validation issue: until then, `scripts/skill_evolve.sh` must not commit automatically.

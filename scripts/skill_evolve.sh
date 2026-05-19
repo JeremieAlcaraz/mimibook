@@ -21,12 +21,15 @@ if [ ! -f "$CONTRACT_FILE" ]; then
   exit 0
 fi
 
-cat <<EOF
-skill-evolve: real mutation loop is not implemented yet.
-skill-evolve: contract loaded from $CONTRACT_FILE.
-skill-evolve: skipping without repository changes instead of creating a placeholder commit.
-EOF
+before_diff="$(git status --porcelain)"
+cargo run -- skill-evolve
 
-# Intentionally do not reset .skill_evolve_counter here. The counter should only
-# reset after a future implementation applies and validates a real skill mutation.
-exit 0
+after_diff="$(git status --porcelain)"
+if [ "$before_diff" = "$after_diff" ]; then
+  echo "skill-evolve: no repository changes produced; skipping"
+  exit 0
+fi
+
+# Intentionally do not commit or reset .skill_evolve_counter yet. Issue #10 will
+# add commit gating and counter reset after validated real mutations.
+echo "skill-evolve: mutation written to working tree for later validation/commit gating"

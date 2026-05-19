@@ -33,6 +33,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     let result = match args.get(1).map(String::as_str) {
         Some("evolve") => evolve(),
+        Some("skill-evolve") => skill_evolve(),
         Some("help") | Some("--help") | Some("-h") => {
             print_help();
             Ok(())
@@ -61,8 +62,9 @@ fn print_help() {
     println!("book-sprout");
     println!();
     println!("Commands:");
-    println!("  evolve   Run one constrained provider-powered book evolution turn");
-    println!("  help     Show this help");
+    println!("  evolve        Run one constrained provider-powered book evolution turn");
+    println!("  skill-evolve  Run one constrained skill mutation turn");
+    println!("  help          Show this help");
 }
 
 /// Run one autonomous book-evolution turn from prompt construction to model
@@ -87,6 +89,47 @@ fn evolve() -> Result<(), String> {
         "Summary: {}",
         result
             .get("summary")
+            .and_then(Value::as_str)
+            .unwrap_or("(none)")
+    );
+    println!("Written files:");
+    for path in written {
+        println!("- {path}");
+    }
+    Ok(())
+}
+
+/// Run one autonomous skill-evolution turn. Invalid or non-useful model output
+/// is treated as a clean skip so the scheduled workflow does not create noise.
+fn skill_evolve() -> Result<(), String> {
+    let prompt = build_skill_evolve_prompt()?;
+    let raw = if let Ok(mock) = env::var("SKILL_EVOLVE_MOCK_RESPONSE") {
+        mock
+    } else {
+        call_model(&prompt)?
+    };
+    let result = match parse_model_json(&raw).and_then(validate_skill_evolution_result) {
+        Ok(result) => result,
+        Err(reason) => {
+            println!("skill-evolve: skipping: {reason}");
+            return Ok(());
+        }
+    };
+
+    let written = write_skill_evolution_files(&result)?;
+    append_skill_journal(&result, &written)?;
+
+    println!(
+        "Skill evolved: {}",
+        result
+            .get("target_skill")
+            .and_then(Value::as_str)
+            .unwrap_or("(unknown)")
+    );
+    println!(
+        "Summary: {}",
+        result
+            .get("mutation_summary")
             .and_then(Value::as_str)
             .unwrap_or("(none)")
     );
@@ -187,6 +230,61 @@ fn collect_skills() -> Result<String, String> {
         out.push_str("\n\n");
     }
     Ok(out)
+}
+
+/// Build the prompt for the meta-evolution loop from the contract and current skills.
+fn build_skill_evolve_prompt() -> Result<String, String> {
+    let contract = read_text("skills/skill-evolve/CONTRACT.md", 8_000)
+        .ok_or_else(|| "missing skills/skill-evolve/CONTRACT.md".to_string())?;
+    let journal = read_text("skills/_journal.md", 6_000).unwrap_or_default();
+    let skills = collect_skills()?;
+
+    Ok(format!(
+        r#"You are Book Sprout improving its own procedural skills.
+
+Make at most ONE small, durable, behavior-changing improvement to exactly one existing skill.
+If you cannot find a concrete weakness, return a skip object.
+
+Rules:
+- Return JSON only. No markdown fence.
+- Prefer a clean skip over a cosmetic rewrite.
+- Target exactly one existing `skills/<name>/SKILL.md` file.
+- Do not target `skills/skill-evolve/SKILL.md` while implementing this loop.
+- Do not write `skills/_journal.md`; the harness writes the journal entry.
+- Do not mention vendors, infrastructure, tools, or process in `strong_idea_title`.
+- Keep output modest.
+
+For a real mutation, use this JSON shape:
+{{
+  "target_skill": "skills/<name>/SKILL.md",
+  "observed_gap": "specific weakness, ambiguity, or repeated failure in the current skill",
+  "mutation_summary": "one sentence describing the behavior-changing improvement",
+  "strong_idea_title": "English Title Case, short, idea-focused title for the improvement",
+  "journal_entry": "short note explaining what changed, why it helps, and one limitation or uncertainty",
+  "files": [
+    {{"path": "skills/<name>/SKILL.md", "content": "complete updated file content"}}
+  ]
+}}
+
+For a clean skip, use this JSON shape:
+{{
+  "skip": true,
+  "reason": "why no concrete behavior-changing mutation is safe right now"
+}}
+
+# Skill evolution contract
+
+{contract}
+
+# Existing skill evolution journal
+
+{journal}
+
+# Active skills
+
+{skills}
+"#
+    ))
 }
 
 /// Route the prompt to the configured model provider; currently only OpenAI is
@@ -356,6 +454,138 @@ fn write_model_files(result: &Value) -> Result<Vec<String>, String> {
         written.push(path.to_string());
     }
     Ok(written)
+}
+
+/// Validate that a proposed skill mutation matches the contract's narrow scope.
+fn validate_skill_evolution_result(result: Value) -> Result<Value, String> {
+    if result.get("skip").and_then(Value::as_bool).unwrap_or(false) {
+        let reason = result
+            .get("reason")
+            .and_then(Value::as_str)
+            .unwrap_or("model chose to skip");
+        return Err(format!("model chose to skip: {reason}"));
+    }
+
+    let target_skill = result
+        .get("target_skill")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing string target_skill".to_string())?;
+    if !is_allowed_skill_target(target_skill) {
+        return Err(format!("invalid target_skill: {target_skill}"));
+    }
+    if !Path::new(target_skill).is_file() {
+        return Err(format!("target_skill does not exist: {target_skill}"));
+    }
+
+    for field in [
+        "observed_gap",
+        "mutation_summary",
+        "strong_idea_title",
+        "journal_entry",
+    ] {
+        let value = result
+            .get(field)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if value.is_empty() {
+            return Err(format!("missing non-empty {field}"));
+        }
+    }
+
+    let files = result
+        .get("files")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "missing files array".to_string())?;
+    if files.len() != 1 {
+        return Err("skill evolution must write exactly one skill file".to_string());
+    }
+
+    let path = files[0]
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "file entry missing string path".to_string())?;
+    if path != target_skill {
+        return Err(format!(
+            "file path {path} must match target_skill {target_skill}"
+        ));
+    }
+    let content = files[0]
+        .get("content")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "file entry missing string content".to_string())?;
+    if content.trim().is_empty() {
+        return Err("file content must not be empty".to_string());
+    }
+
+    Ok(result)
+}
+
+/// Write the validated skill mutation. The journal is appended by the harness.
+fn write_skill_evolution_files(result: &Value) -> Result<Vec<String>, String> {
+    let files = result
+        .get("files")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "missing files array".to_string())?;
+    let entry = &files[0];
+    let path = entry
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "file entry missing string path".to_string())?;
+    let content = entry
+        .get("content")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "file entry missing string content".to_string())?;
+
+    fs::write(path, format!("{}\n", content.trim_end()))
+        .map_err(|e| format!("failed to write {path}: {e}"))?;
+    Ok(vec![path.to_string()])
+}
+
+/// Append a concise skill-evolution journal entry after a real mutation.
+fn append_skill_journal(result: &Value, written: &[String]) -> Result<(), String> {
+    let journal_path = Path::new("skills/_journal.md");
+    let old = fs::read_to_string(journal_path)
+        .unwrap_or_else(|_| "# Skill Evolution Journal\n".to_string());
+    let title = title_case_limited(
+        result
+            .get("strong_idea_title")
+            .and_then(Value::as_str)
+            .unwrap_or("Skill Learns A Stronger Habit"),
+        12,
+    );
+    let target = result
+        .get("target_skill")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown skill");
+    let body = result
+        .get("journal_entry")
+        .and_then(Value::as_str)
+        .unwrap_or("A skill was improved, with uncertainty still to watch.")
+        .trim();
+    let written_list = written
+        .iter()
+        .map(|path| format!("- `{path}`"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let entry =
+        format!("\n## {title}\n\nTarget: `{target}`\n\n{body}\n\nFiles changed:\n{written_list}\n");
+
+    fs::write(journal_path, format!("{}{}", old.trim_end(), entry))
+        .map_err(|e| format!("failed to write {}: {e}", journal_path.display()))
+}
+
+/// Return whether a skill path is a single existing skill's primary SKILL.md file.
+fn is_allowed_skill_target(path: &str) -> bool {
+    if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+        return false;
+    }
+    let parts = path.split('/').collect::<Vec<_>>();
+    parts.len() == 3
+        && parts[0] == "skills"
+        && parts[1] != "skill-evolve"
+        && !parts[1].is_empty()
+        && parts[2] == "SKILL.md"
 }
 
 /// Return whether a model-proposed path is inside the narrow set of files the
@@ -534,5 +764,45 @@ mod tests {
             "Day 7 : A Gentler Map For Readers Who Are Tired And Searching For Orientation Beyond Speed"
         );
         assert!(title.split(':').nth(1).unwrap().split_whitespace().count() <= 15);
+    }
+
+    #[test]
+    fn allows_only_single_skill_targets() {
+        assert!(is_allowed_skill_target("skills/communicate/SKILL.md"));
+        assert!(!is_allowed_skill_target("skills/communicate/notes.md"));
+        assert!(!is_allowed_skill_target("skills/skill-evolve/SKILL.md"));
+        assert!(!is_allowed_skill_target("skills/a/b/SKILL.md"));
+        assert!(!is_allowed_skill_target("../skills/communicate/SKILL.md"));
+    }
+
+    #[test]
+    fn rejects_skill_mutations_touching_multiple_skills() {
+        let result = json!({
+            "target_skill": "skills/communicate/SKILL.md",
+            "observed_gap": "The skill does not force concrete audience-facing summaries.",
+            "mutation_summary": "The skill now asks for concrete reader-facing summaries.",
+            "strong_idea_title": "Concrete Summaries Face The Reader",
+            "journal_entry": "I tightened the skill around reader-facing summaries while keeping the change narrow.",
+            "files": [
+                {"path": "skills/communicate/SKILL.md", "content": "updated"},
+                {"path": "skills/book-research/SKILL.md", "content": "updated"}
+            ]
+        });
+        assert!(validate_skill_evolution_result(result).is_err());
+    }
+
+    #[test]
+    fn rejects_skill_mutations_outside_target_skill() {
+        let result = json!({
+            "target_skill": "skills/communicate/SKILL.md",
+            "observed_gap": "The skill does not force concrete audience-facing summaries.",
+            "mutation_summary": "The skill now asks for concrete reader-facing summaries.",
+            "strong_idea_title": "Concrete Summaries Face The Reader",
+            "journal_entry": "I tightened the skill around reader-facing summaries while keeping the change narrow.",
+            "files": [
+                {"path": "README.md", "content": "updated"}
+            ]
+        });
+        assert!(validate_skill_evolution_result(result).is_err());
     }
 }
