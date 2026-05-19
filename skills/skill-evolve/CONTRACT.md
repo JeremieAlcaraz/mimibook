@@ -38,7 +38,7 @@ A cycle is successful only if all of these are true:
    - `skills/<target-skill>/SKILL.md`
    - `skills/_journal.md`
    - future contract or test files explicitly added by an implementation issue
-4. It adds a meaningful journal entry when a real mutation is applied.
+4. It adds a meaningful journal entry when a real mutation is applied, including the target skill, observed gap, mutation applied, why it should help, remaining uncertainty, and changed files.
 5. Repository checks pass before commit.
 
 ## Mandatory skip cases

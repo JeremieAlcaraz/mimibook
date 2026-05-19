@@ -547,6 +547,14 @@ fn append_skill_journal(result: &Value, written: &[String]) -> Result<(), String
     let journal_path = Path::new("skills/_journal.md");
     let old = fs::read_to_string(journal_path)
         .unwrap_or_else(|_| "# Skill Evolution Journal\n".to_string());
+    let entry = format_skill_journal_entry(result, written);
+
+    fs::write(journal_path, format!("{}{}", old.trim_end(), entry))
+        .map_err(|e| format!("failed to write {}: {e}", journal_path.display()))
+}
+
+/// Format a meaningful skill-evolution journal entry without touching disk.
+fn format_skill_journal_entry(result: &Value, written: &[String]) -> String {
     let title = title_case_limited(
         result
             .get("strong_idea_title")
@@ -558,7 +566,17 @@ fn append_skill_journal(result: &Value, written: &[String]) -> Result<(), String
         .get("target_skill")
         .and_then(Value::as_str)
         .unwrap_or("unknown skill");
-    let body = result
+    let observed_gap = result
+        .get("observed_gap")
+        .and_then(Value::as_str)
+        .unwrap_or("No observed gap was recorded.")
+        .trim();
+    let mutation_summary = result
+        .get("mutation_summary")
+        .and_then(Value::as_str)
+        .unwrap_or("No mutation summary was recorded.")
+        .trim();
+    let journal_entry = result
         .get("journal_entry")
         .and_then(Value::as_str)
         .unwrap_or("A skill was improved, with uncertainty still to watch.")
@@ -568,11 +586,10 @@ fn append_skill_journal(result: &Value, written: &[String]) -> Result<(), String
         .map(|path| format!("- `{path}`"))
         .collect::<Vec<_>>()
         .join("\n");
-    let entry =
-        format!("\n## {title}\n\nTarget: `{target}`\n\n{body}\n\nFiles changed:\n{written_list}\n");
 
-    fs::write(journal_path, format!("{}{}", old.trim_end(), entry))
-        .map_err(|e| format!("failed to write {}: {e}", journal_path.display()))
+    format!(
+        "\n## {title}\n\nTarget: `{target}`\n\nObserved gap:\n{observed_gap}\n\nMutation applied:\n{mutation_summary}\n\nWhy it should help / remaining uncertainty:\n{journal_entry}\n\nFiles changed:\n{written_list}\n"
+    )
 }
 
 /// Return whether a skill path is a single existing skill's primary SKILL.md file.
@@ -804,5 +821,31 @@ mod tests {
             ]
         });
         assert!(validate_skill_evolution_result(result).is_err());
+    }
+
+    #[test]
+    fn formats_meaningful_skill_journal_entries() {
+        let result = json!({
+            "target_skill": "skills/communicate/SKILL.md",
+            "observed_gap": "The skill did not require summaries to name the reader-facing consequence.",
+            "mutation_summary": "The skill now asks every summary to state the reader-facing consequence.",
+            "strong_idea_title": "Summaries Name The Reader Consequence",
+            "journal_entry": "I made the summary habit more concrete, though the next risk is making every note too formulaic.",
+            "files": [
+                {"path": "skills/communicate/SKILL.md", "content": "updated"}
+            ]
+        });
+        let entry =
+            format_skill_journal_entry(&result, &["skills/communicate/SKILL.md".to_string()]);
+
+        assert!(entry.contains("## Summaries Name The Reader Consequence"));
+        assert!(entry.contains("Target: `skills/communicate/SKILL.md`"));
+        assert!(entry.contains("Observed gap:"));
+        assert!(entry.contains("reader-facing consequence"));
+        assert!(entry.contains("Mutation applied:"));
+        assert!(entry.contains("Why it should help / remaining uncertainty:"));
+        assert!(entry.contains("too formulaic"));
+        assert!(entry.contains("- `skills/communicate/SKILL.md`"));
+        assert!(!entry.contains("Cycle placeholder"));
     }
 }
