@@ -54,7 +54,7 @@ The cycle must exit without committing when:
 
 ## Human-facing title rules
 
-Skill evolution commit titles must describe the strongest idea created by the mutation. They must not describe how the action was produced.
+Skill evolution commit titles must come from the validated `strong_idea_title` field and describe the strongest idea created by the mutation. They must not describe how the action was produced. If the title is empty, vague, placeholder-like, or uses forbidden wording, the cycle must skip or refuse to commit rather than falling back to a generic title.
 
 Good examples:
 
@@ -67,7 +67,7 @@ Forbidden in human-facing titles:
 - vendor names;
 - infrastructure labels;
 - tool names;
-- generic process phrases like `cycle`, `run`, or `update skills`.
+- generic process phrases like `cycle`, `run`, `update skills`, `script`, `workflow`, `implementation`, or `commit`.
 
 ## Current implementation status
 

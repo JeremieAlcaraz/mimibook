@@ -118,6 +118,7 @@ fn skill_evolve() -> Result<(), String> {
 
     let written = write_skill_evolution_files(&result)?;
     append_skill_journal(&result, &written)?;
+    write_skill_evolve_commit_title(&validated_skill_evolve_title(&result)?)?;
 
     println!(
         "Skill evolved: {}",
@@ -251,7 +252,8 @@ Rules:
 - Target exactly one existing `skills/<name>/SKILL.md` file.
 - Do not target `skills/skill-evolve/SKILL.md` while implementing this loop.
 - Do not write `skills/_journal.md`; the harness writes the journal entry.
-- Do not mention vendors, infrastructure, tools, or process in `strong_idea_title`.
+- `strong_idea_title` must name the behavioral improvement itself.
+- Do not mention vendors, infrastructure, tools, process, scripts, workflows, runs, cycles, updates, commits, or placeholders in `strong_idea_title`.
 - Keep output modest.
 
 For a real mutation, use this JSON shape:
@@ -492,6 +494,7 @@ fn validate_skill_evolution_result(result: Value) -> Result<Value, String> {
             return Err(format!("missing non-empty {field}"));
         }
     }
+    validated_skill_evolve_title(&result)?;
 
     let files = result
         .get("files")
@@ -519,6 +522,79 @@ fn validate_skill_evolution_result(result: Value) -> Result<Value, String> {
     }
 
     Ok(result)
+}
+
+/// Validate and normalize the strong idea title used for skill-evolution commits.
+fn validated_skill_evolve_title(result: &Value) -> Result<String, String> {
+    let raw = result
+        .get("strong_idea_title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if raw.is_empty() {
+        return Err("missing non-empty strong_idea_title".to_string());
+    }
+
+    let forbidden = [
+        "openai",
+        "chatgpt",
+        "gpt",
+        "claude",
+        "anthropic",
+        "provider",
+        "model",
+        "tool",
+        "tools",
+        "infrastructure",
+        "placeholder",
+        "cycle",
+        "run",
+        "runs",
+        "update",
+        "updates",
+        "updated",
+        "updating",
+        "commit",
+        "script",
+        "workflow",
+        "process",
+        "implementation",
+        "automation",
+    ];
+    let raw_words = raw
+        .split_whitespace()
+        .map(|word| {
+            word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '\'')
+                .to_lowercase()
+        })
+        .collect::<Vec<_>>();
+    if let Some(bad_word) = forbidden
+        .iter()
+        .find(|bad_word| raw_words.iter().any(|word| word == **bad_word))
+    {
+        return Err(format!(
+            "strong_idea_title contains forbidden process/infrastructure word: {bad_word}"
+        ));
+    }
+
+    let title = title_case_limited(raw, 12);
+    if title.split_whitespace().count() < 3 {
+        return Err(
+            "strong_idea_title is too vague; expected at least three idea words".to_string(),
+        );
+    }
+    Ok(title)
+}
+
+/// Persist the validated skill-evolution commit title for the shell harness.
+fn write_skill_evolve_commit_title(title: &str) -> Result<(), String> {
+    let path = Path::new("target/skill_evolve_commit_title");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+    }
+    fs::write(path, format!("{}\n", title.trim()))
+        .map_err(|e| format!("failed to write {}: {e}", path.display()))
 }
 
 /// Write the validated skill mutation. The journal is appended by the harness.
@@ -847,5 +923,38 @@ mod tests {
         assert!(entry.contains("too formulaic"));
         assert!(entry.contains("- `skills/communicate/SKILL.md`"));
         assert!(!entry.contains("Cycle placeholder"));
+    }
+
+    #[test]
+    fn validates_skill_evolve_commit_titles_as_strong_ideas() {
+        let result = json!({
+            "strong_idea_title": "summaries name the reader consequence"
+        });
+        assert_eq!(
+            validated_skill_evolve_title(&result).as_deref(),
+            Ok("Summaries Name The Reader Consequence")
+        );
+    }
+
+    #[test]
+    fn rejects_skill_evolve_commit_titles_with_process_words() {
+        for title in [
+            "placeholder cycle",
+            "update research skill",
+            "workflow improves journal",
+            "provider tunes summary habit",
+        ] {
+            let result = json!({ "strong_idea_title": title });
+            assert!(
+                validated_skill_evolve_title(&result).is_err(),
+                "title should be rejected: {title}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_skill_evolve_commit_titles_that_are_too_vague() {
+        let result = json!({ "strong_idea_title": "clarity" });
+        assert!(validated_skill_evolve_title(&result).is_err());
     }
 }

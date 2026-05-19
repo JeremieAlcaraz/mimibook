@@ -6,6 +6,7 @@ source "$(dirname "$0")/agent_context.sh"
 THRESHOLD="${SKILL_EVOLVE_THRESHOLD:-5}"
 COUNTER_FILE=".skill_evolve_counter"
 CONTRACT_FILE="skills/skill-evolve/CONTRACT.md"
+TITLE_FILE="target/skill_evolve_commit_title"
 COUNT="$(cat "$COUNTER_FILE" 2>/dev/null || echo 0)"
 
 if [ "$COUNT" -lt "$THRESHOLD" ] && [ "${FORCE_RUN:-}" != "true" ]; then
@@ -28,6 +29,7 @@ if [ ! -f "$CONTRACT_FILE" ]; then
   exit 0
 fi
 
+rm -f "$TITLE_FILE"
 cargo run -- skill-evolve
 
 changed_files="$(git diff --name-only)"
@@ -60,16 +62,30 @@ if [ -z "$skill_changes" ] || [ -z "$journal_changed" ]; then
   exit 1
 fi
 
+if [ ! -s "$TITLE_FILE" ]; then
+  echo "skill-evolve: missing validated idea title; refusing to commit"
+  git checkout -- .
+  exit 1
+fi
+
+title="$(head -n 1 "$TITLE_FILE" | tr -d '`' | cut -c 1-80)"
+if [ -z "${title// }" ]; then
+  echo "skill-evolve: empty validated idea title; refusing to commit"
+  git checkout -- .
+  exit 1
+fi
+
+if printf '%s' "$title" | grep -Eiq '\b(placeholder|cycle|run|runs|update|updates|updated|updating|provider|model|tool|tools|infrastructure|commit|script|workflow|process|implementation|automation|openai|chatgpt|gpt|claude|anthropic)\b'; then
+  echo "skill-evolve: validated idea title contains forbidden wording: $title"
+  git checkout -- .
+  exit 1
+fi
+
 cargo fmt
 cargo build
 cargo test
 
 printf '0\n' > "$COUNTER_FILE"
-
-title="$(grep -m 1 '^## ' skills/_journal.md | sed 's/^## //' | tr -d '`' | cut -c 1-80)"
-if [ -z "${title// }" ]; then
-  title="Improve Skill Behavior"
-fi
 
 git add -A
 git commit -m "skill-evolve: $title"
