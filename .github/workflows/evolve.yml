@@ -2,7 +2,7 @@ name: Evolution
 
 on:
   schedule:
-    # Every 30 minutes.
+    # Accelerated subjective-day cadence.
     - cron: '*/30 * * * *'
   workflow_dispatch:
 
