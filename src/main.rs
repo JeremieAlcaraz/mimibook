@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const DEFAULT_MODEL: &str = "gpt-5.3-codex";
+const DEFAULT_OPENAI_BASE_URL: &str = "https://host.tailnet.example/v1";
 const CONTEXT_FILES: &[&str] = &[
     "IDENTITY.md",
     "PERSONALITY.md",
@@ -301,22 +302,23 @@ fn call_model(prompt: &str) -> Result<String, String> {
     }
 }
 
-/// Call OpenAI's Responses API via `curl` and return the assistant text from
-/// the JSON response, with API errors surfaced as readable strings.
+/// Call the OpenAI-compatible Responses API via `curl` and return the assistant
+/// text from the JSON response, with API errors surfaced as readable strings.
 fn call_openai(prompt: &str) -> Result<String, String> {
     let api_key = env::var("OPENAI_API_KEY").map_err(|_| {
-        "OPENAI_API_KEY is not set. Add it as a GitHub secret or environment variable.".to_string()
+        "OPENAI_API_KEY is not set. Add the OpenAI-compatible API token as a GitHub secret or environment variable.".to_string()
     })?;
     let payload = json!({
         "model": model_name(),
         "input": prompt,
         "temperature": 0.7,
     });
+    let responses_url = openai_responses_url();
 
     let mut child = Command::new("curl")
         .args([
             "-sS",
-            "https://api.openai.com/v1/responses",
+            &responses_url,
             "-H",
             &format!("Authorization: Bearer {api_key}"),
             "-H",
@@ -373,6 +375,19 @@ fn model_name() -> String {
     env::var("MODEL_NAME")
         .or_else(|_| env::var("OPENAI_MODEL"))
         .unwrap_or_else(|_| DEFAULT_MODEL.to_string())
+}
+
+/// Resolve the OpenAI-compatible Responses endpoint. Defaults to the private
+/// Cliproxy endpoint reachable after the GitHub runner joins Tailscale, while
+/// allowing local overrides with `OPENAI_BASE_URL`.
+fn openai_responses_url() -> String {
+    let base_url =
+        env::var("OPENAI_BASE_URL").unwrap_or_else(|_| DEFAULT_OPENAI_BASE_URL.to_string());
+    responses_url_from_base(&base_url)
+}
+
+fn responses_url_from_base(base_url: &str) -> String {
+    format!("{}/responses", base_url.trim_end_matches('/'))
 }
 
 /// Extract assistant text from either the convenience `output_text` field or
@@ -844,6 +859,14 @@ mod tests {
             }]
         });
         assert_eq!(extract_response_text(&response).as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn builds_responses_url_from_openai_compatible_base_url() {
+        assert_eq!(
+            responses_url_from_base("https://host.tailnet.example/v1/"),
+            "https://host.tailnet.example/v1/responses"
+        );
     }
 
     #[test]

@@ -22,6 +22,12 @@ jobs:
         with:
           fetch-depth: 50
       - uses: dtolnay/rust-toolchain@stable
+      - name: Join Tailscale tailnet
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:github-actions
       - name: Configure git
         run: |
           git config user.name "template-agent[bot]"
@@ -30,7 +36,11 @@ jobs:
         env:
           MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER || 'openai' }}
           MODEL_NAME: ${{ vars.MODEL_NAME || vars.OPENAI_MODEL || 'gpt-5.3-codex' }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://host.tailnet.example/v1' }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: ./scripts/skill_evolve.sh
       - name: Push changes
         run: git push || true
+      - name: Leave Tailscale tailnet
+        if: always()
+        run: sudo tailscale logout || true
