@@ -2,8 +2,8 @@ name: Skill Evolution
 
 on:
   schedule:
-    # Weekly, off-phase from the daily book evolution loop.
-    - cron: '30 20 * * 0'
+    # Once per day at 13:00 UTC.
+    - cron: '0 13 * * *'
   workflow_dispatch:
 
 concurrency:

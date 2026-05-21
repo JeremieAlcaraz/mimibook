@@ -3,6 +3,8 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 source "$(dirname "$0")/agent_context.sh"
 
+# DAY_COUNT is a run counter, not a calendar day: each scheduled evolution
+# session should experience itself as Day X, then persist X+1 for the next run.
 DAY="$(cat DAY_COUNT 2>/dev/null || echo 0)"
 echo "=== Book Sprout evolution session: day $DAY ==="
 echo "$AGENT_CONTEXT" | head -80

@@ -2,8 +2,8 @@ name: Evolution
 
 on:
   schedule:
-    # Once per day at 20:00 UTC (22:00 Paris during summer time).
-    - cron: '0 20 * * *'
+    # Every 30 minutes.
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
