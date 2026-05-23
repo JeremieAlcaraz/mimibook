@@ -18,3 +18,18 @@ Updated book-research to require a short credibility assessment per source (auth
 
 Files changed:
 - `skills/book-research/SKILL.md`
+## Close Each Draft With Open Citation Tracking
+
+Target: `skills/chapter-drafting/SKILL.md`
+
+Observed gap:
+The skill requires citation placeholders but does not require tracking unresolved placeholders, so unsupported claims can persist unnoticed across drafting sessions.
+
+Mutation applied:
+Added a mandatory end-of-draft open-citation checklist that lists unresolved evidence needs before considering a section complete.
+
+Why it should help / remaining uncertainty:
+Updated chapter-drafting to require a short unresolved-citations block at the end of each drafted section, so uncertain claims are explicitly carried forward instead of being forgotten. This should improve factual follow-through between drafting and research; limitation: the checklist still depends on honest self-detection of weak claims.
+
+Files changed:
+- `skills/chapter-drafting/SKILL.md`

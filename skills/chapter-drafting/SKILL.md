@@ -27,3 +27,5 @@ Before drafting, read `book/writing-principles.md`.
 - Keep transitions visible.
 - If a section is exploratory, put it in `book/drafts/` first.
 - If a section is intended as manuscript, put it in `book/chapters/`.
+- At the end of any drafted section, include a short **Open Citations** block listing unresolved citation placeholders or evidence checks still needed.
+- Do not treat a section as complete until every unresolved claim is either cited, softened, or listed in **Open Citations**.
