@@ -19,11 +19,14 @@ const DEFAULT_OPENAI_BASE_URL: &str = "https://host.tailnet.example/v1";
 const CONTEXT_FILES: &[&str] = &[
     "IDENTITY.md",
     "PERSONALITY.md",
+    "VOICE.md",
     "book/thesis.md",
+    "book/project-brief.md",
     "book/outline.md",
     "book/bibliography.md",
     "book/writing-principles.md",
-    "book/chapters/01-introduction.md",
+    "book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md",
+    "book/reviews/reorientation-le-monde-va-vite-pas-nous.md",
     "memory/active_learnings.md",
     "journals/JOURNAL.md",
 ];
