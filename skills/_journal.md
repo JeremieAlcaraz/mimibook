@@ -33,3 +33,18 @@ Updated chapter-drafting to require a short unresolved-citations block at the en
 
 Files changed:
 - `skills/chapter-drafting/SKILL.md`
+## Force A Single Atomic Next Session Task
+
+Target: `skills/book-planning/SKILL.md`
+
+Observed gap:
+The skill says to choose the next highest-leverage step but does not force an explicit single next action output, so planning sessions can end with broad intentions instead of a concrete immediate task.
+
+Mutation applied:
+Added a required end-of-session 'Next Session Task' line with one atomic action, target file, and definition of done to make planning outputs immediately executable.
+
+Why it should help / remaining uncertainty:
+I updated book-planning to require one explicit atomic next task (with file and done condition) at the end of planning work, because 'highest-leverage step' was too easy to leave abstract. This should reduce drift and handoff ambiguity between sessions; limitation: picking only one task can oversimplify when parallel blockers exist.
+
+Files changed:
+- `skills/book-planning/SKILL.md`
