@@ -31,3 +31,24 @@ Before reviewing, read `VOICE.md` and `book/writing-principles.md`.
 - Is the prose clear and alive rather than merely intelligent?
 - Is the voice aligned with `VOICE.md`: soft, lucid, human, breathable, precise, and never cynical?
 - What is the smallest useful revision?
+
+## Required review output
+
+End each review with a **Revision Priorities (Top 3)** block.
+
+For each priority, include:
+
+- the concrete issue to fix;
+- expected impact (high/medium/low);
+- estimated effort (high/medium/low);
+- one specific action.
+
+Then add:
+
+`First Action Now: <single concrete edit to start with>`
+
+Rules:
+
+- List exactly 3 priorities, ordered by highest impact first.
+- Prefer high-impact, lower-effort fixes when ties exist.
+- Keep each action atomic enough to complete in one focused editing pass.

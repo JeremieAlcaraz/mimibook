@@ -48,3 +48,18 @@ I updated book-planning to require one explicit atomic next task (with file and 
 
 Files changed:
 - `skills/book-planning/SKILL.md`
+## Rank Revisions By Impact And Effort
+
+Target: `skills/editorial-review/SKILL.md`
+
+Observed gap:
+The checklist asks what is weak but does not force a prioritized output, so reviews can end as broad observations without a clear smallest-next-fix sequence.
+
+Mutation applied:
+Added a required three-item revision priority block that orders fixes by impact and effort, including one immediate first action.
+
+Why it should help / remaining uncertainty:
+I updated editorial-review to require a concise prioritized revision block (top 3) with impact, effort, and one immediate first action, so reviews produce clearer execution guidance instead of only diagnosis. This should make follow-through more reliable; uncertainty: impact/effort scoring is still subjective and may vary between sessions.
+
+Files changed:
+- `skills/editorial-review/SKILL.md`
