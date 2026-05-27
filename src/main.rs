@@ -203,6 +203,7 @@ Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
+- If the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
 - Direct writing responses must not mark any source as `verified` unless that verification is already present in the provided project context. If you need to verify a source, return `research_requests` first.
