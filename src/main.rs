@@ -79,7 +79,17 @@ fn evolve() -> Result<(), String> {
     let day = day.trim();
     let prompt = build_prompt(day)?;
     let raw = call_model(&prompt)?;
-    let result = parse_model_json(&raw)?;
+    let first_result = parse_model_json(&raw)?;
+    let (result, research_log) = if has_research_requests(&first_result) {
+        let research_log = execute_research_requests(&first_result)?;
+        let synthesis_prompt =
+            build_research_synthesis_prompt(day, &prompt, &first_result, &research_log)?;
+        let synthesis_raw = call_model(&synthesis_prompt)?;
+        (parse_model_json(&synthesis_raw)?, Some(research_log))
+    } else {
+        (first_result, None)
+    };
+
     let written = write_model_files(&result)?;
     let day_title = format_day_title(day, &result);
     write_commit_title(&day_title)?;
@@ -90,6 +100,9 @@ fn evolve() -> Result<(), String> {
         env::var("MODEL_PROVIDER").unwrap_or_else(|_| "openai".to_string())
     );
     println!("Model: {}", model_name());
+    if let Some(log) = research_log {
+        println!("Research requests executed: {}", log.len());
+    }
     println!(
         "Summary: {}",
         result
@@ -185,7 +198,7 @@ Rules:
 - Do not modify scripts, workflows, Rust code, IDENTITY.md, PERSONALITY.md, DAY_COUNT, or journals directly.
 - The harness will write the journal entry for you.
 
-Required JSON shape:
+Required JSON shape for direct writing:
 {{
   "summary": "one sentence describing the durable improvement",
   "zettel_title": "English Title Case, at most 15 words, capturing the strongest idea created by this action, not how the action was produced",
@@ -194,6 +207,19 @@ Required JSON shape:
     {{"path": "book/...", "content": "complete new file content"}}
   ]
 }}
+
+If the best next task requires external research, do not invent verification. Instead return a research request JSON shape with no files:
+{{
+  "mode": "research",
+  "summary": "what the research will verify",
+  "research_requests": [
+    {{"tool": "pubmed", "query": "chronic stress fatigue attention", "limit": 5}},
+    {{"tool": "crossref", "query": "attention residue task switching", "limit": 5}},
+    {{"tool": "extract", "urls": ["https://example.com"], "limit": 1}}
+  ]
+}}
+
+The harness will execute only allowlisted research tools, then call you again with real results. In the second call, write the final notes/bibliography/progress JSON using the direct writing shape above and include the actual Search log. A source can be `verified` only if it is supported by the injected command/API results.
 
 Keep total output modest. Prefer 1-3 file writes.
 
@@ -238,6 +264,214 @@ fn collect_skills() -> Result<String, String> {
         out.push_str("\n\n");
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ResearchCommand {
+    tool: String,
+    args: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct ResearchLogEntry {
+    tool: String,
+    command: Vec<String>,
+    stdout: String,
+    stderr: String,
+    success: bool,
+}
+
+fn has_research_requests(result: &Value) -> bool {
+    result
+        .get("research_requests")
+        .and_then(Value::as_array)
+        .map(|requests| !requests.is_empty())
+        .unwrap_or(false)
+}
+
+fn research_command_from_request(request: &Value) -> Result<ResearchCommand, String> {
+    let tool = request
+        .get("tool")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "research request missing string tool".to_string())?
+        .trim();
+    let limit = request
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(5)
+        .clamp(1, 10)
+        .to_string();
+
+    let mut args = Vec::new();
+    match tool {
+        "pubmed" | "crossref" | "semantic-scholar" | "who" | "ilo" | "eu-osha" | "academic" => {
+            let query = research_query(request)?;
+            args.push(tool.to_string());
+            args.push(query);
+            args.push("--limit".to_string());
+            args.push(limit);
+        }
+        "arxiv" => {
+            let query = research_query(request)?;
+            args.push("arxiv".to_string());
+            args.push(query);
+            args.push("--max".to_string());
+            args.push(limit);
+        }
+        "extract" => {
+            let urls = request
+                .get("urls")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "extract request missing urls array".to_string())?;
+            if urls.is_empty() || urls.len() > 3 {
+                return Err("extract request must include 1-3 urls".to_string());
+            }
+            args.push("extract".to_string());
+            for url in urls {
+                let url = url
+                    .as_str()
+                    .ok_or_else(|| "extract urls must be strings".to_string())?;
+                if !is_allowed_extract_url(url) {
+                    return Err(format!("extract URL is not allowed: {url}"));
+                }
+                args.push(url.to_string());
+            }
+            args.push("--max-chars".to_string());
+            args.push("12000".to_string());
+        }
+        other => return Err(format!("research tool is not allowed: {other}")),
+    }
+
+    Ok(ResearchCommand {
+        tool: tool.to_string(),
+        args,
+    })
+}
+
+fn research_query(request: &Value) -> Result<String, String> {
+    let query = request
+        .get("query")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "research request missing string query".to_string())?
+        .trim();
+    if query.is_empty() || query.len() > 300 {
+        return Err("research query must be 1-300 characters".to_string());
+    }
+    Ok(query.to_string())
+}
+
+fn is_allowed_extract_url(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.contains(' ')
+        && !url.contains('\n')
+        && url.len() <= 500
+}
+
+fn execute_research_requests(result: &Value) -> Result<Vec<ResearchLogEntry>, String> {
+    let requests = result
+        .get("research_requests")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "missing research_requests array".to_string())?;
+    if requests.is_empty() || requests.len() > 5 {
+        return Err("research_requests must contain 1-5 entries".to_string());
+    }
+
+    let mut logs = Vec::new();
+    for request in requests {
+        let command = research_command_from_request(request)?;
+        logs.push(run_research_command(&command)?);
+    }
+    Ok(logs)
+}
+
+fn run_research_command(command: &ResearchCommand) -> Result<ResearchLogEntry, String> {
+    let output = Command::new("python3")
+        .arg("scripts/search_tools.py")
+        .args(&command.args)
+        .output()
+        .map_err(|e| format!("failed to run scripts/search_tools.py: {e}"))?;
+
+    Ok(ResearchLogEntry {
+        tool: command.tool.clone(),
+        command: std::iter::once("python3".to_string())
+            .chain(std::iter::once("scripts/search_tools.py".to_string()))
+            .chain(command.args.clone())
+            .collect(),
+        stdout: limit_chars(&String::from_utf8_lossy(&output.stdout), 12_000),
+        stderr: limit_chars(&String::from_utf8_lossy(&output.stderr), 2_000),
+        success: output.status.success(),
+    })
+}
+
+fn build_research_synthesis_prompt(
+    day: &str,
+    original_prompt: &str,
+    research_plan: &Value,
+    logs: &[ResearchLogEntry],
+) -> Result<String, String> {
+    let plan = serde_json::to_string_pretty(research_plan)
+        .map_err(|e| format!("failed to format research plan: {e}"))?;
+    let log_text = format_research_logs(logs);
+    Ok(format!(
+        r#"{original_prompt}
+
+# Research execution results for day {day}
+
+You previously requested research instead of direct file writes. The harness executed only allowlisted local commands. Use the real results below to produce the final direct-writing JSON now.
+
+Rules for this second response:
+- Return the direct writing JSON shape with `summary`, `zettel_title`, `journal_entry`, and `files`.
+- Include a `Search log` in any research note you write, using the commands below.
+- A source may be `verified` only when supported by these command/API results or exact metadata already present in project context.
+- If results are empty, rate-limited, or ambiguous, mark the source as `lead` or `needs-corroboration`, not `verified`.
+- Do not request more tools in this second response.
+
+## Research plan requested
+
+```json
+{plan}
+```
+
+## Executed command results
+
+{log_text}
+"#
+    ))
+}
+
+fn format_research_logs(logs: &[ResearchLogEntry]) -> String {
+    logs.iter()
+        .enumerate()
+        .map(|(idx, log)| {
+            format!(
+                "### Result {} — {}\n\n- Success: {}\n- Command: `{}`\n- stderr:\n```text\n{}\n```\n- stdout:\n```json\n{}\n```\n",
+                idx + 1,
+                log.tool,
+                log.success,
+                shell_words(&log.command),
+                log.stderr.trim(),
+                log.stdout.trim()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn shell_words(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|word| {
+            if word
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || "._/-:".contains(ch))
+            {
+                word.clone()
+            } else {
+                format!("'{}'", word.replace('\'', "'\\''"))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Build the prompt for the meta-evolution loop from the contract and current skills.
@@ -873,6 +1107,64 @@ mod tests {
             responses_url_from_base("https://host.tailnet.example/v1/"),
             "https://host.tailnet.example/v1/responses"
         );
+    }
+
+    #[test]
+    fn builds_allowed_pubmed_research_command() {
+        let request = json!({"tool": "pubmed", "query": "chronic stress fatigue", "limit": 5});
+        let command = research_command_from_request(&request).unwrap();
+        assert_eq!(command.tool, "pubmed");
+        assert_eq!(
+            command.args,
+            vec!["pubmed", "chronic stress fatigue", "--limit", "5"]
+        );
+    }
+
+    #[test]
+    fn builds_allowed_arxiv_research_command_with_max_flag() {
+        let request = json!({"tool": "arxiv", "query": "technostress", "limit": 3});
+        let command = research_command_from_request(&request).unwrap();
+        assert_eq!(command.args, vec!["arxiv", "technostress", "--max", "3"]);
+    }
+
+    #[test]
+    fn rejects_disallowed_research_tool() {
+        let request = json!({"tool": "bash", "query": "echo unsafe", "limit": 1});
+        assert!(research_command_from_request(&request).is_err());
+    }
+
+    #[test]
+    fn rejects_non_http_extract_urls() {
+        let request = json!({"tool": "extract", "urls": ["file:///etc/passwd"]});
+        assert!(research_command_from_request(&request).is_err());
+    }
+
+    #[test]
+    fn detects_research_requests() {
+        assert!(has_research_requests(
+            &json!({"research_requests": [{"tool": "pubmed", "query": "stress"}]})
+        ));
+        assert!(!has_research_requests(&json!({"files": []})));
+    }
+
+    #[test]
+    fn formats_research_logs_with_commands() {
+        let logs = vec![ResearchLogEntry {
+            tool: "pubmed".to_string(),
+            command: vec![
+                "python3".to_string(),
+                "scripts/search_tools.py".to_string(),
+                "pubmed".to_string(),
+                "stress fatigue".to_string(),
+            ],
+            stdout: "{\"ok\":true}".to_string(),
+            stderr: String::new(),
+            success: true,
+        }];
+        let text = format_research_logs(&logs);
+        assert!(text.contains("Result 1"));
+        assert!(text.contains("python3 scripts/search_tools.py pubmed 'stress fatigue'"));
+        assert!(text.contains("{\"ok\":true}"));
     }
 
     #[test]
