@@ -23,6 +23,7 @@ const CONTEXT_FILES: &[&str] = &[
     "book/thesis.md",
     "book/project-brief.md",
     "book/outline.md",
+    "book/progress.md",
     "book/bibliography.md",
     "book/writing-principles.md",
     "book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md",
@@ -174,6 +175,8 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
+- Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
+- When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
 - Return JSON only. No markdown fence.
 - You may write only these paths or subpaths:
