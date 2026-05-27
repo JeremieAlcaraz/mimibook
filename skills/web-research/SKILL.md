@@ -31,6 +31,19 @@ A result must pass through this chain first:
 
 If any step is missing, mark the item as a **lead**, not a verified source.
 
+## Autonomous loop safety
+
+The scheduled `evolve` loop can read skills and write files, but it does not automatically execute `scripts/search_tools.py` as an interactive tool call.
+
+Therefore, during an autonomous evolution session:
+
+- do **not** mark a source as `verified` merely because it is plausible or remembered;
+- mark it as `lead` unless the exact source metadata and evidence boundary are already present in project context, or the session has actually run a command and logged it;
+- if you cannot run the search command, create a research task or a `lead` note instead of pretending verification happened;
+- a `verified` source must include either a real command/API log from this session or enough exact bibliographic metadata to be independently checked.
+
+This rule is stricter than ordinary drafting because false confidence is worse than an honest gap.
+
 ## Local CLI
 
 Use the local CLI from the repository root:
@@ -180,7 +193,7 @@ When research is later converted into prose:
 A web research task is complete only when:
 
 - [ ] the research question is explicit;
-- [ ] commands or APIs used are logged;
+- [ ] commands or APIs used are logged, or the source is explicitly left as `lead`;
 - [ ] selected sources have statuses;
 - [ ] verified sources have credibility checks;
 - [ ] claim boundaries are written;
