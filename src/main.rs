@@ -306,11 +306,12 @@ fn has_research_requests(result: &Value) -> bool {
 }
 
 fn research_command_from_request(request: &Value) -> Result<ResearchCommand, String> {
-    let tool = request
+    let tool_raw = request
         .get("tool")
         .and_then(Value::as_str)
         .ok_or_else(|| "research request missing string tool".to_string())?
         .trim();
+    let tool = normalize_research_tool(tool_raw);
     let limit = request
         .get("limit")
         .and_then(Value::as_u64)
@@ -362,6 +363,14 @@ fn research_command_from_request(request: &Value) -> Result<ResearchCommand, Str
         tool: tool.to_string(),
         args,
     })
+}
+
+fn normalize_research_tool(tool: &str) -> &str {
+    match tool {
+        "semantic_scholar" => "semantic-scholar",
+        "eu_osha" => "eu-osha",
+        other => other,
+    }
 }
 
 fn research_query(request: &Value) -> Result<String, String> {
@@ -1199,6 +1208,14 @@ mod tests {
         let request = json!({"tool": "arxiv", "query": "technostress", "limit": 3});
         let command = research_command_from_request(&request).unwrap();
         assert_eq!(command.args, vec!["arxiv", "technostress", "--max", "3"]);
+    }
+
+    #[test]
+    fn accepts_common_research_tool_aliases() {
+        let request = json!({"tool": "semantic_scholar", "query": "attention residue", "limit": 2});
+        let command = research_command_from_request(&request).unwrap();
+        assert_eq!(command.tool, "semantic-scholar");
+        assert_eq!(command.args[0], "semantic-scholar");
     }
 
     #[test]
