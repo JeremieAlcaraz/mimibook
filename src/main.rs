@@ -80,6 +80,14 @@ fn evolve() -> Result<(), String> {
     let prompt = build_prompt(day)?;
     let raw = call_model(&prompt)?;
     let first_result = parse_model_json(&raw)?;
+    let first_result =
+        if !has_research_requests(&first_result) && result_claims_verified_sources(&first_result) {
+            let correction_prompt =
+                build_verified_source_correction_prompt(day, &prompt, &first_result)?;
+            parse_model_json(&call_model(&correction_prompt)?)?
+        } else {
+            first_result
+        };
     let (result, research_log) = if has_research_requests(&first_result) {
         let research_log = execute_research_requests(&first_result)?;
         let synthesis_prompt =
@@ -89,6 +97,12 @@ fn evolve() -> Result<(), String> {
     } else {
         (first_result, None)
     };
+    if research_log.is_none() && result_claims_verified_sources(&result) {
+        return Err(
+            "model attempted to write verified sources without executed research_requests"
+                .to_string(),
+        );
+    }
 
     let written = write_model_files(&result)?;
     let day_title = format_day_title(day, &result);
@@ -191,6 +205,7 @@ Rules:
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
+- Direct writing responses must not mark any source as `verified` unless that verification is already present in the provided project context. If you need to verify a source, return `research_requests` first.
 - Return JSON only. No markdown fence.
 - You may write only these paths or subpaths:
   - book/**
@@ -421,7 +436,7 @@ You previously requested research instead of direct file writes. The harness exe
 
 Rules for this second response:
 - Return the direct writing JSON shape with `summary`, `zettel_title`, `journal_entry`, and `files`.
-- Include a `Search log` in any research note you write, using the commands below.
+- Include a `Search log` in any research note you write, including the exact `Command:` line from the executed results below.
 - A source may be `verified` only when supported by these command/API results or exact metadata already present in project context.
 - If results are empty, rate-limited, or ambiguous, mark the source as `lead` or `needs-corroboration`, not `verified`.
 - Do not request more tools in this second response.
@@ -437,6 +452,64 @@ Rules for this second response:
 {log_text}
 "#
     ))
+}
+
+fn build_verified_source_correction_prompt(
+    day: &str,
+    original_prompt: &str,
+    attempted_result: &Value,
+) -> Result<String, String> {
+    let attempted = serde_json::to_string_pretty(attempted_result)
+        .map_err(|e| format!("failed to format attempted result: {e}"))?;
+    Ok(format!(
+        r#"{original_prompt}
+
+# Correction required for day {day}
+
+Your previous response tried to mark one or more sources as `verified` without first requesting executable research. That would create false confidence.
+
+Previous response:
+
+```json
+{attempted}
+```
+
+Return JSON again. Choose one:
+
+1. If you need verification, return the `research_requests` shape only. The harness will execute the allowed commands.
+2. If you can make a useful direct improvement without verification, return the direct writing shape, but downgrade unsupported sources to `lead` or `needs-corroboration`.
+
+Do not mark any source as `verified` in a direct response unless the verification already exists in project context.
+"#
+    ))
+}
+
+fn result_claims_verified_sources(result: &Value) -> bool {
+    let Some(files) = result.get("files").and_then(Value::as_array) else {
+        return false;
+    };
+    files.iter().any(|entry| {
+        let path = entry.get("path").and_then(Value::as_str).unwrap_or("");
+        let content = entry
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_lowercase();
+        (path.starts_with("book/notes/") || path == "book/bibliography.md")
+            && [
+                "status: verified",
+                "statut: verified",
+                "statut : verified",
+                "status : verified",
+                "status: `verified`",
+                "statut: `verified`",
+                "status: **verified**",
+                "statut: **verified**",
+                "status: verified —",
+            ]
+            .iter()
+            .any(|needle| content.contains(needle))
+    })
 }
 
 fn format_research_logs(logs: &[ResearchLogEntry]) -> String {
@@ -1165,6 +1238,28 @@ mod tests {
         assert!(text.contains("Result 1"));
         assert!(text.contains("python3 scripts/search_tools.py pubmed 'stress fatigue'"));
         assert!(text.contains("{\"ok\":true}"));
+    }
+
+    #[test]
+    fn detects_verified_source_claims_in_research_notes() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/source.md",
+                "content": "- Status: verified\n- Citation: Example"
+            }]
+        });
+        assert!(result_claims_verified_sources(&result));
+    }
+
+    #[test]
+    fn ignores_verified_words_outside_research_files() {
+        let result = json!({
+            "files": [{
+                "path": "book/chapters/01.md",
+                "content": "This passage says a source was verified elsewhere."
+            }]
+        });
+        assert!(!result_claims_verified_sources(&result));
     }
 
     #[test]
