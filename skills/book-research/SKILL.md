@@ -9,14 +9,17 @@ origin: creator
 
 Use this skill when learning, gathering sources, or validating claims for the book.
 
+For any external web, institutional, PubMed, CrossRef, Semantic Scholar, arXiv, WHO, ILO, or EU-OSHA lookup, also follow `skills/web-research/SKILL.md`. `book-research` defines the book-level responsibility; `web-research` defines the source-verification protocol.
+
 ## Responsibilities
 
-- Search for relevant sources.
+- Search for relevant sources using the `web-research` protocol when external lookup is needed.
 - Write source/topic notes in `book/notes/`.
 - Maintain `book/bibliography.md`.
 - Distinguish source claims from your interpretation.
 - Mark uncertainty and missing citations.
 - Assess source credibility before relying on its claims.
+- Update `book/progress.md` when research changes a chapter’s source status or next action.
 
 ## Output pattern
 
@@ -38,3 +41,14 @@ Also include a brief **credibility check** with:
 - your confidence level (high / medium / low) for using it in the book.
 
 If confidence is low, do not treat the claim as settled; mark it for corroboration.
+
+## Source status discipline
+
+Use exactly one of these statuses for each source:
+
+- `verified` — usable as support with a clear claim boundary.
+- `lead` — promising but not yet checked enough to cite.
+- `needs-corroboration` — relevant but too weak or isolated for the intended claim.
+- `rejected` — inspected and not suitable, with reason.
+
+Do not use leads as manuscript support. Leads only guide future research.
