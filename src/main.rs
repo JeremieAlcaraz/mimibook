@@ -2953,7 +2953,7 @@ mod tests {
             "summary": "too short",
             "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
         });
-        let corrected_content = format!("# Chapitre 8\n\n{}", "mot ".repeat(2_000));
+        let corrected_content = format!("# Chapitre 8\n\n{}", "mot ".repeat(5_000));
         let corrected = json!({
             "summary": "expanded substantially",
             "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": corrected_content}]
@@ -3061,7 +3061,7 @@ mod tests {
     #[test]
     fn writing_cadence_accepts_substantial_target_chapter_progress() {
         let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
-        let content = format!("# Chapitre 8\n\n{}", "mot ".repeat(2_000));
+        let content = format!("# Chapitre 8\n\n{}", "mot ".repeat(5_000));
         let result = json!({
             "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": content}]
         });
