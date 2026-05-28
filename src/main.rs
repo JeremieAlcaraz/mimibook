@@ -205,6 +205,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let skills = collect_skills()?;
     let mode_guidance = operating_mode_prompt_guidance(operating_mode);
     let research_backlog_guidance = research_backlog_prompt_guidance(&progress);
+    let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
         r#"You are Book Sprout, an autonomous writing and research agent.
@@ -226,13 +227,18 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {research_backlog_guidance}
 
+# Existing source reuse
+
+{existing_source_guidance}
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
 - In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward.
-- If the current operating mode is `research` and the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
+- Before requesting research, inspect the existing source reuse section. If an existing `verified` source already satisfies the active need, use or integrate it instead of searching again.
+- If the current operating mode is `research` and the active Research backlog item still needs external verification after checking existing sources, you MUST return `research_requests` first instead of writing a research note from memory.
 - If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
@@ -387,6 +393,116 @@ fn research_backlog_prompt_guidance(progress: &str) -> String {
     format!(
         "Active Research backlog item(s):\n{items}\nIn research mode, treat exactly one active item per sprint. After the sprint, update `book/progress.md` to change that item to `done`, `lead`, `blocked`, or `needs-reading`, and set the next atomic task."
     )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VerifiedSourceFingerprint {
+    path: String,
+    citation: Option<String>,
+    doi: Option<String>,
+}
+
+fn existing_source_prompt_guidance() -> String {
+    let sources = existing_verified_source_fingerprints();
+    if sources.is_empty() {
+        return "No existing verified sources were found in `book/notes/` or `book/bibliography.md`. If research is needed, keep it tied to the active backlog item.".to_string();
+    }
+
+    let mut lines = sources
+        .iter()
+        .take(12)
+        .map(|source| {
+            let citation = source
+                .citation
+                .as_deref()
+                .unwrap_or("verified source without citation line");
+            let doi = source
+                .doi
+                .as_ref()
+                .map(|doi| format!(" DOI: {doi}."))
+                .unwrap_or_default();
+            format!("- `{}` — {citation}.{doi}", source.path)
+        })
+        .collect::<Vec<_>>();
+    if sources.len() > lines.len() {
+        lines.push(format!(
+            "- … plus {} more verified source(s).",
+            sources.len() - lines.len()
+        ));
+    }
+
+    format!(
+        "Existing verified sources to check before searching:\n{}\nIf one of these already covers the active need, integrate it into the manuscript or update its status toward `used-in-manuscript` instead of creating a duplicate source note.",
+        lines.join("\n")
+    )
+}
+
+fn existing_verified_source_fingerprints() -> Vec<VerifiedSourceFingerprint> {
+    let mut paths = vec![PathBuf::from("book/bibliography.md")];
+    if let Ok(entries) = fs::read_dir("book/notes") {
+        paths.extend(
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("md")),
+        );
+    }
+    paths.sort();
+
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let path_str = path.to_string_lossy().to_string();
+            let content = fs::read_to_string(&path).ok()?;
+            Some(verified_source_fingerprints_for_content(
+                &path_str, &content,
+            ))
+        })
+        .flatten()
+        .collect()
+}
+
+fn verified_source_fingerprints_for_content(
+    path: &str,
+    content: &str,
+) -> Vec<VerifiedSourceFingerprint> {
+    verified_source_blocks(content)
+        .into_iter()
+        .map(|block| VerifiedSourceFingerprint {
+            path: path.to_string(),
+            citation: verified_block_citation(&block),
+            doi: extract_doi(&block),
+        })
+        .collect()
+}
+
+fn verified_block_citation(block: &str) -> Option<String> {
+    block.lines().find_map(|line| {
+        let lower = line.to_lowercase();
+        (lower.contains("citation:") || lower.contains("citation :"))
+            .then(|| normalize_source_line(line))
+    })
+}
+
+fn extract_doi(text: &str) -> Option<String> {
+    text.split_whitespace().find_map(|raw| {
+        let token = raw
+            .trim_matches(|ch: char| {
+                ch == '`'
+                    || ch == '*'
+                    || ch == ','
+                    || ch == ';'
+                    || ch == ')'
+                    || ch == ']'
+                    || ch == '.'
+            })
+            .trim_start_matches("doi:")
+            .trim_start_matches("DOI:")
+            .trim_start_matches("https://doi.org/")
+            .trim_start_matches("http://doi.org/");
+        (token.starts_with("10.") && token.contains('/'))
+            .then(|| token.trim_end_matches('/').to_lowercase())
+    })
 }
 
 fn validate_research_requests_allowed(
@@ -703,6 +819,7 @@ fn validate_research_sprint_output(result: &Value) -> Result<(), String> {
         }
         let content = entry.get("content").and_then(Value::as_str).unwrap_or("");
         validate_existing_verified_sources_preserved(path, content)?;
+        validate_no_duplicate_verified_sources(path, content)?;
         let proposed_verified = count_verified_source_markers(content);
         if proposed_verified == 0 {
             continue;
@@ -738,6 +855,66 @@ fn validate_research_sprint_output(result: &Value) -> Result<(), String> {
 
 fn is_research_source_path(path: &str) -> bool {
     path.starts_with("book/notes/") || path == "book/bibliography.md"
+}
+
+fn validate_no_duplicate_verified_sources(
+    path: &str,
+    proposed_content: &str,
+) -> Result<(), String> {
+    let proposed = verified_source_fingerprints_for_content(path, proposed_content);
+    for (idx, source) in proposed.iter().enumerate() {
+        if let Some(doi) = &source.doi {
+            if proposed
+                .iter()
+                .skip(idx + 1)
+                .any(|other| other.doi.as_ref() == Some(doi))
+            {
+                return Err(format!(
+                    "duplicate verified DOI in proposed source file {path}: {doi}"
+                ));
+            }
+        }
+        if let Some(citation) = &source.citation {
+            if proposed
+                .iter()
+                .skip(idx + 1)
+                .any(|other| other.citation.as_ref() == Some(citation))
+            {
+                return Err(format!(
+                    "duplicate verified citation in proposed source file {path}: {citation}"
+                ));
+            }
+        }
+    }
+
+    let existing = existing_verified_source_fingerprints();
+    for source in proposed {
+        let already_in_same_file = existing.iter().any(|existing_source| {
+            existing_source.path == path && same_source_identity(existing_source, &source)
+        });
+        if already_in_same_file {
+            continue;
+        }
+
+        if let Some(duplicate) = existing.iter().find(|existing_source| {
+            existing_source.path != path && same_source_identity(existing_source, &source)
+        }) {
+            let identity = source
+                .doi
+                .as_deref()
+                .or(source.citation.as_deref())
+                .unwrap_or("unknown source identity");
+            return Err(format!(
+                "new verified source in {path} duplicates existing verified source in {}: {identity}",
+                duplicate.path
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn same_source_identity(a: &VerifiedSourceFingerprint, b: &VerifiedSourceFingerprint) -> bool {
+    a.doi.is_some() && a.doi == b.doi || a.citation.is_some() && a.citation == b.citation
 }
 
 fn validate_existing_verified_sources_preserved(
@@ -1688,6 +1865,75 @@ mod tests {
     }
 
     #[test]
+    fn prompt_includes_existing_source_reuse_guidance() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Existing source reuse"));
+        assert!(prompt.contains("Existing verified sources to check before searching"));
+        assert!(prompt.contains("instead of creating a duplicate source note"));
+    }
+
+    #[test]
+    fn extracts_only_doi_shaped_tokens() {
+        assert_eq!(
+            extract_doi("DOI: 10.1234/abc."),
+            Some("10.1234/abc".to_string())
+        );
+        assert_eq!(extract_doi("This has number 10.1234 but no slash"), None);
+    }
+
+    #[test]
+    fn indexes_existing_verified_source_fingerprints() {
+        let path = "book/notes/test-source-index.md";
+        fs::write(
+            path,
+            "### Source 1\n\n- Citation: Test Author. *Indexed Source*. DOI: 10.1234/indexed\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'indexed' --limit 3`",
+        )
+        .unwrap();
+        let sources = existing_verified_source_fingerprints();
+        assert!(sources.iter().any(|source| {
+            source.path == path
+                && source.doi.as_deref() == Some("10.1234/indexed")
+                && source
+                    .citation
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("indexed source")
+        }));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_duplicate_existing_verified_doi() {
+        let existing_path = "book/notes/test-existing-duplicate-source.md";
+        fs::write(
+            existing_path,
+            "### Source 1\n\n- Citation: Existing Author. *Existing*. DOI: 10.1234/duplicate\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'existing' --limit 3`",
+        )
+        .unwrap();
+        let result = json!({
+            "files": [{
+                "path": "book/notes/test-new-duplicate-source.md",
+                "content": "### Source 1\n\n- Citation: New Author. *New*. DOI: 10.1234/duplicate\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'new' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&result).unwrap_err();
+        assert!(error.contains("duplicates existing verified source"));
+        fs::remove_file(existing_path).unwrap();
+    }
+
+    #[test]
+    fn rejects_duplicate_verified_citation_within_proposed_file() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/test-proposed-duplicate-source.md",
+                "content": "### Source 1\n\n- Citation: Same Author. *Same*.\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n---\n\n### Source 2\n\n- Citation: Same Author. *Same*.\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'same' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&result).unwrap_err();
+        assert!(error.contains("duplicate verified citation"));
+    }
+
+    #[test]
     fn rejects_research_requests_outside_research_mode() {
         let result = json!({
             "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
@@ -1893,7 +2139,7 @@ mod tests {
         let result = json!({
             "files": [{
                 "path": "book/notes/new-budget-source.md",
-                "content": "# Sources\n\n- Status: verified\n- Citation: One\n\n- Status: verified\n- Citation: Two\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+                "content": "### 1) Source One\n\n- Citation: One\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimite explicite:\n- A bounded limitation.\n\n---\n\n### 2) Source Two\n\n- Citation: Two\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimite explicite:\n- A bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
         let error = validate_research_sprint_output(&result).unwrap_err();
