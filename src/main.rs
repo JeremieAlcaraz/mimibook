@@ -29,7 +29,6 @@ const CONTEXT_FILES: &[&str] = &[
     "book/progress.md",
     "book/bibliography.md",
     "book/writing-principles.md",
-    "book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md",
     "book/reviews/reorientation-le-monde-va-vite-pas-nous.md",
     "memory/active_learnings.md",
     "journals/JOURNAL.md",
@@ -215,6 +214,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let mode_transition_guidance =
         mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
+    let manuscript_map = build_manuscript_map(&progress);
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -253,11 +253,16 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {existing_source_guidance}
 
+# Manuscript map
+
+{manuscript_map}
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task`.
 - In `writing` mode, treat the `Next Session Task` as a drafting contract: produce substantial manuscript prose for the named chapter/file before doing ancillary cleanup.
+- Use the Manuscript map to stay aware of all chapters, drafts, notes, and reviews without loading the full manuscript.
 - Do not repolish the introduction or an already comfortable passage when `book/progress.md` names a different priority chapter or placeholder.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
 - In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward, including the next mode.
@@ -1662,6 +1667,135 @@ fn manuscript_word_count(text: &str) -> usize {
         .count()
 }
 
+fn build_manuscript_map(progress: &str) -> String {
+    let priority_file = next_session_file(progress);
+    let mut out = String::new();
+
+    out.push_str("This is a synthetic map, not a full manuscript dump. Use it to avoid duplicating work, to notice non-canonical drafts, and to choose the current priority from `book/progress.md`.\n");
+    if let Some(file) = &priority_file {
+        out.push_str(&format!(
+            "\nPriority file from Next Session Task: `{file}`.\n"
+        ));
+    } else {
+        out.push_str(
+            "\nPriority file from Next Session Task: not parseable; rely on the progress table.\n",
+        );
+    }
+
+    out.push_str("\n## Canonical chapters\n");
+    let chapter_paths = sorted_markdown_paths("book/chapters");
+    if chapter_paths.is_empty() {
+        out.push_str("- No canonical chapters found under `book/chapters/`.\n");
+    } else {
+        for path in chapter_paths {
+            let text = read_text(path.to_string_lossy().as_ref(), 80_000).unwrap_or_default();
+            let title = markdown_title(&text).unwrap_or_else(|| path_file_name(&path));
+            let words = manuscript_word_count(&text);
+            let marker = if Some(path.to_string_lossy().to_string()) == priority_file {
+                " — CURRENT PRIORITY"
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "- `{}` — ~{} words — {}{}\n",
+                path.to_string_lossy(),
+                words,
+                title,
+                marker
+            ));
+        }
+    }
+
+    out.push_str("\n## Drafts and non-canonical manuscript material\n");
+    append_file_inventory(&mut out, "book/drafts", "draft");
+
+    out.push_str("\n## Research notes\n");
+    append_file_inventory(&mut out, "book/notes", "note");
+
+    out.push_str("\n## Editorial reviews\n");
+    append_file_inventory(&mut out, "book/reviews", "review");
+
+    if let Some(file) = priority_file {
+        if let Some(text) = read_text(&file, 8_000) {
+            out.push_str("\n## Priority file excerpt\n");
+            out.push_str(&format!("Excerpt from `{file}` so the agent works on the named chapter rather than the always-loaded introduction:\n\n"));
+            out.push_str(&truncate_chars(&text, 1_800));
+            out.push('\n');
+        }
+    }
+
+    out
+}
+
+fn append_file_inventory(out: &mut String, root: &str, label: &str) {
+    let paths = sorted_markdown_paths(root);
+    if paths.is_empty() {
+        out.push_str(&format!("- No {label} files found under `{root}/`.\n"));
+        return;
+    }
+
+    let total = paths.len();
+    if total > 40 {
+        out.push_str(&format!("- Showing first 40 of {total} {label} files; inspect `{root}/` directly if the needed file is missing from this compact map.\n"));
+    }
+
+    for path in paths.into_iter().take(40) {
+        let text = read_text(path.to_string_lossy().as_ref(), 20_000).unwrap_or_default();
+        let title = markdown_title(&text).unwrap_or_else(|| path_file_name(&path));
+        let words = manuscript_word_count(&text);
+        out.push_str(&format!(
+            "- `{}` — ~{} words — {}\n",
+            path.to_string_lossy(),
+            words,
+            title
+        ));
+    }
+}
+
+fn sorted_markdown_paths(root: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    collect_markdown_paths(Path::new(root), &mut paths);
+    paths.sort_by(|a, b| a.to_string_lossy().cmp(&b.to_string_lossy()));
+    paths
+}
+
+fn collect_markdown_paths(root: &Path, paths: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_markdown_paths(&path, paths);
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            paths.push(path);
+        }
+    }
+}
+
+fn markdown_title(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("# ").map(str::trim))
+        .filter(|title| !title.is_empty())
+        .map(ToString::to_string)
+}
+
+fn path_file_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("untitled")
+        .to_string()
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    let mut truncated: String = text.chars().take(max_chars).collect();
+    truncated.push_str("\n[…]");
+    truncated
+}
+
 /// Apply the model's proposed file writes after validating the JSON shape and
 /// enforcing the allowed write scope.
 fn write_model_files(result: &Value) -> Result<Vec<String>, String> {
@@ -2536,6 +2670,41 @@ mod tests {
         assert!(prompt
             .contains("In `writing` mode, treat the `Next Session Task` as a drafting contract"));
         assert!(prompt.contains("600-1,200 new words"));
+    }
+
+    #[test]
+    fn manuscript_map_lists_chapters_drafts_notes_reviews_and_priority() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let map = build_manuscript_map(progress);
+        assert!(map.contains("## Canonical chapters"));
+        assert!(map.contains("book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
+        assert!(map.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(map.contains("CURRENT PRIORITY"));
+        assert!(map.contains("## Drafts and non-canonical manuscript material"));
+        assert!(map.contains("book/drafts/old-structure/old-03-l-attention-comme-refuge-menace.md"));
+        assert!(map.contains("## Research notes"));
+        assert!(map.contains("book/notes/"));
+        assert!(map.contains("## Editorial reviews"));
+        assert!(map.contains("book/reviews/"));
+        assert!(map.contains("## Priority file excerpt"));
+    }
+
+    #[test]
+    fn prompt_includes_manuscript_map_without_full_intro_context_file() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Manuscript map"));
+        assert!(prompt.contains("Priority file from Next Session Task"));
+        assert!(prompt.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(!CONTEXT_FILES
+            .contains(&"book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
+    }
+
+    #[test]
+    fn manuscript_map_truncates_priority_excerpt() {
+        let text = "a".repeat(2_000);
+        let truncated = truncate_chars(&text, 100);
+        assert!(truncated.chars().count() < 120);
+        assert!(truncated.ends_with("[…]"));
     }
 
     #[test]
