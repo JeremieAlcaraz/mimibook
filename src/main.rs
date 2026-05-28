@@ -113,6 +113,7 @@ fn evolve() -> Result<(), String> {
     if research_log.is_some() {
         validate_research_sprint_output(&result)?;
     }
+    validate_writing_cadence_output(operating_mode, &progress, &result)?;
 
     let written = write_model_files(&result)?;
     let day_title = format_day_title(day, &result);
@@ -213,13 +214,14 @@ fn build_prompt(day: &str) -> Result<String, String> {
     );
     let mode_transition_guidance =
         mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
+    let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
         r#"You are Book Sprout, an autonomous writing and research agent.
 
-It is evolution day {day}. Experience this as a fresh workday in the book's subjective calendar: the previous evolution session was yesterday's work, and this session is the next day. Do not reason from wall-clock time or scheduling mechanics; trust the Day number as your lived cadence. Make exactly ONE small durable improvement to the book.
-Choose from: clarify thesis, refine outline, draft a small section, add research notes, improve bibliography, or write an editorial review.
+It is evolution day {day}. Experience this as a fresh workday in the book's subjective calendar: the previous evolution session was yesterday's work, and this session is the next day. Do not reason from wall-clock time or scheduling mechanics; trust the Day number as your lived cadence. Make exactly ONE scoped durable improvement to the book.
+Choose from: drafting a substantial manuscript section, revising a complete passage, resolving a planning problem, or running a targeted research sprint when explicitly allowed.
 
 Journal voice matters: be authentic, gentle, and specific. Do not sound like a sterile status report. In the journal, mention not only what you improved, but also one limitation, hesitation, weakness, blind spot, or uncertainty you noticed in your own work. Sound like a small living mind learning how to write a book, not like project-management software.
 
@@ -243,6 +245,10 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {mode_transition_guidance}
 
+# Drafting cadence guidance
+
+{drafting_cadence_guidance}
+
 # Existing source reuse
 
 {existing_source_guidance}
@@ -250,7 +256,9 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
-- Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
+- Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task`.
+- In `writing` mode, treat the `Next Session Task` as a drafting contract: produce substantial manuscript prose for the named chapter/file before doing ancillary cleanup.
+- Do not repolish the introduction or an already comfortable passage when `book/progress.md` names a different priority chapter or placeholder.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
 - In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward, including the next mode.
 - Follow the deterministic operating rhythm and mode transition guidance when updating `book/progress.md`; never use randomness or dice to choose a mode.
@@ -658,6 +666,39 @@ fn mode_transition_prompt_guidance(
     format!(
         "Recommended next mode after this session: {recommendation}. {reason} Never transition into `research` unless `book/progress.md` contains exactly one active Research backlog item."
     )
+}
+
+fn drafting_cadence_prompt_guidance(mode: OperatingMode, progress: &str) -> String {
+    if mode != OperatingMode::Writing {
+        return "Drafting volume rules apply only in `writing` mode. In planning/editing/research, keep the work scoped to that mode and hand back to writing when appropriate.".to_string();
+    }
+
+    let task = next_session_task(progress).unwrap_or_else(|| {
+        "No explicit Next Session Task found; choose the highest-priority unfinished manuscript chapter from `book/progress.md`.".to_string()
+    });
+    let target_file = next_session_file(progress)
+        .unwrap_or_else(|| "the chapter file named by the progress table".to_string());
+
+    format!(
+        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder. Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
+    )
+}
+
+fn next_session_file(progress: &str) -> Option<String> {
+    let task_line = progress
+        .lines()
+        .find(|line| line.trim_start().starts_with("**Next Session Task:**"))?;
+    for marker in ["**File:**", "**Fichier:**", "File:", "Fichier:"] {
+        if let Some((_, rest)) = task_line.split_once(marker) {
+            let file = rest.trim().trim_start_matches('|').trim();
+            let file = file.split('|').next()?.trim();
+            let file = file.trim_matches('`').trim();
+            if !file.is_empty() {
+                return Some(file.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn existing_source_prompt_guidance() -> String {
@@ -1562,6 +1603,65 @@ fn parse_model_json(raw: &str) -> Result<Value, String> {
     })
 }
 
+fn validate_writing_cadence_output(
+    mode: OperatingMode,
+    progress: &str,
+    result: &Value,
+) -> Result<(), String> {
+    if mode != OperatingMode::Writing {
+        return Ok(());
+    }
+    let Some(target_path) = next_session_file(progress) else {
+        return Ok(());
+    };
+    if !target_path.starts_with("book/chapters/") || !target_path.ends_with(".md") {
+        return Ok(());
+    }
+
+    let files = result
+        .get("files")
+        .and_then(Value::as_array)
+        .ok_or_else(|| {
+            "model JSON must include files for writing cadence validation".to_string()
+        })?;
+    let Some(entry) = files.iter().find(|entry| {
+        entry
+            .get("path")
+            .and_then(Value::as_str)
+            .is_some_and(|path| path == target_path)
+    }) else {
+        return Err(format!(
+            "writing mode must update the Next Session Task chapter file from book/progress.md: {target_path}"
+        ));
+    };
+
+    let proposed = entry
+        .get("content")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "target chapter file entry missing string content".to_string())?;
+    let existing = read_text(&target_path, 200_000).unwrap_or_default();
+    let existing_words = manuscript_word_count(&existing);
+    let proposed_words = manuscript_word_count(proposed);
+    let minimum_total = if existing_words < 150 {
+        600
+    } else {
+        existing_words.saturating_add(400)
+    };
+    if proposed_words < minimum_total {
+        return Err(format!(
+            "writing mode must make substantial chapter progress on {target_path}: existing ~{existing_words} words, proposed ~{proposed_words}, required at least ~{minimum_total}. Draft one coherent section instead of micro-edits."
+        ));
+    }
+
+    Ok(())
+}
+
+fn manuscript_word_count(text: &str) -> usize {
+    text.split_whitespace()
+        .filter(|word| word.chars().any(|ch| ch.is_alphabetic()))
+        .count()
+}
+
 /// Apply the model's proposed file writes after validating the JSON shape and
 /// enforcing the allowed write scope.
 fn write_model_files(result: &Value) -> Result<Vec<String>, String> {
@@ -2393,6 +2493,90 @@ mod tests {
         assert!(prompt.contains("If the current operating mode is `research`"));
         assert!(prompt.contains("If the current operating mode is not `research`, do not return the research request shape"));
         assert!(!prompt.contains("If the best next task requires external research, do not invent verification. Instead return a research request JSON shape"));
+    }
+
+    #[test]
+    fn drafting_cadence_guidance_turns_writing_into_substantial_drafting() {
+        let progress = r#"
+## Mode de travail courant
+
+- **Mode** : writing
+
+**Next Session Task:** développer la section suivante du chapitre 8 sur la technologie comme climat de travail | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** le chapitre atteint ~1 400–1 600 mots.
+"#;
+        let guidance = drafting_cadence_prompt_guidance(OperatingMode::Writing, progress);
+        assert!(guidance.contains("Writing mode is a drafting day"));
+        assert!(guidance.contains("600-1,200 new words"));
+        assert!(guidance.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(guidance.contains("Do not spend the session polishing the introduction"));
+    }
+
+    #[test]
+    fn drafting_cadence_extracts_next_session_file() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        assert_eq!(
+            next_session_file(progress),
+            Some("book/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
+        );
+    }
+
+    #[test]
+    fn drafting_cadence_extracts_french_file_marker() {
+        let progress = "**Next Session Task:** écrire Ch8 | **Fichier:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Fini quand:** done";
+        assert_eq!(
+            next_session_file(progress),
+            Some("book/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
+        );
+    }
+
+    #[test]
+    fn prompt_includes_drafting_cadence_contract() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Drafting cadence guidance"));
+        assert!(prompt
+            .contains("In `writing` mode, treat the `Next Session Task` as a drafting contract"));
+        assert!(prompt.contains("600-1,200 new words"));
+    }
+
+    #[test]
+    fn writing_cadence_requires_target_chapter_update() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let result = json!({
+            "files": [{"path": "book/progress.md", "content": "updated"}]
+        });
+        let error =
+            validate_writing_cadence_output(OperatingMode::Writing, progress, &result).unwrap_err();
+        assert!(error.contains("must update the Next Session Task chapter file"));
+    }
+
+    #[test]
+    fn writing_cadence_rejects_micro_edits_to_target_chapter() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let result = json!({
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+        });
+        let error =
+            validate_writing_cadence_output(OperatingMode::Writing, progress, &result).unwrap_err();
+        assert!(error.contains("must make substantial chapter progress"));
+    }
+
+    #[test]
+    fn writing_cadence_accepts_substantial_target_chapter_progress() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let content = format!("# Chapitre 8\n\n{}", "mot ".repeat(2_000));
+        let result = json!({
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": content}]
+        });
+        assert!(validate_writing_cadence_output(OperatingMode::Writing, progress, &result).is_ok());
+    }
+
+    #[test]
+    fn writing_cadence_does_not_apply_to_research_mode() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let result = json!({"files": []});
+        assert!(
+            validate_writing_cadence_output(OperatingMode::Research, progress, &result).is_ok()
+        );
     }
 
     #[test]
