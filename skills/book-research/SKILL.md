@@ -17,7 +17,7 @@ Before turning a verified source into manuscript support, also follow `skills/ev
 
 - Search for relevant sources using the `web-research` protocol when external lookup is needed.
 - Write source/topic notes in `book/notes/`.
-- Maintain `book/bibliography.md`.
+- Maintain `book/bibliography.md` as the durable source register.
 - Distinguish source claims from your interpretation.
 - Mark uncertainty and missing citations.
 - Assess source credibility before relying on its claims.
@@ -46,6 +46,23 @@ Also include a brief **credibility check** with:
 If confidence is low, do not treat the claim as settled; mark it for corroboration.
 
 For manuscript-ready sources, include an **evidence review** using the format from `skills/evidence-review/SKILL.md`. The review must explicitly distinguish causal evidence, association/correlation, mechanism/hypothesis, and interpretation/opinion.
+
+## Bibliography discipline
+
+After a source becomes `verified`, update `book/bibliography.md` in the same work session unless there is a clear reason not to.
+
+A bibliography entry must include:
+
+- full citation;
+- identifiers when available: DOI, PMID, arXiv ID, stable URL;
+- source type;
+- status;
+- chapter targets;
+- evidence note path;
+- claim boundary;
+- manuscript use guidance.
+
+Keep `Verified references`, `Needs corroboration`, `Leads and candidates`, and `Rejected / not suitable` separated. Do not place leads in the verified section.
 
 ## Source status discipline
 
