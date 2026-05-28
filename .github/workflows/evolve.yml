@@ -33,6 +33,17 @@ jobs:
         run: |
           git config user.name "template-agent[bot]"
           git config user.email "template-agent[bot]@users.noreply.github.com"
+      - name: Debug model proxy reachability
+        env:
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://host.tailnet.example/v1' }}
+        run: |
+          set -euo pipefail
+          tailscale status || true
+          tailscale netcheck || true
+          host="$(printf '%s' "$OPENAI_BASE_URL" | sed -E 's#^https?://([^/]+)/?.*$#\1#')"
+          getent hosts "$host"
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsS "${OPENAI_BASE_URL%/}/responses" \
+            -o /dev/null -w 'proxy_http_status=%{http_code}\n' || true
       - name: Run evolution session
         env:
           MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER || 'openai' }}
