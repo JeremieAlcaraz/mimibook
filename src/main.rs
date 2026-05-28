@@ -9,6 +9,7 @@
 
 use serde_json::{json, Value};
 use std::env;
+use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -176,16 +177,24 @@ fn skill_evolve() -> Result<(), String> {
 /// Build the full model prompt from durable project context, active skills, and
 /// the strict JSON/write-scope contract the model must follow.
 fn build_prompt(day: &str) -> Result<String, String> {
+    let progress = read_text("book/progress.md", 12_000).unwrap_or_default();
+    let operating_mode = parse_operating_mode_from_progress(&progress);
+
     let mut context = String::new();
     for path in CONTEXT_FILES {
         context.push_str("## ");
         context.push_str(path);
         context.push_str("\n\n");
-        context.push_str(&read_text(path, 12_000).unwrap_or_default());
+        if *path == "book/progress.md" {
+            context.push_str(&progress);
+        } else {
+            context.push_str(&read_text(path, 12_000).unwrap_or_default());
+        }
         context.push_str("\n\n");
     }
 
     let skills = collect_skills()?;
+    let mode_guidance = operating_mode_prompt_guidance(operating_mode);
 
     Ok(format!(
         r#"You are Book Sprout, an autonomous writing and research agent.
@@ -199,10 +208,15 @@ Bad journal voice example: "Ce passage est utile car il transforme la thèse abs
 
 Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte d’entrée plus humaine à la thèse. Je sens que je sais encore mieux expliquer que faire sentir ; le passage tient debout, mais il respire peut-être trop comme une note d’intention. La prochaine fois, j’aimerais descendre vers une scène ou une image qu’un lecteur pourrait reconnaître dans sa propre fatigue."
 
+# Current operating mode
+
+{mode_guidance}
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
+- Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
 - If the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
@@ -248,6 +262,73 @@ Keep total output modest. Prefer 1-3 file writes.
 {skills}
 "#
     ))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OperatingMode {
+    Writing,
+    Editing,
+    Planning,
+    Research,
+}
+
+impl fmt::Display for OperatingMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = match self {
+            OperatingMode::Writing => "writing",
+            OperatingMode::Editing => "editing",
+            OperatingMode::Planning => "planning",
+            OperatingMode::Research => "research",
+        };
+        f.write_str(value)
+    }
+}
+
+fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
+    progress
+        .lines()
+        .find_map(parse_operating_mode_line)
+        .unwrap_or(OperatingMode::Writing)
+}
+
+fn parse_operating_mode_line(line: &str) -> Option<OperatingMode> {
+    let (label, value) = line.split_once(':').or_else(|| line.split_once('：'))?;
+    let normalized_label = label
+        .chars()
+        .filter(|ch| ch.is_alphabetic())
+        .collect::<String>()
+        .to_lowercase();
+    if normalized_label != "mode" {
+        return None;
+    }
+
+    let value = value
+        .trim()
+        .trim_matches(|ch: char| {
+            ch == '*' || ch == '`' || ch == '-' || ch.is_whitespace() || ch == '.'
+        })
+        .to_lowercase();
+
+    match value.as_str() {
+        "writing" => Some(OperatingMode::Writing),
+        "editing" => Some(OperatingMode::Editing),
+        "planning" => Some(OperatingMode::Planning),
+        "research" => Some(OperatingMode::Research),
+        _ => Some(OperatingMode::Writing),
+    }
+}
+
+fn operating_mode_prompt_guidance(mode: OperatingMode) -> String {
+    let specific = match mode {
+        OperatingMode::Writing => "Write or improve manuscript/progress material. Do not initiate external research proactively; use existing notes and sources unless the active task explicitly requires verification.",
+        OperatingMode::Editing => "Revise, tighten, restructure, or harmonize existing material. Do not initiate external research proactively; mark citation gaps instead.",
+        OperatingMode::Planning => "Clarify structure, priorities, or next tasks. Do not initiate external research proactively; add research needs to the plan instead.",
+        OperatingMode::Research => "Run a targeted research sprint only for the explicit active research task. Request executable research tools before writing verified source notes.",
+    };
+
+    format!(
+        "Mode: {mode}\nAllowed modes: writing, editing, planning, research\nRule: research is a targeted sprint, not the default behavior. The intended rhythm is roughly 80% writing, 15% planning/editing, 5% research.\nMode guidance: {specific}"
+    )
 }
 
 /// Read every active `skills/*/SKILL.md` file into a compact prompt section so
@@ -1190,6 +1271,67 @@ mod tests {
             responses_url_from_base("https://host.tailnet.example/v1/"),
             "https://host.tailnet.example/v1/responses"
         );
+    }
+
+    #[test]
+    fn parses_operating_mode_from_progress() {
+        assert_eq!(
+            parse_operating_mode_from_progress(
+                "## Mode de travail courant\n\n- **Mode** : writing"
+            ),
+            OperatingMode::Writing
+        );
+        assert_eq!(
+            parse_operating_mode_from_progress("- Mode: editing"),
+            OperatingMode::Editing
+        );
+        assert_eq!(
+            parse_operating_mode_from_progress("- Mode: planning"),
+            OperatingMode::Planning
+        );
+        assert_eq!(
+            parse_operating_mode_from_progress("- Mode: research"),
+            OperatingMode::Research
+        );
+    }
+
+    #[test]
+    fn ignores_allowed_modes_line_when_parsing_operating_mode() {
+        assert_eq!(
+            parse_operating_mode_from_progress(
+                "- **Modes autorisés** : writing, editing, planning, research\n- **Mode** : editing"
+            ),
+            OperatingMode::Editing
+        );
+    }
+
+    #[test]
+    fn defaults_unknown_or_missing_operating_mode_to_writing() {
+        assert_eq!(
+            parse_operating_mode_from_progress("## Priorités\n\n- écrire le chapitre 8"),
+            OperatingMode::Writing
+        );
+        assert_eq!(
+            parse_operating_mode_from_progress("- Mode: exploratory"),
+            OperatingMode::Writing
+        );
+    }
+
+    #[test]
+    fn operating_mode_guidance_names_mode_and_research_rhythm() {
+        let guidance = operating_mode_prompt_guidance(OperatingMode::Writing);
+        assert!(guidance.contains("Mode: writing"));
+        assert!(guidance.contains("80% writing"));
+        assert!(guidance.contains("5% research"));
+        assert!(guidance.contains("not the default behavior"));
+    }
+
+    #[test]
+    fn research_mode_guidance_requires_targeted_sprint() {
+        let guidance = operating_mode_prompt_guidance(OperatingMode::Research);
+        assert!(guidance.contains("Mode: research"));
+        assert!(guidance.contains("targeted research sprint"));
+        assert!(guidance.contains("explicit active research task"));
     }
 
     #[test]
