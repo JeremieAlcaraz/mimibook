@@ -78,6 +78,7 @@ fn print_help() {
 fn evolve() -> Result<(), String> {
     let day = read_text("DAY_COUNT", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
+    let operating_mode = current_operating_mode();
     let prompt = build_prompt(day)?;
     let raw = call_model(&prompt)?;
     let first_result = parse_model_json(&raw)?;
@@ -89,7 +90,7 @@ fn evolve() -> Result<(), String> {
         } else {
             first_result
         };
-    let (result, research_log) = if has_research_requests(&first_result) {
+    let (result, research_log) = if research_execution_required(operating_mode, &first_result)? {
         let research_log = execute_research_requests(&first_result)?;
         let synthesis_prompt =
             build_research_synthesis_prompt(day, &prompt, &first_result, &research_log)?;
@@ -217,10 +218,11 @@ Rules:
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
-- If the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
+- If the current operating mode is `research` and the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
+- If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
-- Direct writing responses must not mark any source as `verified` unless that verification is already present in the provided project context. If you need to verify a source, return `research_requests` first.
+- Direct writing responses must not mark any source as `verified` unless that verification is already present in the provided project context. If you need to verify a source while the current operating mode is not `research`, schedule a later research sprint or downgrade the source to `lead`; return `research_requests` only in `research` mode.
 - Return JSON only. No markdown fence.
 - You may write only these paths or subpaths:
   - book/**
@@ -238,7 +240,7 @@ Required JSON shape for direct writing:
   ]
 }}
 
-If the best next task requires external research, do not invent verification. Instead return a research request JSON shape with no files:
+If the current operating mode is `research` and the best next task requires external research, do not invent verification. Instead return a research request JSON shape with no files:
 {{
   "mode": "research",
   "summary": "what the research will verify",
@@ -249,7 +251,9 @@ If the best next task requires external research, do not invent verification. In
   ]
 }}
 
-The harness will execute only allowlisted research tools, then call you again with real results. In the second call, write the final notes/bibliography/progress JSON using the direct writing shape above and include the actual Search log. A source can be `verified` only if it is supported by the injected command/API results.
+The harness will execute only allowlisted research tools in `research` mode, then call you again with real results. In the second call, write the final notes/bibliography/progress JSON using the direct writing shape above and include the actual Search log. A source can be `verified` only if it is supported by the injected command/API results.
+
+If the current operating mode is not `research`, do not return the research request shape. Return the direct writing shape and either use existing verified context, downgrade uncertain sources, mark citation gaps, or update `book/progress.md` to schedule a later research sprint.
 
 Keep total output modest. Prefer 1-3 file writes.
 
@@ -282,6 +286,10 @@ impl fmt::Display for OperatingMode {
         };
         f.write_str(value)
     }
+}
+
+fn current_operating_mode() -> OperatingMode {
+    parse_operating_mode_from_progress(&read_text("book/progress.md", 12_000).unwrap_or_default())
 }
 
 fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
@@ -318,11 +326,25 @@ fn parse_operating_mode_line(line: &str) -> Option<OperatingMode> {
     }
 }
 
+fn research_execution_required(mode: OperatingMode, result: &Value) -> Result<bool, String> {
+    validate_research_requests_allowed(mode, result)?;
+    Ok(has_research_requests(result))
+}
+
+fn validate_research_requests_allowed(mode: OperatingMode, result: &Value) -> Result<(), String> {
+    if has_research_requests(result) && mode != OperatingMode::Research {
+        return Err(format!(
+            "research_requests are only allowed in explicit research mode; current mode is {mode}. Change `book/progress.md` to `Mode: research` for a targeted research sprint, or return a direct writing/editing/planning response without tool requests."
+        ));
+    }
+    Ok(())
+}
+
 fn operating_mode_prompt_guidance(mode: OperatingMode) -> String {
     let specific = match mode {
-        OperatingMode::Writing => "Write or improve manuscript/progress material. Do not initiate external research proactively; use existing notes and sources unless the active task explicitly requires verification.",
-        OperatingMode::Editing => "Revise, tighten, restructure, or harmonize existing material. Do not initiate external research proactively; mark citation gaps instead.",
-        OperatingMode::Planning => "Clarify structure, priorities, or next tasks. Do not initiate external research proactively; add research needs to the plan instead.",
+        OperatingMode::Writing => "Write or improve manuscript/progress material. Do not initiate external research proactively; use existing notes and sources unless the active task explicitly requires verification. If verification is needed, update the plan instead of requesting tools in this mode.",
+        OperatingMode::Editing => "Revise, tighten, restructure, or harmonize existing material. Do not initiate external research proactively; mark citation gaps instead of requesting tools in this mode.",
+        OperatingMode::Planning => "Clarify structure, priorities, or next tasks. Do not initiate external research proactively; add research needs to the plan instead of requesting tools in this mode.",
         OperatingMode::Research => "Run a targeted research sprint only for the explicit active research task. Request executable research tools before writing verified source notes.",
     };
 
@@ -567,8 +589,9 @@ Previous response:
 
 Return JSON again. Choose one:
 
-1. If you need verification, return the `research_requests` shape only. The harness will execute the allowed commands.
-2. If you can make a useful direct improvement without verification, return the direct writing shape, but downgrade unsupported sources to `lead` or `needs-corroboration`.
+1. If the current operating mode is `research` and you need verification, return the `research_requests` shape only. The harness will execute the allowed commands.
+2. If the current operating mode is not `research`, do not request tools. Return the direct writing shape, but downgrade unsupported sources to `lead` or `needs-corroboration`, or update `book/progress.md` to schedule a later research sprint.
+3. If you can make a useful direct improvement without verification, return the direct writing shape.
 
 Do not mark any source as `verified` in a direct response unless the verification already exists in project context.
 "#
@@ -1332,6 +1355,65 @@ mod tests {
         assert!(guidance.contains("Mode: research"));
         assert!(guidance.contains("targeted research sprint"));
         assert!(guidance.contains("explicit active research task"));
+    }
+
+    #[test]
+    fn prompt_qualifies_research_request_shape_by_mode() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("If the current operating mode is `research`"));
+        assert!(prompt.contains("If the current operating mode is not `research`, do not return the research request shape"));
+        assert!(!prompt.contains("If the best next task requires external research, do not invent verification. Instead return a research request JSON shape"));
+    }
+
+    #[test]
+    fn rejects_research_requests_outside_research_mode() {
+        let result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
+        });
+
+        for mode in [
+            OperatingMode::Writing,
+            OperatingMode::Editing,
+            OperatingMode::Planning,
+        ] {
+            let error = validate_research_requests_allowed(mode, &result).unwrap_err();
+            assert!(error.contains("only allowed in explicit research mode"));
+            assert!(error.contains(&format!("current mode is {mode}")));
+        }
+    }
+
+    #[test]
+    fn allows_research_requests_in_research_mode() {
+        let result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
+        });
+        assert!(validate_research_requests_allowed(OperatingMode::Research, &result).is_ok());
+        assert_eq!(
+            research_execution_required(OperatingMode::Research, &result),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn research_execution_decision_fails_before_commands_outside_research_mode() {
+        let result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
+        });
+        let error = research_execution_required(OperatingMode::Writing, &result).unwrap_err();
+        assert!(error.contains("only allowed in explicit research mode"));
+    }
+
+    #[test]
+    fn allows_direct_writing_results_in_non_research_modes() {
+        let result = json!({
+            "summary": "drafted one paragraph",
+            "files": [{"path": "book/chapters/07.md", "content": "text"}]
+        });
+        assert!(validate_research_requests_allowed(OperatingMode::Writing, &result).is_ok());
+        assert_eq!(
+            research_execution_required(OperatingMode::Writing, &result),
+            Ok(false)
+        );
     }
 
     #[test]
