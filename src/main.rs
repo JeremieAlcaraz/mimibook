@@ -78,7 +78,9 @@ fn print_help() {
 fn evolve() -> Result<(), String> {
     let day = read_text("DAY_COUNT", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
-    let operating_mode = current_operating_mode();
+    let progress = current_progress();
+    let operating_mode = parse_operating_mode_from_progress(&progress);
+    let active_research_items = active_research_backlog_items(&progress);
     let prompt = build_prompt(day)?;
     let raw = call_model(&prompt)?;
     let first_result = parse_model_json(&raw)?;
@@ -90,15 +92,16 @@ fn evolve() -> Result<(), String> {
         } else {
             first_result
         };
-    let (result, research_log) = if research_execution_required(operating_mode, &first_result)? {
-        let research_log = execute_research_requests(&first_result)?;
-        let synthesis_prompt =
-            build_research_synthesis_prompt(day, &prompt, &first_result, &research_log)?;
-        let synthesis_raw = call_model(&synthesis_prompt)?;
-        (parse_model_json(&synthesis_raw)?, Some(research_log))
-    } else {
-        (first_result, None)
-    };
+    let (result, research_log) =
+        if research_execution_required(operating_mode, &active_research_items, &first_result)? {
+            let research_log = execute_research_requests(&first_result)?;
+            let synthesis_prompt =
+                build_research_synthesis_prompt(day, &prompt, &first_result, &research_log)?;
+            let synthesis_raw = call_model(&synthesis_prompt)?;
+            (parse_model_json(&synthesis_raw)?, Some(research_log))
+        } else {
+            (first_result, None)
+        };
     if research_log.is_none() && result_claims_verified_sources(&result) {
         return Err(
             "model attempted to write verified sources without executed research_requests"
@@ -196,6 +199,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
 
     let skills = collect_skills()?;
     let mode_guidance = operating_mode_prompt_guidance(operating_mode);
+    let research_backlog_guidance = research_backlog_prompt_guidance(&progress);
 
     Ok(format!(
         r#"You are Book Sprout, an autonomous writing and research agent.
@@ -213,11 +217,16 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {mode_guidance}
 
+# Research backlog discipline
+
+{research_backlog_guidance}
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
+- In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward.
 - If the current operating mode is `research` and the `Next Session Task` asks to verify, source, search, cite, or add a verified source, you MUST return `research_requests` first instead of writing a research note from memory.
 - If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
 - When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
@@ -288,8 +297,8 @@ impl fmt::Display for OperatingMode {
     }
 }
 
-fn current_operating_mode() -> OperatingMode {
-    parse_operating_mode_from_progress(&read_text("book/progress.md", 12_000).unwrap_or_default())
+fn current_progress() -> String {
+    read_text("book/progress.md", 12_000).unwrap_or_default()
 }
 
 fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
@@ -326,15 +335,78 @@ fn parse_operating_mode_line(line: &str) -> Option<OperatingMode> {
     }
 }
 
-fn research_execution_required(mode: OperatingMode, result: &Value) -> Result<bool, String> {
-    validate_research_requests_allowed(mode, result)?;
+fn research_execution_required(
+    mode: OperatingMode,
+    active_research_items: &[String],
+    result: &Value,
+) -> Result<bool, String> {
+    validate_research_requests_allowed(mode, active_research_items, result)?;
     Ok(has_research_requests(result))
 }
 
-fn validate_research_requests_allowed(mode: OperatingMode, result: &Value) -> Result<(), String> {
-    if has_research_requests(result) && mode != OperatingMode::Research {
+fn active_research_backlog_items(progress: &str) -> Vec<String> {
+    let mut in_backlog = false;
+    let mut active = Vec::new();
+
+    for line in progress.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("## ") {
+            in_backlog = trimmed.eq_ignore_ascii_case("## Research backlog");
+            continue;
+        }
+        if !in_backlog {
+            continue;
+        }
+
+        let lower = trimmed.to_lowercase();
+        if lower.starts_with("- [active]") {
+            active.push(trimmed["- [active]".len()..].trim().to_string());
+        }
+    }
+
+    active
+}
+
+fn research_backlog_prompt_guidance(progress: &str) -> String {
+    let active_items = active_research_backlog_items(progress);
+    if active_items.is_empty() {
+        return "No active Research backlog item is currently declared. Do not start vague external research; if research is needed, update `book/progress.md` to add or activate one precise backlog item first.".to_string();
+    }
+
+    let items = active_items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| format!("{}. {item}", idx + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "Active Research backlog item(s):\n{items}\nIn research mode, treat exactly one active item per sprint. After the sprint, update `book/progress.md` to change that item to `done`, `lead`, `blocked`, or `needs-reading`, and set the next atomic task."
+    )
+}
+
+fn validate_research_requests_allowed(
+    mode: OperatingMode,
+    active_research_items: &[String],
+    result: &Value,
+) -> Result<(), String> {
+    if !has_research_requests(result) {
+        return Ok(());
+    }
+    if mode != OperatingMode::Research {
         return Err(format!(
             "research_requests are only allowed in explicit research mode; current mode is {mode}. Change `book/progress.md` to `Mode: research` for a targeted research sprint, or return a direct writing/editing/planning response without tool requests."
+        ));
+    }
+    if active_research_items.is_empty() {
+        return Err(
+            "research_requests require exactly one active Research backlog item; add or activate one precise item in `book/progress.md` before running a research sprint."
+                .to_string(),
+        );
+    }
+    if active_research_items.len() > 1 {
+        return Err(format!(
+            "research_requests require exactly one active Research backlog item; found {} active items. Keep one `[active]` item and move the others to `[todo]`, `[blocked]`, or another status.",
+            active_research_items.len()
         ));
     }
     Ok(())
@@ -1366,6 +1438,65 @@ mod tests {
     }
 
     #[test]
+    fn detects_active_research_backlog_items() {
+        let progress = r#"
+## Priorities
+
+- [active] outside backlog should not count
+
+## Research backlog
+
+- [todo] Ch1 — later
+- [active] Ch7 — verify interruption recovery cost — expected: one verified source
+- [blocked] Ch8 — waiting
+
+## Tableau de progression
+
+- [active] outside after section should not count
+"#;
+        assert_eq!(
+            active_research_backlog_items(progress),
+            vec!["Ch7 — verify interruption recovery cost — expected: one verified source"]
+        );
+    }
+
+    #[test]
+    fn detects_empty_research_backlog() {
+        assert!(
+            active_research_backlog_items("## Research backlog\n\n- [todo] Ch1 — later").is_empty()
+        );
+        assert!(
+            active_research_backlog_items("## No backlog\n\n- [active] Ch1 — later").is_empty()
+        );
+    }
+
+    #[test]
+    fn research_backlog_guidance_requires_one_item_per_sprint() {
+        let guidance = research_backlog_prompt_guidance(
+            "## Research backlog\n\n- [active] Ch7 — verify one interruption source",
+        );
+        assert!(guidance.contains("Ch7 — verify one interruption source"));
+        assert!(guidance.contains("treat exactly one active item per sprint"));
+        assert!(guidance.contains("update `book/progress.md`"));
+    }
+
+    #[test]
+    fn research_backlog_guidance_blocks_vague_research_without_active_item() {
+        let guidance =
+            research_backlog_prompt_guidance("## Research backlog\n\n- [todo] Ch8 — later");
+        assert!(guidance.contains("No active Research backlog item"));
+        assert!(guidance.contains("Do not start vague external research"));
+    }
+
+    #[test]
+    fn prompt_includes_research_backlog_discipline() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Research backlog discipline"));
+        assert!(prompt.contains("treat exactly one active Research backlog item per sprint"));
+        assert!(prompt.contains("update `book/progress.md` afterward"));
+    }
+
+    #[test]
     fn rejects_research_requests_outside_research_mode() {
         let result = json!({
             "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
@@ -1376,7 +1507,12 @@ mod tests {
             OperatingMode::Editing,
             OperatingMode::Planning,
         ] {
-            let error = validate_research_requests_allowed(mode, &result).unwrap_err();
+            let error = validate_research_requests_allowed(
+                mode,
+                &["Ch7 — verify source".to_string()],
+                &result,
+            )
+            .unwrap_err();
             assert!(error.contains("only allowed in explicit research mode"));
             assert!(error.contains(&format!("current mode is {mode}")));
         }
@@ -1387,9 +1523,15 @@ mod tests {
         let result = json!({
             "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
         });
-        assert!(validate_research_requests_allowed(OperatingMode::Research, &result).is_ok());
+        let active_items = vec!["Ch7 — verify source".to_string()];
+        assert!(validate_research_requests_allowed(
+            OperatingMode::Research,
+            &active_items,
+            &result
+        )
+        .is_ok());
         assert_eq!(
-            research_execution_required(OperatingMode::Research, &result),
+            research_execution_required(OperatingMode::Research, &active_items, &result),
             Ok(true)
         );
     }
@@ -1399,8 +1541,29 @@ mod tests {
         let result = json!({
             "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
         });
-        let error = research_execution_required(OperatingMode::Writing, &result).unwrap_err();
+        let active_items = vec!["Ch7 — verify source".to_string()];
+        let error = research_execution_required(OperatingMode::Writing, &active_items, &result)
+            .unwrap_err();
         assert!(error.contains("only allowed in explicit research mode"));
+    }
+
+    #[test]
+    fn rejects_research_requests_without_exactly_one_active_backlog_item() {
+        let result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "interruptions cognitive load"}]
+        });
+
+        let no_active =
+            research_execution_required(OperatingMode::Research, &[], &result).unwrap_err();
+        assert!(no_active.contains("require exactly one active Research backlog item"));
+
+        let too_many = research_execution_required(
+            OperatingMode::Research,
+            &["Ch1 — source".to_string(), "Ch7 — source".to_string()],
+            &result,
+        )
+        .unwrap_err();
+        assert!(too_many.contains("found 2 active items"));
     }
 
     #[test]
@@ -1409,9 +1572,9 @@ mod tests {
             "summary": "drafted one paragraph",
             "files": [{"path": "book/chapters/07.md", "content": "text"}]
         });
-        assert!(validate_research_requests_allowed(OperatingMode::Writing, &result).is_ok());
+        assert!(validate_research_requests_allowed(OperatingMode::Writing, &[], &result).is_ok());
         assert_eq!(
-            research_execution_required(OperatingMode::Writing, &result),
+            research_execution_required(OperatingMode::Writing, &[], &result),
             Ok(false)
         );
     }
