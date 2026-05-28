@@ -112,7 +112,13 @@ fn evolve() -> Result<(), String> {
     if research_log.is_some() {
         validate_research_sprint_output(&result)?;
     }
-    validate_writing_cadence_output(operating_mode, &progress, &result)?;
+    let result = validate_or_retry_writing_cadence(
+        operating_mode,
+        &progress,
+        &prompt,
+        result,
+        research_log.is_some(),
+    )?;
 
     let written = write_model_files(&result)?;
     let day_title = format_day_title(day, &result);
@@ -684,8 +690,17 @@ fn drafting_cadence_prompt_guidance(mode: OperatingMode, progress: &str) -> Stri
     let target_file = next_session_file(progress)
         .unwrap_or_else(|| "the chapter file named by the progress table".to_string());
 
+    let exact_requirement = writing_cadence_requirement(progress)
+        .map(|requirement| {
+            format!(
+                " Existing target file: ~{} words. Required proposed file length: at least ~{} words.",
+                requirement.existing_words, requirement.minimum_total
+            )
+        })
+        .unwrap_or_default();
+
     format!(
-        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder. Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
+        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder.{exact_requirement} Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
     )
 }
 
@@ -1608,57 +1623,216 @@ fn parse_model_json(raw: &str) -> Result<Value, String> {
     })
 }
 
-fn validate_writing_cadence_output(
-    mode: OperatingMode,
-    progress: &str,
-    result: &Value,
-) -> Result<(), String> {
-    if mode != OperatingMode::Writing {
-        return Ok(());
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WritingCadenceRequirement {
+    target_path: String,
+    existing_words: usize,
+    minimum_total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WritingCadenceTooShort {
+    target_path: String,
+    existing_words: usize,
+    proposed_words: usize,
+    minimum_total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WritingCadenceError {
+    TooShort(WritingCadenceTooShort),
+    Other(String),
+}
+
+impl fmt::Display for WritingCadenceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            WritingCadenceError::TooShort(error) => write!(
+                f,
+                "writing mode must make substantial chapter progress on {}: existing ~{} words, proposed ~{}, required at least ~{}. Draft one coherent section instead of micro-edits.",
+                error.target_path,
+                error.existing_words,
+                error.proposed_words,
+                error.minimum_total
+            ),
+            WritingCadenceError::Other(message) => f.write_str(message),
+        }
     }
-    let Some(target_path) = next_session_file(progress) else {
-        return Ok(());
-    };
+}
+
+fn writing_cadence_requirement(progress: &str) -> Option<WritingCadenceRequirement> {
+    let target_path = next_session_file(progress)?;
     if !target_path.starts_with("book/chapters/") || !target_path.ends_with(".md") {
-        return Ok(());
+        return None;
     }
 
-    let files = result
-        .get("files")
-        .and_then(Value::as_array)
-        .ok_or_else(|| {
-            "model JSON must include files for writing cadence validation".to_string()
-        })?;
-    let Some(entry) = files.iter().find(|entry| {
-        entry
-            .get("path")
-            .and_then(Value::as_str)
-            .is_some_and(|path| path == target_path)
-    }) else {
-        return Err(format!(
-            "writing mode must update the Next Session Task chapter file from book/progress.md: {target_path}"
-        ));
-    };
-
-    let proposed = entry
-        .get("content")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "target chapter file entry missing string content".to_string())?;
     let existing = read_text(&target_path, 200_000).unwrap_or_default();
     let existing_words = manuscript_word_count(&existing);
-    let proposed_words = manuscript_word_count(proposed);
     let minimum_total = if existing_words < 150 {
         600
     } else {
         existing_words.saturating_add(400)
     };
-    if proposed_words < minimum_total {
-        return Err(format!(
-            "writing mode must make substantial chapter progress on {target_path}: existing ~{existing_words} words, proposed ~{proposed_words}, required at least ~{minimum_total}. Draft one coherent section instead of micro-edits."
-        ));
+
+    Some(WritingCadenceRequirement {
+        target_path,
+        existing_words,
+        minimum_total,
+    })
+}
+
+#[cfg(test)]
+fn validate_writing_cadence_output(
+    mode: OperatingMode,
+    progress: &str,
+    result: &Value,
+) -> Result<(), String> {
+    validate_writing_cadence_output_detailed(mode, progress, result)
+        .map_err(|error| error.to_string())
+}
+
+fn validate_writing_cadence_output_detailed(
+    mode: OperatingMode,
+    progress: &str,
+    result: &Value,
+) -> Result<(), WritingCadenceError> {
+    if mode != OperatingMode::Writing {
+        return Ok(());
+    }
+    let Some(requirement) = writing_cadence_requirement(progress) else {
+        return Ok(());
+    };
+
+    let files = result
+        .get("files")
+        .and_then(Value::as_array)
+        .ok_or_else(|| {
+            WritingCadenceError::Other(
+                "model JSON must include files for writing cadence validation".to_string(),
+            )
+        })?;
+    let Some(entry) = files.iter().find(|entry| {
+        entry
+            .get("path")
+            .and_then(Value::as_str)
+            .is_some_and(|path| path == requirement.target_path)
+    }) else {
+        return Err(WritingCadenceError::Other(format!(
+            "writing mode must update the Next Session Task chapter file from book/progress.md: {}",
+            requirement.target_path
+        )));
+    };
+
+    let proposed = entry
+        .get("content")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            WritingCadenceError::Other(
+                "target chapter file entry missing string content".to_string(),
+            )
+        })?;
+    let proposed_words = manuscript_word_count(proposed);
+    if proposed_words < requirement.minimum_total {
+        return Err(WritingCadenceError::TooShort(WritingCadenceTooShort {
+            target_path: requirement.target_path,
+            existing_words: requirement.existing_words,
+            proposed_words,
+            minimum_total: requirement.minimum_total,
+        }));
     }
 
     Ok(())
+}
+
+fn validate_or_retry_writing_cadence(
+    mode: OperatingMode,
+    progress: &str,
+    original_prompt: &str,
+    result: Value,
+    has_research_log: bool,
+) -> Result<Value, String> {
+    validate_or_retry_writing_cadence_with_model(
+        mode,
+        progress,
+        original_prompt,
+        result,
+        has_research_log,
+        call_model,
+    )
+}
+
+fn validate_or_retry_writing_cadence_with_model<F>(
+    mode: OperatingMode,
+    progress: &str,
+    original_prompt: &str,
+    result: Value,
+    has_research_log: bool,
+    mut model_call: F,
+) -> Result<Value, String>
+where
+    F: FnMut(&str) -> Result<String, String>,
+{
+    match validate_writing_cadence_output_detailed(mode, progress, &result) {
+        Ok(()) => Ok(result),
+        Err(WritingCadenceError::TooShort(error))
+            if mode == OperatingMode::Writing && !has_research_log =>
+        {
+            let correction_prompt =
+                build_writing_cadence_correction_prompt(original_prompt, &result, &error)?;
+            let corrected = parse_model_json(&model_call(&correction_prompt)?)?;
+            if has_research_requests(&corrected) {
+                return Err("writing cadence correction must return direct writing JSON, not research_requests".to_string());
+            }
+            if result_claims_verified_sources(&corrected) {
+                return Err("writing cadence correction attempted to write verified sources without executed research_requests".to_string());
+            }
+            validate_writing_cadence_output_detailed(mode, progress, &corrected)
+                .map_err(|error| error.to_string())?;
+            Ok(corrected)
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn build_writing_cadence_correction_prompt(
+    original_prompt: &str,
+    previous_result: &Value,
+    error: &WritingCadenceTooShort,
+) -> Result<String, String> {
+    let previous = serde_json::to_string_pretty(previous_result)
+        .map_err(|e| format!("failed to format previous writing result: {e}"))?;
+    Ok(format!(
+        r#"{original_prompt}
+
+# Writing cadence correction required
+
+Your previous direct-writing JSON targeted the right chapter, but it was too short for a `writing` session.
+
+Target file: `{target_path}`.
+Existing target file: ~{existing_words} words.
+Your proposed target file: ~{proposed_words} words.
+Required proposed file length: at least ~{minimum_total} words.
+
+Revise your previous JSON and return a complete direct-writing JSON object again.
+
+Rules for the correction:
+- Keep the same target file: `{target_path}`.
+- Do not switch to another chapter or polish the introduction.
+- Do not return `research_requests`.
+- Do not add new `Status: verified` sources or new bibliography verification.
+- Do not remove existing manuscript material unless it is immediately replaced by a longer, coherent section.
+- Develop one continuous manuscript section until the target file is at or above the required length.
+- Keep output JSON-only, using the same direct-writing shape as before.
+
+Previous JSON that was too short:
+
+{previous}
+"#,
+        target_path = error.target_path,
+        existing_words = error.existing_words,
+        proposed_words = error.proposed_words,
+        minimum_total = error.minimum_total,
+    ))
 }
 
 fn manuscript_word_count(text: &str) -> usize {
@@ -2642,6 +2816,8 @@ mod tests {
         assert!(guidance.contains("Writing mode is a drafting day"));
         assert!(guidance.contains("600-1,200 new words"));
         assert!(guidance.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(guidance.contains("Existing target file:"));
+        assert!(guidance.contains("Required proposed file length:"));
         assert!(guidance.contains("Do not spend the session polishing the introduction"));
     }
 
@@ -2725,8 +2901,161 @@ mod tests {
             "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
         });
         let error =
-            validate_writing_cadence_output(OperatingMode::Writing, progress, &result).unwrap_err();
+            validate_writing_cadence_output_detailed(OperatingMode::Writing, progress, &result)
+                .unwrap_err();
+        assert!(matches!(error, WritingCadenceError::TooShort(_)));
+        assert!(error
+            .to_string()
+            .contains("must make substantial chapter progress"));
+    }
+
+    #[test]
+    fn writing_cadence_correction_prompt_contains_exact_retry_contract() {
+        let previous = json!({
+            "summary": "drafted too little",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "short"}]
+        });
+        let error = WritingCadenceTooShort {
+            target_path: "book/chapters/08-technologie-outil-ou-climat-mental.md".to_string(),
+            existing_words: 929,
+            proposed_words: 1218,
+            minimum_total: 1329,
+        };
+        let prompt =
+            build_writing_cadence_correction_prompt("ORIGINAL PROMPT", &previous, &error).unwrap();
+        assert!(prompt.contains("ORIGINAL PROMPT"));
+        assert!(prompt
+            .contains("Target file: `book/chapters/08-technologie-outil-ou-climat-mental.md`"));
+        assert!(prompt.contains("Existing target file: ~929 words"));
+        assert!(prompt.contains("Your proposed target file: ~1218 words"));
+        assert!(prompt.contains("Required proposed file length: at least ~1329 words"));
+        assert!(prompt.contains("Do not return `research_requests`"));
+        assert!(prompt.contains("Do not add new `Status: verified` sources"));
+        assert!(prompt.contains("Keep the same target file"));
+    }
+
+    #[test]
+    fn writing_cadence_distinguishes_non_retryable_errors() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let result = json!({
+            "files": [{"path": "book/progress.md", "content": "updated"}]
+        });
+        let error =
+            validate_writing_cadence_output_detailed(OperatingMode::Writing, progress, &result)
+                .unwrap_err();
+        assert!(matches!(error, WritingCadenceError::Other(_)));
+    }
+
+    #[test]
+    fn writing_cadence_retry_accepts_second_substantial_output() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let first = json!({
+            "summary": "too short",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+        });
+        let corrected_content = format!("# Chapitre 8\n\n{}", "mot ".repeat(2_000));
+        let corrected = json!({
+            "summary": "expanded substantially",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": corrected_content}]
+        })
+        .to_string();
+        let mut calls = 0;
+        let result = validate_or_retry_writing_cadence_with_model(
+            OperatingMode::Writing,
+            progress,
+            "ORIGINAL PROMPT",
+            first,
+            false,
+            |prompt| {
+                calls += 1;
+                assert!(prompt.contains("Writing cadence correction required"));
+                Ok(corrected.clone())
+            },
+        )
+        .unwrap();
+        assert_eq!(calls, 1);
+        assert_eq!(
+            result.get("summary").and_then(Value::as_str),
+            Some("expanded substantially")
+        );
+    }
+
+    #[test]
+    fn writing_cadence_retry_fails_when_second_output_is_still_short() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let first = json!({
+            "summary": "too short",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+        });
+        let still_short = json!({
+            "summary": "still too short",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nEncore trop court."}]
+        })
+        .to_string();
+        let mut calls = 0;
+        let error = validate_or_retry_writing_cadence_with_model(
+            OperatingMode::Writing,
+            progress,
+            "ORIGINAL PROMPT",
+            first,
+            false,
+            |_| {
+                calls += 1;
+                Ok(still_short.clone())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(calls, 1);
         assert!(error.contains("must make substantial chapter progress"));
+    }
+
+    #[test]
+    fn writing_cadence_retry_does_not_run_for_non_cadence_errors() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let result = json!({
+            "files": [{"path": "book/progress.md", "content": "updated"}]
+        });
+        let mut calls = 0;
+        let error = validate_or_retry_writing_cadence_with_model(
+            OperatingMode::Writing,
+            progress,
+            "ORIGINAL PROMPT",
+            result,
+            false,
+            |_| {
+                calls += 1;
+                Ok("{}".to_string())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(calls, 0);
+        assert!(error.contains("must update the Next Session Task chapter file"));
+    }
+
+    #[test]
+    fn writing_cadence_retry_does_not_run_outside_writing_mode() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        for mode in [
+            OperatingMode::Research,
+            OperatingMode::Editing,
+            OperatingMode::Planning,
+        ] {
+            let mut calls = 0;
+            let result = validate_or_retry_writing_cadence_with_model(
+                mode,
+                progress,
+                "ORIGINAL PROMPT",
+                json!({"files": []}),
+                false,
+                |_| {
+                    calls += 1;
+                    Ok("{}".to_string())
+                },
+            )
+            .unwrap();
+            assert_eq!(calls, 0);
+            assert_eq!(result, json!({"files": []}));
+        }
     }
 
     #[test]
