@@ -203,8 +203,11 @@ fn build_prompt(day: &str) -> Result<String, String> {
     }
 
     let skills = collect_skills()?;
+    let active_research_items = active_research_backlog_items(&progress);
     let mode_guidance = operating_mode_prompt_guidance(operating_mode);
     let research_backlog_guidance = research_backlog_prompt_guidance(&progress);
+    let mode_transition_guidance =
+        mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -227,6 +230,10 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {research_backlog_guidance}
 
+# Mode transition guidance
+
+{mode_transition_guidance}
+
 # Existing source reuse
 
 {existing_source_guidance}
@@ -236,7 +243,8 @@ Rules:
 - Prefer book progress over process chatter.
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
-- In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward.
+- In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward, including the next mode.
+- Follow the deterministic mode transition guidance when updating `book/progress.md`; never switch into `research` without an active Research backlog item.
 - Before requesting research, inspect the existing source reuse section. If an existing `verified` source already satisfies the active need, use or integrate it instead of searching again.
 - If the current operating mode is `research` and the active Research backlog item still needs external verification after checking existing sources, you MUST return `research_requests` first instead of writing a research note from memory.
 - If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
@@ -400,6 +408,97 @@ struct VerifiedSourceFingerprint {
     path: String,
     citation: Option<String>,
     doi: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecommendedModeTransition {
+    Writing,
+    Editing,
+}
+
+impl fmt::Display for RecommendedModeTransition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = match self {
+            RecommendedModeTransition::Writing => "writing",
+            RecommendedModeTransition::Editing => "editing",
+        };
+        f.write_str(value)
+    }
+}
+
+fn recommend_next_mode(current_mode: OperatingMode, progress: &str) -> RecommendedModeTransition {
+    match current_mode {
+        OperatingMode::Research => RecommendedModeTransition::Writing,
+        OperatingMode::Planning => {
+            if progress_names_editing_task(progress) {
+                RecommendedModeTransition::Editing
+            } else {
+                RecommendedModeTransition::Writing
+            }
+        }
+        OperatingMode::Editing => {
+            if progress_names_editing_task(progress) {
+                RecommendedModeTransition::Editing
+            } else {
+                RecommendedModeTransition::Writing
+            }
+        }
+        OperatingMode::Writing => RecommendedModeTransition::Writing,
+    }
+}
+
+fn progress_names_editing_task(progress: &str) -> bool {
+    let Some(task) = next_session_task(progress) else {
+        return false;
+    };
+    let task = task.to_lowercase();
+    [
+        "réviser",
+        "revision",
+        "révision",
+        "edit",
+        "editing",
+        "rework",
+        "resserrer",
+        "harmoniser",
+        "restructurer",
+    ]
+    .iter()
+    .any(|needle| task.contains(needle))
+}
+
+fn next_session_task(progress: &str) -> Option<String> {
+    progress.lines().find_map(|line| {
+        line.split_once("**Next Session Task:**")
+            .map(|(_, task)| task.trim().to_string())
+    })
+}
+
+fn mode_transition_prompt_guidance(
+    current_mode: OperatingMode,
+    active_research_items: &[String],
+    progress: &str,
+) -> String {
+    let recommendation = recommend_next_mode(current_mode, progress);
+    let reason = match current_mode {
+        OperatingMode::Research if active_research_items.is_empty() => {
+            "No active research backlog item remains, so the next mode should return to writing."
+        }
+        OperatingMode::Research => {
+            "After completing the current active research item, return to writing by default. Staying in research requires an explicit override and exactly one active research backlog item."
+        }
+        OperatingMode::Planning => {
+            "Planning should normally hand the next session back to writing unless a specific editing task is designated."
+        }
+        OperatingMode::Editing => {
+            "Editing should hand the next session back to writing unless another targeted revision remains."
+        }
+        OperatingMode::Writing => "Writing remains the default mode.",
+    };
+
+    format!(
+        "Recommended next mode after this session: {recommendation}. {reason} Never transition into `research` unless `book/progress.md` contains exactly one active Research backlog item."
+    )
 }
 
 fn existing_source_prompt_guidance() -> String {
@@ -1795,6 +1894,67 @@ mod tests {
         assert!(guidance.contains("Mode: research"));
         assert!(guidance.contains("targeted research sprint"));
         assert!(guidance.contains("explicit active research task"));
+    }
+
+    #[test]
+    fn recommends_writing_after_research_by_default() {
+        assert_eq!(
+            recommend_next_mode(OperatingMode::Research, ""),
+            RecommendedModeTransition::Writing
+        );
+        let guidance = mode_transition_prompt_guidance(
+            OperatingMode::Research,
+            &["Ch7 — verify source".to_string()],
+            "",
+        );
+        assert!(guidance.contains("return to writing by default"));
+        assert!(guidance.contains("Staying in research requires an explicit override"));
+    }
+
+    #[test]
+    fn research_without_active_backlog_transitions_to_writing() {
+        let guidance = mode_transition_prompt_guidance(OperatingMode::Research, &[], "");
+        assert!(guidance.contains("Recommended next mode after this session: writing"));
+        assert!(guidance.contains("No active research backlog item remains"));
+    }
+
+    #[test]
+    fn planning_and_editing_transitions_are_deterministic() {
+        assert_eq!(
+            recommend_next_mode(
+                OperatingMode::Planning,
+                "## Prochaine session recommandée\n\n**Next Session Task:** écrire le chapitre 8"
+            ),
+            RecommendedModeTransition::Writing
+        );
+        assert_eq!(
+            recommend_next_mode(
+                OperatingMode::Planning,
+                "**Next Session Task:** réviser le chapitre 1"
+            ),
+            RecommendedModeTransition::Editing
+        );
+        assert_eq!(
+            recommend_next_mode(
+                OperatingMode::Editing,
+                "**Next Session Task:** écrire une nouvelle ouverture"
+            ),
+            RecommendedModeTransition::Writing
+        );
+        assert_eq!(
+            recommend_next_mode(
+                OperatingMode::Editing,
+                "**Next Session Task:** harmoniser la voix du chapitre 7"
+            ),
+            RecommendedModeTransition::Editing
+        );
+    }
+
+    #[test]
+    fn mode_transition_guidance_never_enters_research_without_active_backlog() {
+        let guidance = mode_transition_prompt_guidance(OperatingMode::Writing, &[], "");
+        assert!(guidance.contains("Recommended next mode after this session: writing"));
+        assert!(guidance.contains("Never transition into `research` unless"));
     }
 
     #[test]
