@@ -17,6 +17,8 @@ use std::process::{Command, Stdio};
 
 const DEFAULT_MODEL: &str = "gpt-5.3-codex";
 const DEFAULT_OPENAI_BASE_URL: &str = "https://host.tailnet.example/v1";
+const MAX_RESEARCH_REQUESTS_PER_SPRINT: usize = 3;
+const MAX_NEW_VERIFIED_SOURCES_PER_SPRINT: usize = 1;
 const CONTEXT_FILES: &[&str] = &[
     "IDENTITY.md",
     "PERSONALITY.md",
@@ -107,6 +109,9 @@ fn evolve() -> Result<(), String> {
             "model attempted to write verified sources without executed research_requests"
                 .to_string(),
         );
+    }
+    if research_log.is_some() {
+        validate_research_sprint_output(&result)?;
     }
 
     let written = write_model_files(&result)?;
@@ -572,8 +577,10 @@ fn execute_research_requests(result: &Value) -> Result<Vec<ResearchLogEntry>, St
         .get("research_requests")
         .and_then(Value::as_array)
         .ok_or_else(|| "missing research_requests array".to_string())?;
-    if requests.is_empty() || requests.len() > 5 {
-        return Err("research_requests must contain 1-5 entries".to_string());
+    if requests.is_empty() || requests.len() > MAX_RESEARCH_REQUESTS_PER_SPRINT {
+        return Err(format!(
+            "research_requests must contain 1-{MAX_RESEARCH_REQUESTS_PER_SPRINT} entries per sprint"
+        ));
     }
 
     let mut logs = Vec::new();
@@ -622,8 +629,10 @@ You previously requested research instead of direct file writes. The harness exe
 Rules for this second response:
 - Return the direct writing JSON shape with `summary`, `zettel_title`, `journal_entry`, and `files`.
 - Include a `Search log` in any research note you write, including the exact `Command:` line from the executed results below.
+- Add at most one new `verified` source in this sprint.
+- Every new `verified` source must include a cautious usable claim and an explicit limitation.
 - A source may be `verified` only when supported by these command/API results or exact metadata already present in project context.
-- If results are empty, rate-limited, or ambiguous, mark the source as `lead` or `needs-corroboration`, not `verified`.
+- If results are empty, rate-limited, or ambiguous, mark the source as `lead` or `candidate`, not `verified`.
 - Do not request more tools in this second response.
 
 ## Research plan requested
@@ -676,26 +685,208 @@ fn result_claims_verified_sources(result: &Value) -> bool {
     };
     files.iter().any(|entry| {
         let path = entry.get("path").and_then(Value::as_str).unwrap_or("");
-        let content = entry
-            .get("content")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_lowercase();
-        (path.starts_with("book/notes/") || path == "book/bibliography.md")
-            && [
-                "status: verified",
-                "statut: verified",
-                "statut : verified",
-                "status : verified",
-                "status: `verified`",
-                "statut: `verified`",
-                "status: **verified**",
-                "statut: **verified**",
-                "status: verified —",
-            ]
-            .iter()
-            .any(|needle| content.contains(needle))
+        let content = entry.get("content").and_then(Value::as_str).unwrap_or("");
+        is_research_source_path(path) && count_verified_source_markers(content) > 0
     })
+}
+
+fn validate_research_sprint_output(result: &Value) -> Result<(), String> {
+    let Some(files) = result.get("files").and_then(Value::as_array) else {
+        return Ok(());
+    };
+
+    let mut new_verified_sources = 0usize;
+    for entry in files {
+        let path = entry.get("path").and_then(Value::as_str).unwrap_or("");
+        if !is_research_source_path(path) {
+            continue;
+        }
+        let content = entry.get("content").and_then(Value::as_str).unwrap_or("");
+        validate_existing_verified_sources_preserved(path, content)?;
+        let proposed_verified = count_verified_source_markers(content);
+        if proposed_verified == 0 {
+            continue;
+        }
+        if !contains_search_log(content) {
+            return Err(format!(
+                "verified source file {path} must include a Search log with exact Command lines"
+            ));
+        }
+        for block in verified_source_blocks(content) {
+            if !contains_cautious_claim(&block) {
+                return Err(format!(
+                    "each verified source in {path} must include a cautious usable claim section"
+                ));
+            }
+            if !contains_explicit_limit(&block) {
+                return Err(format!(
+                    "each verified source in {path} must include an explicit limitation section"
+                ));
+            }
+        }
+
+        new_verified_sources += new_verified_source_count(path, content);
+    }
+
+    if new_verified_sources > MAX_NEW_VERIFIED_SOURCES_PER_SPRINT {
+        return Err(format!(
+            "research sprint may add at most {MAX_NEW_VERIFIED_SOURCES_PER_SPRINT} new verified source; found {new_verified_sources}"
+        ));
+    }
+    Ok(())
+}
+
+fn is_research_source_path(path: &str) -> bool {
+    path.starts_with("book/notes/") || path == "book/bibliography.md"
+}
+
+fn validate_existing_verified_sources_preserved(
+    path: &str,
+    proposed_content: &str,
+) -> Result<(), String> {
+    let Ok(existing_content) = fs::read_to_string(path) else {
+        return Ok(());
+    };
+    let existing_count = count_verified_source_markers(&existing_content);
+    let proposed_count = count_verified_source_markers(proposed_content);
+    if proposed_count < existing_count {
+        return Err(format!(
+            "research sprint must not remove existing verified source markers from {path}"
+        ));
+    }
+
+    let proposed_citations = verified_source_citations(proposed_content);
+    for citation in verified_source_citations(&existing_content) {
+        if !proposed_citations.contains(&citation) {
+            return Err(format!(
+                "research sprint must preserve existing verified citation in {path}: {citation}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn new_verified_source_count(path: &str, proposed_content: &str) -> usize {
+    let proposed = count_verified_source_markers(proposed_content);
+    let existing = fs::read_to_string(path)
+        .map(|content| count_verified_source_markers(&content))
+        .unwrap_or(0);
+    proposed.saturating_sub(existing)
+}
+
+fn verified_source_blocks(content: &str) -> Vec<String> {
+    let lines = content.lines().collect::<Vec<_>>();
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(status_idx, line)| {
+            if !line_claims_verified_status(line) {
+                return None;
+            }
+            let start = (0..=status_idx)
+                .rev()
+                .find(|idx| starts_source_boundary(lines[*idx]))
+                .unwrap_or(0);
+            let end = ((status_idx + 1)..lines.len())
+                .find(|idx| starts_source_boundary(lines[*idx]))
+                .unwrap_or(lines.len());
+            Some(lines[start..end].join("\n"))
+        })
+        .collect()
+}
+
+fn starts_source_boundary(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed == "---"
+        || trimmed.starts_with("## Source")
+        || trimmed.starts_with("### Source")
+        || trimmed
+            .strip_prefix("### ")
+            .and_then(|rest| rest.chars().next())
+            .map(|ch| ch.is_ascii_digit())
+            .unwrap_or(false)
+}
+
+fn verified_source_citations(content: &str) -> Vec<String> {
+    verified_source_blocks(content)
+        .iter()
+        .filter_map(|block| {
+            block.lines().find_map(|line| {
+                let lower = line.to_lowercase();
+                (lower.contains("citation:") || lower.contains("citation :"))
+                    .then(|| normalize_source_line(line))
+            })
+        })
+        .collect()
+}
+
+fn normalize_source_line(line: &str) -> String {
+    line.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn count_verified_source_markers(content: &str) -> usize {
+    content
+        .lines()
+        .filter(|line| line_claims_verified_status(line))
+        .count()
+}
+
+fn line_claims_verified_status(line: &str) -> bool {
+    let line = line.to_lowercase();
+    [
+        "status: verified",
+        "statut: verified",
+        "statut : verified",
+        "status : verified",
+        "status: `verified`",
+        "statut: `verified`",
+        "status: **verified**",
+        "statut: **verified**",
+        "status: verified —",
+        "**status**: **verified**",
+        "**statut**: **verified**",
+        "**status** : **verified**",
+        "**statut** : **verified**",
+    ]
+    .iter()
+    .any(|needle| line.contains(needle))
+}
+
+fn contains_search_log(content: &str) -> bool {
+    let lower = content.to_lowercase();
+    lower.contains("search log") && lower.contains("command:")
+}
+
+fn contains_cautious_claim(content: &str) -> bool {
+    let lower = content.to_lowercase();
+    [
+        "claim prudent",
+        "cautious claim",
+        "usable claim",
+        "claim utilisable",
+        "claim sobre",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+}
+
+fn contains_explicit_limit(content: &str) -> bool {
+    let lower = content.to_lowercase();
+    [
+        "limite explicite",
+        "limites explicites",
+        "explicit limit",
+        "explicit limits",
+        "explicit limitation",
+        "explicit limitations",
+        "limitation explicite",
+        "limitations explicites",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
 fn format_research_logs(logs: &[ResearchLogEntry]) -> String {
@@ -1591,6 +1782,36 @@ mod tests {
     }
 
     #[test]
+    fn rejects_more_than_three_research_requests_per_sprint() {
+        let result = json!({
+            "research_requests": [
+                {"tool": "pubmed", "query": "one"},
+                {"tool": "crossref", "query": "two"},
+                {"tool": "semantic-scholar", "query": "three"},
+                {"tool": "academic", "query": "four"}
+            ]
+        });
+        let error = execute_research_requests(&result).unwrap_err();
+        assert!(error.contains("1-3 entries per sprint"));
+    }
+
+    #[test]
+    fn allows_three_research_requests_per_sprint() {
+        let result = json!({
+            "research_requests": [
+                {"tool": "pubmed", "query": "one"},
+                {"tool": "crossref", "query": "two"},
+                {"tool": "semantic-scholar", "query": "three"}
+            ]
+        });
+        let requests = result.get("research_requests").unwrap().as_array().unwrap();
+        assert_eq!(requests.len(), MAX_RESEARCH_REQUESTS_PER_SPRINT);
+        for request in requests {
+            assert!(research_command_from_request(request).is_ok());
+        }
+    }
+
+    #[test]
     fn builds_allowed_arxiv_research_command_with_max_flag() {
         let request = json!({"tool": "arxiv", "query": "technostress", "limit": 3});
         let command = research_command_from_request(&request).unwrap();
@@ -1650,10 +1871,138 @@ mod tests {
         let result = json!({
             "files": [{
                 "path": "book/notes/source.md",
-                "content": "- Status: verified\n- Citation: Example"
+                "content": "- **Status**: **verified**\n- Citation: Example"
             }]
         });
         assert!(result_claims_verified_sources(&result));
+    }
+
+    #[test]
+    fn accepts_one_new_verified_source_with_audit_fields() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "# Source\n\n- **Status**: **verified**\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&result).is_ok());
+    }
+
+    #[test]
+    fn rejects_multiple_new_verified_sources_in_one_sprint() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "# Sources\n\n- Status: verified\n- Citation: One\n\n- Status: verified\n- Citation: Two\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&result).unwrap_err();
+        assert!(error.contains("at most 1 new verified source"));
+    }
+
+    #[test]
+    fn rejects_new_verified_source_without_search_log() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation."
+            }]
+        });
+        let error = validate_research_sprint_output(&result).unwrap_err();
+        assert!(error.contains("Search log"));
+    }
+
+    #[test]
+    fn rejects_new_verified_source_without_claim_or_limit() {
+        let without_claim = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "- Status: verified\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&without_claim)
+            .unwrap_err()
+            .contains("cautious usable claim"));
+
+        let without_limit = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&without_limit)
+            .unwrap_err()
+            .contains("explicit limitation"));
+    }
+
+    #[test]
+    fn existing_verified_sources_do_not_count_as_new() {
+        let path = "book/notes/test-existing-verified-budget.md";
+        let content = "### Source 1\n\n- Citation: Existing Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`";
+        fs::write(path, content).unwrap();
+        let result = json!({
+            "files": [{"path": path, "content": content}]
+        });
+        assert!(validate_research_sprint_output(&result).is_ok());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_degraded_existing_verified_source_file() {
+        let path = "book/notes/test-degraded-verified-budget.md";
+        let existing = "### Source 1\n\n- Citation: Existing Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`";
+        fs::write(path, existing).unwrap();
+
+        let removed_audit = json!({
+            "files": [{
+                "path": path,
+                "content": "### Source 1\n\n- Citation: Existing Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limites explicites\n\nA bounded limitation."
+            }]
+        });
+        let error = validate_research_sprint_output(&removed_audit).unwrap_err();
+        assert!(error.contains("Search log"));
+
+        let replaced_existing = json!({
+            "files": [{
+                "path": path,
+                "content": "### Source 1\n\n- Citation: Different Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limites explicites\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&replaced_existing).unwrap_err();
+        assert!(error.contains("preserve existing verified citation"));
+
+        let removed_verified_marker = json!({
+            "files": [{
+                "path": path,
+                "content": "### Source 1\n\n- Citation: Existing Source\n- Status: lead\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&removed_verified_marker).unwrap_err();
+        assert!(error.contains("must not remove existing verified source markers"));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn accepts_plural_explicit_limit_heading() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "### Source 1\n\n- Citation: One\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimites explicites:\n- A bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&result).is_ok());
+    }
+
+    #[test]
+    fn verified_source_blocks_require_claim_and_limit_per_source() {
+        let result = json!({
+            "files": [{
+                "path": "book/notes/new-budget-source.md",
+                "content": "### Source 1\n\n- Citation: One\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n---\n\n### Source 2\n\n- Citation: Two\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
+            }]
+        });
+        let error = validate_research_sprint_output(&result).unwrap_err();
+        assert!(error.contains("explicit limitation"));
     }
 
     #[test]
