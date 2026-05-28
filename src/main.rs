@@ -1967,6 +1967,14 @@ fn truncate_for_error(text: &str) -> String {
 mod tests {
     use super::*;
 
+    struct TestPathCleanup(&'static str);
+
+    impl Drop for TestPathCleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(self.0);
+        }
+    }
+
     #[test]
     fn allows_only_book_and_active_memory_paths() {
         assert!(is_allowed_write_path("book/chapters/01.md"));
@@ -2132,6 +2140,182 @@ mod tests {
         assert!(first.contains("80% writing, 15% planning/editing, 5% research"));
         assert!(first.contains("no dice, no random choice"));
         assert!(first.contains("explicit Mode in `book/progress.md` remains the final override"));
+    }
+
+    #[test]
+    fn strategy_writing_is_default_and_cannot_execute_research() {
+        assert_eq!(
+            parse_operating_mode_from_progress("## Progress\n\nNo explicit mode here."),
+            OperatingMode::Writing
+        );
+
+        let research_result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "attention residue"}]
+        });
+        let active_item = vec!["Ch1 — verify attention residue".to_string()];
+        let error =
+            research_execution_required(OperatingMode::Writing, &active_item, &research_result)
+                .unwrap_err();
+        assert!(error.contains("only allowed in explicit research mode"));
+
+        let writing_result = json!({
+            "summary": "drafted a paragraph",
+            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "draft"}]
+        });
+        assert_eq!(
+            research_execution_required(OperatingMode::Writing, &[], &writing_result),
+            Ok(false)
+        );
+        assert!(is_allowed_write_path(
+            "book/chapters/08-technologie-outil-ou-climat-mental.md"
+        ));
+    }
+
+    #[test]
+    fn strategy_editing_and_planning_can_plan_research_but_not_execute_it() {
+        let research_result = json!({
+            "research_requests": [{"tool": "crossref", "query": "technostress"}]
+        });
+        let active_item = vec!["Ch8 — verify technostress".to_string()];
+        for mode in [OperatingMode::Editing, OperatingMode::Planning] {
+            let error =
+                research_execution_required(mode, &active_item, &research_result).unwrap_err();
+            assert!(error.contains("only allowed in explicit research mode"));
+        }
+
+        let planning_result = json!({
+            "summary": "scheduled a later research sprint",
+            "files": [{
+                "path": "book/progress.md",
+                "content": "## Research backlog\n\n- [active] Ch8 — verify technostress"
+            }]
+        });
+        assert_eq!(
+            research_execution_required(OperatingMode::Planning, &[], &planning_result),
+            Ok(false)
+        );
+        assert!(is_allowed_write_path("book/progress.md"));
+    }
+
+    #[test]
+    fn strategy_research_requires_explicit_mode_and_exactly_one_active_backlog_item() {
+        let result = json!({
+            "research_requests": [{"tool": "pubmed", "query": "task interruption recovery"}]
+        });
+        let one_active = vec!["Ch7 — verify interruption recovery".to_string()];
+        assert_eq!(
+            research_execution_required(OperatingMode::Research, &one_active, &result),
+            Ok(true)
+        );
+
+        let no_active =
+            research_execution_required(OperatingMode::Research, &[], &result).unwrap_err();
+        assert!(no_active.contains("exactly one active Research backlog item"));
+
+        let too_many = research_execution_required(
+            OperatingMode::Research,
+            &[
+                "Ch7 — verify interruption recovery".to_string(),
+                "Ch8 — verify technostress".to_string(),
+            ],
+            &result,
+        )
+        .unwrap_err();
+        assert!(too_many.contains("found 2 active items"));
+    }
+
+    #[test]
+    fn strategy_research_budgets_and_verified_source_audit_are_enforced() {
+        let too_many_requests = json!({
+            "research_requests": [
+                {"tool": "pubmed", "query": "one"},
+                {"tool": "crossref", "query": "two"},
+                {"tool": "semantic-scholar", "query": "three"},
+                {"tool": "academic", "query": "four"}
+            ]
+        });
+        assert!(execute_research_requests(&too_many_requests)
+            .unwrap_err()
+            .contains("1-3 entries per sprint"));
+
+        let allowed_requests = json!({
+            "research_requests": [
+                {"tool": "pubmed", "query": "one"},
+                {"tool": "crossref", "query": "two"},
+                {"tool": "semantic-scholar", "query": "three"}
+            ]
+        });
+        for request in allowed_requests
+            .get("research_requests")
+            .unwrap()
+            .as_array()
+            .unwrap()
+        {
+            assert!(research_command_from_request(request).is_ok());
+        }
+
+        let unaudited_verified = json!({
+            "files": [{
+                "path": "book/notes/strategy-unaudited.md",
+                "content": "- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit"
+            }]
+        });
+        assert!(validate_research_sprint_output(&unaudited_verified)
+            .unwrap_err()
+            .contains("Search log"));
+
+        let two_verified = json!({
+            "files": [{
+                "path": "book/notes/strategy-too-many.md",
+                "content": "### 1) Source One\n\n- Citation: One. DOI: 10.9999/one\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n---\n\n### 2) Source Two\n\n- Citation: Two. DOI: 10.9999/two\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'query' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&two_verified)
+            .unwrap_err()
+            .contains("at most 1 new verified source"));
+    }
+
+    #[test]
+    fn strategy_source_reuse_and_rhythm_prevent_research_by_default() {
+        let existing_path = "book/notes/test-strategy-existing-source.md";
+        let _cleanup = TestPathCleanup(existing_path);
+        fs::write(
+            existing_path,
+            "### Source 1\n\n- Citation: Existing Strategy Source. DOI: 10.4242/reuse\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'reuse' --limit 3`",
+        )
+        .unwrap();
+
+        let duplicate = json!({
+            "files": [{
+                "path": "book/notes/test-strategy-duplicate-source.md",
+                "content": "### Source 1\n\n- Citation: New Strategy Source. DOI: 10.4242/reuse\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'reuse' --limit 3`"
+            }]
+        });
+        assert!(validate_research_sprint_output(&duplicate)
+            .unwrap_err()
+            .contains("duplicates existing verified source"));
+
+        let recent = vec![
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::PlanningEditing,
+        ];
+        assert_eq!(
+            recommend_rhythm_mode(&recent, "", &["Ch7 — verify".to_string()]),
+            RhythmRecommendation::Writing
+        );
+        let first = operating_rhythm_prompt_guidance(
+            "# Journal\n\n## Day 1 : Drafted\n\nI wrote.",
+            "",
+            &[],
+        );
+        let second = operating_rhythm_prompt_guidance(
+            "# Journal\n\n## Day 1 : Drafted\n\nI wrote.",
+            "",
+            &[],
+        );
+        assert_eq!(first, second);
+        assert!(first.contains("no dice, no random choice"));
     }
 
     #[test]
