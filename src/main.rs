@@ -206,6 +206,11 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let active_research_items = active_research_backlog_items(&progress);
     let mode_guidance = operating_mode_prompt_guidance(operating_mode);
     let research_backlog_guidance = research_backlog_prompt_guidance(&progress);
+    let rhythm_guidance = operating_rhythm_prompt_guidance(
+        &read_text("journals/JOURNAL.md", 20_000).unwrap_or_default(),
+        &progress,
+        &active_research_items,
+    );
     let mode_transition_guidance =
         mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
     let existing_source_guidance = existing_source_prompt_guidance();
@@ -230,6 +235,10 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {research_backlog_guidance}
 
+# Operating rhythm guidance
+
+{rhythm_guidance}
+
 # Mode transition guidance
 
 {mode_transition_guidance}
@@ -244,7 +253,8 @@ Rules:
 - Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task` unless you have a clear editorial reason not to.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
 - In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward, including the next mode.
-- Follow the deterministic mode transition guidance when updating `book/progress.md`; never switch into `research` without an active Research backlog item.
+- Follow the deterministic operating rhythm and mode transition guidance when updating `book/progress.md`; never use randomness or dice to choose a mode.
+- Never switch into `research` just to satisfy the 5% target; research still requires an explicit active Research backlog item.
 - Before requesting research, inspect the existing source reuse section. If an existing `verified` source already satisfies the active need, use or integrate it instead of searching again.
 - If the current operating mode is `research` and the active Research backlog item still needs external verification after checking existing sources, you MUST return `research_requests` first instead of writing a research note from memory.
 - If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
@@ -411,6 +421,31 @@ struct VerifiedSourceFingerprint {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkSessionKind {
+    Writing,
+    PlanningEditing,
+    Research,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RhythmRecommendation {
+    Writing,
+    Editing,
+    Planning,
+}
+
+impl fmt::Display for RhythmRecommendation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = match self {
+            RhythmRecommendation::Writing => "writing",
+            RhythmRecommendation::Editing => "editing",
+            RhythmRecommendation::Planning => "planning",
+        };
+        f.write_str(value)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RecommendedModeTransition {
     Writing,
     Editing,
@@ -424,6 +459,111 @@ impl fmt::Display for RecommendedModeTransition {
         };
         f.write_str(value)
     }
+}
+
+fn classify_recent_sessions(journal: &str, window: usize) -> Vec<WorkSessionKind> {
+    journal
+        .split("\n## ")
+        .filter(|section| !section.trim().is_empty())
+        .filter(|section| !section.trim_start().starts_with("# Journal"))
+        .take(window)
+        .map(classify_journal_section)
+        .collect()
+}
+
+fn classify_journal_section(section: &str) -> WorkSessionKind {
+    let lower = section.to_lowercase();
+    if [
+        "research requests executed",
+        "search log",
+        "pubmed",
+        "crossref",
+        "semantic scholar",
+        "semantic-scholar",
+        "book/notes/",
+        "book/bibliography.md",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    {
+        return WorkSessionKind::Research;
+    }
+    if [
+        "review",
+        "révision",
+        "réviser",
+        "editing",
+        "planning",
+        "plan",
+        "outline",
+        "structure",
+        "harmoniser",
+        "restructurer",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    {
+        return WorkSessionKind::PlanningEditing;
+    }
+    WorkSessionKind::Writing
+}
+
+fn recommend_rhythm_mode(
+    recent_sessions: &[WorkSessionKind],
+    progress: &str,
+    active_research_items: &[String],
+) -> RhythmRecommendation {
+    let _research_possible = !active_research_items.is_empty();
+    if recent_sessions.is_empty() {
+        return RhythmRecommendation::Writing;
+    }
+
+    let research_count = recent_sessions
+        .iter()
+        .filter(|kind| **kind == WorkSessionKind::Research)
+        .count();
+    if research_count * 100 / recent_sessions.len() > 5 {
+        return RhythmRecommendation::Writing;
+    }
+
+    let recent_writing_streak = recent_sessions
+        .iter()
+        .take_while(|kind| **kind == WorkSessionKind::Writing)
+        .count();
+    if recent_writing_streak >= 5 && progress_names_planning_task(progress) {
+        return RhythmRecommendation::Planning;
+    }
+    if recent_writing_streak >= 5 && progress_names_editing_task(progress) {
+        return RhythmRecommendation::Editing;
+    }
+
+    RhythmRecommendation::Writing
+}
+
+fn operating_rhythm_prompt_guidance(
+    journal: &str,
+    progress: &str,
+    active_research_items: &[String],
+) -> String {
+    let recent = classify_recent_sessions(journal, 20);
+    let recommendation = recommend_rhythm_mode(&recent, progress, active_research_items);
+    let writing = recent
+        .iter()
+        .filter(|kind| **kind == WorkSessionKind::Writing)
+        .count();
+    let planning_editing = recent
+        .iter()
+        .filter(|kind| **kind == WorkSessionKind::PlanningEditing)
+        .count();
+    let research = recent
+        .iter()
+        .filter(|kind| **kind == WorkSessionKind::Research)
+        .count();
+
+    format!(
+        "Target rhythm: 80% writing, 15% planning/editing, 5% research. Recent classified sessions: writing {writing}, planning/editing {planning_editing}, research {research}, window {}. Deterministic rhythm recommendation: {recommendation}. This is a guardrail, not a random scheduler; no dice, no random choice. The explicit Mode in `book/progress.md` remains the final override. Never choose research only to satisfy the 5% target; research still requires exactly one active backlog item.",
+        recent.len()
+    )
 }
 
 fn recommend_next_mode(current_mode: OperatingMode, progress: &str) -> RecommendedModeTransition {
@@ -445,6 +585,25 @@ fn recommend_next_mode(current_mode: OperatingMode, progress: &str) -> Recommend
         }
         OperatingMode::Writing => RecommendedModeTransition::Writing,
     }
+}
+
+fn progress_names_planning_task(progress: &str) -> bool {
+    let Some(task) = next_session_task(progress) else {
+        return false;
+    };
+    let task = task.to_lowercase();
+    [
+        "planifier",
+        "planning",
+        "plan ",
+        "outline",
+        "structure",
+        "architecture",
+        "réorganiser",
+        "reorganize",
+    ]
+    .iter()
+    .any(|needle| task.contains(needle))
 }
 
 fn progress_names_editing_task(progress: &str) -> bool {
@@ -1886,6 +2045,93 @@ mod tests {
         assert!(guidance.contains("80% writing"));
         assert!(guidance.contains("5% research"));
         assert!(guidance.contains("not the default behavior"));
+    }
+
+    #[test]
+    fn rhythm_recommendation_defaults_to_writing_without_history() {
+        assert_eq!(
+            recommend_rhythm_mode(&[], "", &[]),
+            RhythmRecommendation::Writing
+        );
+    }
+
+    #[test]
+    fn rhythm_recommendation_returns_writing_after_too_much_research() {
+        let recent = vec![
+            WorkSessionKind::Research,
+            WorkSessionKind::Research,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+        ];
+        assert_eq!(
+            recommend_rhythm_mode(&recent, "", &["Ch7 — verify".to_string()]),
+            RhythmRecommendation::Writing
+        );
+    }
+
+    #[test]
+    fn rhythm_recommendation_does_not_pick_research_for_quota() {
+        let recent = vec![
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::PlanningEditing,
+        ];
+        assert_eq!(
+            recommend_rhythm_mode(&recent, "", &["Ch7 — verify".to_string()]),
+            RhythmRecommendation::Writing
+        );
+    }
+
+    #[test]
+    fn rhythm_recommendation_suggests_editing_after_writing_streak_with_revision_task() {
+        let recent = vec![
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+        ];
+        assert_eq!(
+            recommend_rhythm_mode(&recent, "**Next Session Task:** réviser le chapitre 7", &[]),
+            RhythmRecommendation::Editing
+        );
+    }
+
+    #[test]
+    fn rhythm_recommendation_suggests_planning_after_writing_streak_with_planning_task() {
+        let recent = vec![
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+            WorkSessionKind::Writing,
+        ];
+        assert_eq!(
+            recommend_rhythm_mode(
+                &recent,
+                "**Next Session Task:** réorganiser la structure du chapitre 8",
+                &[]
+            ),
+            RhythmRecommendation::Planning
+        );
+    }
+
+    #[test]
+    fn source_gap_mentions_do_not_make_journal_section_research() {
+        let section =
+            "Day 9 : Drafted A Chapter\n\nI wrote a scene and left a source gap for later.";
+        assert_eq!(classify_journal_section(section), WorkSessionKind::Writing);
+    }
+
+    #[test]
+    fn rhythm_guidance_is_deterministic_and_no_random() {
+        let journal = "# Journal\n\n## Day 3 : Drafted A Chapter\n\nI wrote a scene.\n\n## Day 2 : Reviewed The Outline\n\nI made an editorial review.\n\n## Day 1 : Verified A Source\n\nSearch log and PubMed source.";
+        let first = operating_rhythm_prompt_guidance(journal, "", &[]);
+        let second = operating_rhythm_prompt_guidance(journal, "", &[]);
+        assert_eq!(first, second);
+        assert!(first.contains("80% writing, 15% planning/editing, 5% research"));
+        assert!(first.contains("no dice, no random choice"));
+        assert!(first.contains("explicit Mode in `book/progress.md` remains the final override"));
     }
 
     #[test]
