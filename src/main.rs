@@ -645,6 +645,29 @@ fn progress_names_editing_task(progress: &str) -> bool {
     .any(|needle| task.contains(needle))
 }
 
+fn progress_names_writing_task(progress: &str) -> bool {
+    let task = next_session_task(progress).unwrap_or_default();
+    let task = task.to_lowercase();
+    let starts_like_writing = [
+        "draft",
+        "écrire",
+        "ecrire",
+        "développer",
+        "developper",
+        "rédiger",
+        "rediger",
+        "ajouter une section",
+        "ébaucher",
+        "ebaucher",
+    ]
+    .iter()
+    .any(|needle| task.trim_start().starts_with(needle));
+    let targets_chapter = next_session_file(progress)
+        .is_some_and(|file| file.starts_with("book/chapters/") && file.ends_with(".md"));
+
+    starts_like_writing || targets_chapter
+}
+
 fn next_session_task(progress: &str) -> Option<String> {
     progress.lines().find_map(|line| {
         line.split_once("**Next Session Task:**")
@@ -665,8 +688,11 @@ fn mode_transition_prompt_guidance(
         OperatingMode::Research => {
             "After completing the current active research item, return to writing by default. Staying in research requires an explicit override and exactly one active research backlog item."
         }
+        OperatingMode::Planning if progress_names_writing_task(progress) => {
+            "Planning has already selected a drafting/writing task. In the same `book/progress.md` update, change `Mode` to `writing` so the next run drafts instead of refining the plan again."
+        }
         OperatingMode::Planning => {
-            "Planning should normally hand the next session back to writing unless a specific editing task is designated."
+            "Planning should normally hand the next session back to writing unless a specific editing task is designated. If the next task is drafting, writing, developing, or points to `book/chapters/*.md`, set `Mode` to `writing`."
         }
         OperatingMode::Editing => {
             "Editing should hand the next session back to writing unless another targeted revision remains."
@@ -2786,6 +2812,19 @@ mod tests {
             ),
             RecommendedModeTransition::Editing
         );
+    }
+
+    #[test]
+    fn planning_with_writing_task_requires_mode_handoff_to_writing() {
+        let progress = "**Next Session Task:** draft une section incarnée continue pour Ch4 | **File:** `book/chapters/04-la-fatigue-invisible.md` | **Done when:** done";
+        assert!(progress_names_writing_task(progress));
+        assert_eq!(
+            recommend_next_mode(OperatingMode::Planning, progress),
+            RecommendedModeTransition::Writing
+        );
+        let guidance = mode_transition_prompt_guidance(OperatingMode::Planning, &[], progress);
+        assert!(guidance.contains("Planning has already selected a drafting/writing task"));
+        assert!(guidance.contains("change `Mode` to `writing`"));
     }
 
     #[test]
