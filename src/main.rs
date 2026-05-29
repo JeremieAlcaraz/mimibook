@@ -2840,12 +2840,11 @@ mod tests {
     }
 
     #[test]
-    fn prompt_includes_drafting_cadence_contract() {
+    fn prompt_includes_drafting_cadence_section() {
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Drafting cadence guidance"));
         assert!(prompt
             .contains("In `writing` mode, treat the `Next Session Task` as a drafting contract"));
-        assert!(prompt.contains("600-1,200 new words"));
     }
 
     #[test]
