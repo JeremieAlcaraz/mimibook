@@ -726,7 +726,7 @@ fn drafting_cadence_prompt_guidance(mode: OperatingMode, progress: &str) -> Stri
         .unwrap_or_default();
 
     format!(
-        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder.{exact_requirement} Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
+        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder.{exact_requirement} If a writing task mixes drafting with cleanup, satisfy the new-prose word target first; only do secondary tightening after the target file is long enough. Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
     )
 }
 
@@ -1812,8 +1812,13 @@ where
             if result_claims_verified_sources(&corrected) {
                 return Err("writing cadence correction attempted to write verified sources without executed research_requests".to_string());
             }
-            validate_writing_cadence_output_detailed(mode, progress, &corrected)
-                .map_err(|error| error.to_string())?;
+            validate_writing_cadence_output_detailed(mode, progress, &corrected).map_err(
+                |error| {
+                    format!(
+                        "writing cadence correction was still too short after one retry: {error}"
+                    )
+                },
+            )?;
             Ok(corrected)
         }
         Err(error) => Err(error.to_string()),
@@ -2857,6 +2862,7 @@ mod tests {
         assert!(guidance.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
         assert!(guidance.contains("Existing target file:"));
         assert!(guidance.contains("Required proposed file length:"));
+        assert!(guidance.contains("satisfy the new-prose word target first"));
         assert!(guidance.contains("Do not spend the session polishing the introduction"));
     }
 
@@ -3044,6 +3050,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(calls, 1);
+        assert!(error.contains("writing cadence correction was still too short after one retry"));
         assert!(error.contains("must make substantial chapter progress"));
     }
 
