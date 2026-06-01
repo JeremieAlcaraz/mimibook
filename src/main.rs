@@ -371,6 +371,11 @@ fn effective_operating_mode(progress: &str, journal: &str) -> OperatingMode {
     if explicit == OperatingMode::Writing && progress_names_planning_task(progress) {
         return OperatingMode::Planning;
     }
+    if matches!(explicit, OperatingMode::Editing | OperatingMode::Planning)
+        && progress_names_writing_task(progress)
+    {
+        return OperatingMode::Writing;
+    }
     if explicit == OperatingMode::Writing && same_chapter_writing_streak(journal, progress) >= 3 {
         return OperatingMode::Planning;
     }
@@ -2591,6 +2596,16 @@ mod tests {
             effective_operating_mode(progress, journal),
             OperatingMode::Planning
         );
+    }
+
+    #[test]
+    fn effective_mode_returns_to_writing_when_editing_mode_has_writing_task() {
+        let progress = "- **Mode** : editing\n\n**Next Session Task:** rédiger une première section substantielle | **File:** `book/chapters/10-conclusion-habiter-a-nouveau-sa-vie.md` | **Done when:** dépasse 700 mots";
+        assert_eq!(
+            effective_operating_mode(progress, ""),
+            OperatingMode::Writing
+        );
+        assert!(effective_mode_override_guidance(progress, "").contains("requires `writing` now"));
     }
 
     #[test]
