@@ -80,7 +80,8 @@ fn evolve() -> Result<(), String> {
     let day = read_text("DAY_COUNT", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
     let progress = current_progress();
-    let operating_mode = parse_operating_mode_from_progress(&progress);
+    let journal = read_text("journals/JOURNAL.md", 20_000).unwrap_or_default();
+    let operating_mode = effective_operating_mode(&progress, &journal);
     let active_research_items = active_research_backlog_items(&progress);
     let prompt = build_prompt(day)?;
     let raw = call_model(&prompt)?;
@@ -193,7 +194,8 @@ fn skill_evolve() -> Result<(), String> {
 /// the strict JSON/write-scope contract the model must follow.
 fn build_prompt(day: &str) -> Result<String, String> {
     let progress = read_text("book/progress.md", 12_000).unwrap_or_default();
-    let operating_mode = parse_operating_mode_from_progress(&progress);
+    let journal = read_text("journals/JOURNAL.md", 20_000).unwrap_or_default();
+    let operating_mode = effective_operating_mode(&progress, &journal);
 
     let mut context = String::new();
     for path in CONTEXT_FILES {
@@ -211,12 +213,10 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let skills = collect_skills()?;
     let active_research_items = active_research_backlog_items(&progress);
     let mode_guidance = operating_mode_prompt_guidance(operating_mode);
+    let mode_override_guidance = effective_mode_override_guidance(&progress, &journal);
     let research_backlog_guidance = research_backlog_prompt_guidance(&progress);
-    let rhythm_guidance = operating_rhythm_prompt_guidance(
-        &read_text("journals/JOURNAL.md", 20_000).unwrap_or_default(),
-        &progress,
-        &active_research_items,
-    );
+    let rhythm_guidance =
+        operating_rhythm_prompt_guidance(&journal, &progress, &active_research_items);
     let mode_transition_guidance =
         mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
@@ -239,6 +239,8 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 # Current operating mode
 
 {mode_guidance}
+
+{mode_override_guidance}
 
 # Research backlog discipline
 
@@ -359,6 +361,33 @@ fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
         .lines()
         .find_map(parse_operating_mode_line)
         .unwrap_or(OperatingMode::Writing)
+}
+
+fn effective_operating_mode(progress: &str, journal: &str) -> OperatingMode {
+    let explicit = parse_operating_mode_from_progress(progress);
+    if explicit == OperatingMode::Writing && progress_names_editing_task(progress) {
+        return OperatingMode::Editing;
+    }
+    if explicit == OperatingMode::Writing && progress_names_planning_task(progress) {
+        return OperatingMode::Planning;
+    }
+    if explicit == OperatingMode::Writing && same_chapter_writing_streak(journal, progress) >= 3 {
+        return OperatingMode::Planning;
+    }
+    explicit
+}
+
+fn effective_mode_override_guidance(progress: &str, journal: &str) -> String {
+    let explicit = parse_operating_mode_from_progress(progress);
+    let effective = effective_operating_mode(progress, journal);
+    if explicit == effective {
+        return "No mode override: follow the explicit Mode line in `book/progress.md`."
+            .to_string();
+    }
+
+    format!(
+        "Mode override for this run: `book/progress.md` still says `{explicit}`, but the next task/rotation guardrail requires `{effective}` now. Treat this run as `{effective}` and correct the `Mode` line in any `book/progress.md` update so the next run does not repeat the stale mode."
+    )
 }
 
 fn parse_operating_mode_line(line: &str) -> Option<OperatingMode> {
@@ -645,12 +674,40 @@ fn progress_names_editing_task(progress: &str) -> bool {
         "resserrer",
         "harmoniser",
         "restructurer",
+        "couper",
+        "alléger",
+        "alleger",
+        "lisser",
+        "fluidifier",
+        "stabiliser",
     ]
     .iter()
     .any(|needle| task.contains(needle))
 }
 
+fn same_chapter_writing_streak(journal: &str, progress: &str) -> usize {
+    let Some(target) = next_session_file(progress) else {
+        return 0;
+    };
+    if !target.starts_with("book/chapters/") {
+        return 0;
+    }
+
+    journal
+        .split("\n## ")
+        .filter(|section| !section.trim().is_empty())
+        .filter(|section| !section.trim_start().starts_with("# Journal"))
+        .take_while(|section| {
+            classify_journal_section(section) == WorkSessionKind::Writing
+                && section.contains(&target)
+        })
+        .count()
+}
+
 fn progress_names_writing_task(progress: &str) -> bool {
+    if progress_names_editing_task(progress) || progress_names_planning_task(progress) {
+        return false;
+    }
     let task = next_session_task(progress).unwrap_or_default();
     let task = task.to_lowercase();
     let starts_like_writing = [
@@ -701,6 +758,12 @@ fn mode_transition_prompt_guidance(
         }
         OperatingMode::Editing => {
             "Editing should hand the next session back to writing unless another targeted revision remains."
+        }
+        OperatingMode::Writing if progress_names_editing_task(progress) => {
+            "The next task is phrased as editing/revision; update `book/progress.md` to set `Mode` to `editing` and do not expand the chapter as a writing day."
+        }
+        OperatingMode::Writing if progress_names_planning_task(progress) => {
+            "The next task is phrased as planning; update `book/progress.md` to set `Mode` to `planning` and do not expand the chapter as a writing day."
         }
         OperatingMode::Writing => "Writing remains the default mode.",
     };
@@ -2509,6 +2572,28 @@ mod tests {
     }
 
     #[test]
+    fn effective_mode_treats_editing_task_as_editing_even_if_mode_is_stale_writing() {
+        let progress = "- **Mode** : writing\n\n**Next Session Task:** réviser légèrement la section finale de Ch1 pour couper 2–3 redondances | **File:** `book/chapters/01-tout-reclame-notre-attention.md` | **Done when:** plus sobre";
+        assert_eq!(
+            effective_operating_mode(progress, ""),
+            OperatingMode::Editing
+        );
+        assert!(effective_mode_override_guidance(progress, "").contains("requires `editing` now"));
+        assert!(!progress_names_writing_task(progress));
+    }
+
+    #[test]
+    fn effective_mode_pauses_after_three_same_chapter_writing_sessions() {
+        let progress = "- **Mode** : writing\n\n**Next Session Task:** ajouter une section continue | **File:** `book/chapters/01-tout-reclame-notre-attention.md` | **Done when:** done";
+        let journal = "# Journal\n\n## Day 3 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 2 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 1 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`";
+        assert_eq!(same_chapter_writing_streak(journal, progress), 3);
+        assert_eq!(
+            effective_operating_mode(progress, journal),
+            OperatingMode::Planning
+        );
+    }
+
+    #[test]
     fn operating_mode_guidance_names_mode_and_research_rhythm() {
         let guidance = operating_mode_prompt_guidance(OperatingMode::Writing);
         assert!(guidance.contains("Mode: writing"));
@@ -2812,6 +2897,12 @@ mod tests {
 
     #[test]
     fn planning_and_editing_transitions_are_deterministic() {
+        assert!(progress_names_writing_task(
+            "## Prochaine session recommandée\n\n**Next Session Task:** écrire le chapitre 8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+        ));
+        assert!(!progress_names_writing_task(
+            "## Prochaine session recommandée\n\n**Next Session Task:** réviser le chapitre 8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+        ));
         assert_eq!(
             recommend_next_mode(
                 OperatingMode::Planning,
