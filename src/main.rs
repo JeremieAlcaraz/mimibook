@@ -221,6 +221,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
         mode_transition_prompt_guidance(operating_mode, &active_research_items, &progress);
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
     let manuscript_map = build_manuscript_map(&progress);
+    let priority_target_context = priority_target_file_context(&progress);
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -262,6 +263,10 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 # Manuscript map
 
 {manuscript_map}
+
+# Full priority target file
+
+{priority_target_context}
 
 Rules:
 - Be concrete and useful.
@@ -312,7 +317,7 @@ The harness will execute only allowlisted research tools in `research` mode, the
 
 If the current operating mode is not `research`, do not return the research request shape. Return the direct writing shape and either use existing verified context, downgrade uncertain sources, mark citation gaps, or update `book/progress.md` to schedule a later research sprint.
 
-Keep total output modest. Prefer 1-3 file writes.
+Keep total output modest. Prefer 1-3 file writes. Do not shorten the priority chapter to satisfy modest output; direct writing must return the complete updated target file.
 
 # Current project context
 
@@ -1872,6 +1877,24 @@ fn manuscript_word_count(text: &str) -> usize {
         .count()
 }
 
+fn priority_target_file_context(progress: &str) -> String {
+    let Some(file) = next_session_file(progress) else {
+        return "No parseable priority file from `book/progress.md`.".to_string();
+    };
+    if !file.starts_with("book/chapters/") || !file.ends_with(".md") {
+        return format!(
+            "Priority file `{file}` is not a canonical chapter; use the normal project context."
+        );
+    }
+    let text = read_text(&file, 80_000).unwrap_or_default();
+    if text.is_empty() {
+        return format!("Priority chapter `{file}` is empty or unreadable; create it if needed.");
+    }
+    format!(
+        "Complete current content of `{file}`. Preserve it, append or integrate the required new section, and return the complete updated file content in JSON:\n\n{text}"
+    )
+}
+
 fn build_manuscript_map(progress: &str) -> String {
     let priority_file = next_session_file(progress);
     let mut out = String::new();
@@ -2914,9 +2937,22 @@ mod tests {
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Manuscript map"));
         assert!(prompt.contains("Priority file from Next Session Task"));
-        assert!(prompt.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(prompt.contains("# Full priority target file"));
+        assert!(prompt.contains("Complete current content of `book/chapters/"));
+        assert!(prompt.contains("return the complete updated file content"));
         assert!(!CONTEXT_FILES
             .contains(&"book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
+    }
+
+    #[test]
+    fn priority_target_context_includes_complete_chapter() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let context = priority_target_file_context(progress);
+        assert!(context.contains(
+            "Complete current content of `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+        ));
+        assert!(context.contains("return the complete updated file content"));
+        assert!(context.contains("# Chapitre 8"));
     }
 
     #[test]
