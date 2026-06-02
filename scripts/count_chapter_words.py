@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Count manuscript words in canonical Book Sprout chapter files.
+
+The count is intended for `book/progress.md`, not for source/research audit.
+It excludes per-file drafting metadata, `## Intention` planning notes, and
+`Open Citations` sections so totals reflect manuscript prose rather than
+operational scaffolding.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHAPTER_DIR = ROOT / "book" / "chapters"
+WORD_RE = re.compile(r"\b[\wÀ-ÖØ-öø-ÿ’'-]+\b", re.UNICODE)
+
+
+def manuscript_body(text: str) -> str:
+    """Return prose intended to count toward manuscript length."""
+    text = re.split(r"\n##+ Open Citations\b", text, maxsplit=1)[0]
+    text = re.sub(r"(?m)^Statut du draft\s*:.*\n", "", text)
+    text = re.sub(r"(?m)^Longueur cible\s*:.*\n", "", text)
+    text = re.sub(r"(?ms)^## Intention\n\n.*?(?=\n## )", "", text)
+    return text
+
+
+def count_words(text: str) -> int:
+    return len(WORD_RE.findall(text))
+
+
+def chapter_counts() -> list[tuple[Path, int]]:
+    return [
+        (path, count_words(manuscript_body(path.read_text(encoding="utf-8"))))
+        for path in sorted(CHAPTER_DIR.glob("*.md"))
+    ]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--markdown",
+        action="store_true",
+        help="print rows suitable for copying into a markdown table",
+    )
+    args = parser.parse_args()
+
+    counts = chapter_counts()
+    total = sum(count for _, count in counts)
+
+    if args.markdown:
+        print("| File | Manuscript words |")
+        print("|---|---:|")
+        for path, count in counts:
+            print(f"| `{path.relative_to(ROOT)}` | ~{count:,} |")
+        print(f"| **Total** | **~{total:,}** |")
+        return
+
+    for path, count in counts:
+        print(f"{path.relative_to(ROOT)}\t{count}")
+    print(f"TOTAL\t{total}")
+
+
+if __name__ == "__main__":
+    main()
