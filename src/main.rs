@@ -3040,14 +3040,44 @@ mod tests {
 
     #[test]
     fn prompt_includes_manuscript_map_without_full_intro_context_file() {
+        let progress = read_text("book/progress.md", 12_000).unwrap_or_default();
+        let priority_file = next_session_file(&progress);
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Manuscript map"));
         assert!(prompt.contains("Priority file from Next Session Task"));
         assert!(prompt.contains("# Full priority target file"));
-        assert!(prompt.contains("Complete current content of `book/chapters/"));
-        assert!(prompt.contains("return the complete updated file content"));
+
+        if priority_file
+            .as_deref()
+            .is_some_and(|file| file.starts_with("book/chapters/") && file.ends_with(".md"))
+        {
+            assert!(prompt.contains("Complete current content of `book/chapters/"));
+            assert!(prompt.contains("return the complete updated file content"));
+        } else {
+            assert!(
+                prompt.contains("No parseable priority file from `book/progress.md`.")
+                    || prompt.contains("is not a canonical chapter")
+            );
+        }
+
         assert!(!CONTEXT_FILES
             .contains(&"book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
+    }
+
+    #[test]
+    fn priority_target_context_tolerates_non_drafting_tasks() {
+        let planning_progress =
+            "**Next Session Task:** préparer une passe transversale d'editing et sourcing";
+        assert_eq!(
+            priority_target_file_context(planning_progress),
+            "No parseable priority file from `book/progress.md`."
+        );
+
+        let non_chapter_progress = "**Next Session Task:** auditer les compteurs | **File:** `book/progress.md` | **Done when:** done";
+        assert_eq!(
+            priority_target_file_context(non_chapter_progress),
+            "Priority file `book/progress.md` is not a canonical chapter; use the normal project context."
+        );
     }
 
     #[test]
