@@ -265,7 +265,7 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 # Open editorial reviews
 
-Open editorial reviews are active peer/editorial feedback. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it.
+Open editorial reviews are active peer/editorial feedback. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it. If you concretely address only part of a broad or manuscript-wide review, prefer `status: partially_addressed` over `status: addressed`.
 
 {open_editorial_reviews}
 
@@ -3122,6 +3122,7 @@ mod tests {
         assert!(prompt.contains("# Open editorial reviews"));
         assert!(prompt.contains("act on them when they are relevant to this session"));
         assert!(prompt.contains("Do not mark a review addressed merely because you read it"));
+        assert!(prompt.contains("prefer `status: partially_addressed` over `status: addressed`"));
     }
 
     #[test]
