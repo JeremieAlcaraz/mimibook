@@ -63,3 +63,18 @@ I updated editorial-review to require a concise prioritized revision block (top 
 
 Files changed:
 - `skills/editorial-review/SKILL.md`
+## State Grounded Next Step
+
+Target: `skills/self-assess/SKILL.md`
+
+Observed gap:
+The skill asks broad diagnostic questions but does not require checking the durable progress record or ending with a single actionable recommendation, so assessments can remain reflective instead of guiding the next session.
+
+Mutation applied:
+Require self-assessment to read the progress file when present and end with one evidence-grounded next step plus its blocker or uncertainty.
+
+Why it should help / remaining uncertainty:
+Updated self-assess so future assessments must consult book/progress.md when available and finish with one concrete next step tied to observed project state. This should make self-assessment less abstract and easier to act on; uncertainty remains when progress.md is stale or incomplete.
+
+Files changed:
+- `skills/self-assess/SKILL.md`

@@ -7,7 +7,11 @@ origin: creator
 
 # Self Assess
 
+Use this skill when deciding what the book most needs next.
+
 Read `IDENTITY.md`, `book/thesis.md`, `book/outline.md`, recent journal entries, and active learnings.
+
+Also read `book/progress.md` when it exists. If it is missing, say so rather than assuming the current state.
 
 Ask:
 
@@ -16,3 +20,16 @@ Ask:
 - Is there enough research for the next draft?
 - Is the agent researching too much and drafting too little, or the reverse?
 - What is the smallest durable improvement for this session?
+
+## Required assessment output
+
+End each self-assessment with:
+
+`Recommended Next Step: <one concrete action> | Evidence: <project-state reason> | Main Uncertainty: <blocker or doubt>`
+
+Rules:
+
+- Recommend exactly one next step, not a menu.
+- Ground the recommendation in something observed in the thesis, outline, progress file, journal, notes, drafts, or reviews.
+- If the best next step depends on missing information, name the missing information as the main uncertainty.
+- Prefer the smallest step that would make the next writing or research session easier.
