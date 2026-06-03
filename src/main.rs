@@ -222,6 +222,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
     let manuscript_map = build_manuscript_map(&progress);
     let priority_target_context = priority_target_file_context(&progress);
+    let open_editorial_reviews = open_editorial_reviews_context();
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -261,6 +262,12 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 # Existing source reuse
 
 {existing_source_guidance}
+
+# Open editorial reviews
+
+Open editorial reviews are active peer/editorial feedback. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it.
+
+{open_editorial_reviews}
 
 # Manuscript map
 
@@ -1963,6 +1970,47 @@ fn priority_target_file_context(progress: &str) -> String {
     )
 }
 
+fn open_editorial_reviews_context() -> String {
+    let mut reviews = Vec::new();
+    for path in sorted_markdown_paths("book/reviews") {
+        let path_str = path.to_string_lossy().to_string();
+        let text = read_text(&path_str, 30_000).unwrap_or_default();
+        if frontmatter_value(&text, "status").as_deref() == Some("open") {
+            reviews.push(format!(
+                "## `{path_str}`\n\n{}\n",
+                truncate_chars(&text, 6_000)
+            ));
+        }
+    }
+
+    if reviews.is_empty() {
+        "No open editorial reviews found.".to_string()
+    } else {
+        reviews.join("\n")
+    }
+}
+
+fn frontmatter_value(text: &str, key: &str) -> Option<String> {
+    let mut lines = text.lines();
+    if lines.next()? != "---" {
+        return None;
+    }
+
+    for line in lines {
+        if line == "---" {
+            return None;
+        }
+        let Some((found_key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if found_key.trim() == key {
+            let value = value.trim().trim_matches('"').trim_matches('\'');
+            return Some(value.to_string());
+        }
+    }
+    None
+}
+
 fn build_manuscript_map(progress: &str) -> String {
     let priority_file = next_session_file(progress);
     let mut out = String::new();
@@ -3036,6 +3084,44 @@ mod tests {
         assert!(map.contains("## Editorial reviews"));
         assert!(map.contains("book/reviews/"));
         assert!(map.contains("## Priority file excerpt"));
+    }
+
+    #[test]
+    fn open_editorial_reviews_context_includes_open_reviews() {
+        let open_path = "book/reviews/test-open-editorial-review.md";
+        let _cleanup = TestPathCleanup(open_path);
+        fs::write(
+            open_path,
+            "---\nstatus: open\nreviewed_at: 2099-01-01\n---\n\n# Test Open Review\n\nUnique open feedback marker.",
+        )
+        .unwrap();
+
+        let context = open_editorial_reviews_context();
+        assert!(context.contains("book/reviews/test-open-editorial-review.md"));
+        assert!(context.contains("Unique open feedback marker."));
+    }
+
+    #[test]
+    fn open_editorial_reviews_context_excludes_addressed_reviews() {
+        let addressed_path = "book/reviews/test-addressed-editorial-review.md";
+        let _cleanup = TestPathCleanup(addressed_path);
+        fs::write(
+            addressed_path,
+            "---\nstatus: addressed\nreviewed_at: 2099-01-01\n---\n\n# Test Addressed Review\n\nUnique addressed feedback marker.",
+        )
+        .unwrap();
+
+        let context = open_editorial_reviews_context();
+        assert!(!context.contains("book/reviews/test-addressed-editorial-review.md"));
+        assert!(!context.contains("Unique addressed feedback marker."));
+    }
+
+    #[test]
+    fn prompt_includes_open_editorial_reviews_guidance() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Open editorial reviews"));
+        assert!(prompt.contains("act on them when they are relevant to this session"));
+        assert!(prompt.contains("Do not mark a review addressed merely because you read it"));
     }
 
     #[test]
