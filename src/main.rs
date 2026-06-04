@@ -222,7 +222,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
     let manuscript_map = build_manuscript_map(&progress);
     let priority_target_context = priority_target_file_context(&progress);
-    let active_editorial_reviews = active_editorial_reviews_context();
+    let active_editorial_reviews = active_editorial_reviews_context(&progress);
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -1972,7 +1972,8 @@ fn priority_target_file_context(progress: &str) -> String {
 
 const MAX_ACTIVE_EDITORIAL_REVIEWS: usize = 3;
 
-fn active_editorial_reviews_context() -> String {
+fn active_editorial_reviews_context(progress: &str) -> String {
+    let target_scope = target_review_scope(progress);
     let mut active_reviews = Vec::new();
     for path in sorted_markdown_paths("book/reviews") {
         let path_str = path.to_string_lossy().to_string();
@@ -1981,14 +1982,54 @@ fn active_editorial_reviews_context() -> String {
             frontmatter_value(&text, "status").as_deref(),
             Some("open" | "partially_addressed")
         ) {
-            active_reviews.push(format!(
-                "## `{path_str}`\n\n{}\n",
-                truncate_chars(&text, 6_000)
+            let rank = editorial_review_scope_rank(target_scope.as_deref(), &text);
+            active_reviews.push((
+                rank,
+                path_str.clone(),
+                format!("## `{path_str}`\n\n{}\n", truncate_chars(&text, 6_000)),
             ));
         }
     }
 
-    format_active_editorial_reviews(active_reviews)
+    active_reviews.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+    format_active_editorial_reviews(
+        active_reviews
+            .into_iter()
+            .map(|(_, _, review)| review)
+            .collect(),
+    )
+}
+
+fn target_review_scope(progress: &str) -> Option<String> {
+    let file = next_session_file(progress)?;
+    chapter_scope_from_path(&file)
+}
+
+fn chapter_scope_from_path(file: &str) -> Option<String> {
+    let name = Path::new(file).file_name()?.to_str()?;
+    let Some((prefix, rest)) = name.split_once('-') else {
+        return None;
+    };
+    if prefix == "00" || rest.contains("introduction") {
+        return Some("introduction".to_string());
+    }
+    if rest.contains("conclusion") {
+        return Some("conclusion".to_string());
+    }
+    let chapter_number = prefix.trim_start_matches('0');
+    if chapter_number.is_empty() || !chapter_number.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("chapter-{chapter_number}"))
+}
+
+fn editorial_review_scope_rank(target_scope: Option<&str>, text: &str) -> usize {
+    let review_scope = frontmatter_value(text, "scope");
+    match (target_scope, review_scope.as_deref()) {
+        (Some(target), Some(scope)) if scope == target => 0,
+        (_, Some("manuscript")) => 1,
+        _ => 2,
+    }
 }
 
 fn format_active_editorial_reviews(active_reviews: Vec<String>) -> String {
@@ -3113,11 +3154,13 @@ mod tests {
         let _cleanup = TestPathCleanup(open_path);
         fs::write(
             open_path,
-            "---\nstatus: open\nreviewed_at: 2099-01-01\n---\n\n# Test Open Review\n\nUnique open feedback marker.",
+            "---\nstatus: open\nscope: chapter-99\nreviewed_at: 2099-01-01\n---\n\n# Test Open Review\n\nUnique open feedback marker.",
         )
         .unwrap();
 
-        let context = active_editorial_reviews_context();
+        let context = active_editorial_reviews_context(
+            "**Next Session Task:** test | **File:** `book/chapters/99-test.md`",
+        );
         assert!(context.contains("book/reviews/000-a-test-open-editorial-review.md"));
         assert!(context.contains("Unique open feedback marker."));
     }
@@ -3128,11 +3171,13 @@ mod tests {
         let _cleanup = TestPathCleanup(partial_path);
         fs::write(
             partial_path,
-            "---\nstatus: partially_addressed\nreviewed_at: 2099-01-01\n---\n\n# Test Partial Review\n\nUnique partial feedback marker.",
+            "---\nstatus: partially_addressed\nscope: chapter-99\nreviewed_at: 2099-01-01\n---\n\n# Test Partial Review\n\nUnique partial feedback marker.",
         )
         .unwrap();
 
-        let context = active_editorial_reviews_context();
+        let context = active_editorial_reviews_context(
+            "**Next Session Task:** test | **File:** `book/chapters/99-test.md`",
+        );
         assert!(context.contains("book/reviews/000-b-test-partially-addressed-editorial-review.md"));
         assert!(context.contains("Unique partial feedback marker."));
     }
@@ -3147,7 +3192,7 @@ mod tests {
         )
         .unwrap();
 
-        let context = active_editorial_reviews_context();
+        let context = active_editorial_reviews_context("");
         assert!(!context.contains("book/reviews/test-addressed-editorial-review.md"));
         assert!(!context.contains("Unique addressed feedback marker."));
     }
@@ -3162,9 +3207,59 @@ mod tests {
         )
         .unwrap();
 
-        let context = active_editorial_reviews_context();
+        let context = active_editorial_reviews_context("");
         assert!(!context.contains("book/reviews/test-archived-editorial-review.md"));
         assert!(!context.contains("Unique archived feedback marker."));
+    }
+
+    #[test]
+    fn target_review_scope_extracts_chapter_scope_from_progress() {
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        assert_eq!(target_review_scope(progress), Some("chapter-8".to_string()));
+    }
+
+    #[test]
+    fn editorial_review_scope_rank_prioritizes_target_then_manuscript() {
+        let target_review = "---\nstatus: open\nscope: chapter-8\n---\n\nTarget";
+        let manuscript_review = "---\nstatus: open\nscope: manuscript\n---\n\nGlobal";
+        let other_review = "---\nstatus: open\nscope: chapter-1\n---\n\nOther";
+
+        assert_eq!(
+            editorial_review_scope_rank(Some("chapter-8"), target_review),
+            0
+        );
+        assert_eq!(
+            editorial_review_scope_rank(Some("chapter-8"), manuscript_review),
+            1
+        );
+        assert_eq!(
+            editorial_review_scope_rank(Some("chapter-8"), other_review),
+            2
+        );
+    }
+
+    #[test]
+    fn active_editorial_reviews_context_prioritizes_scoped_reviews() {
+        let scoped_path = "book/reviews/000-c-test-scoped-chapter-8-review.md";
+        let global_path = "book/reviews/000-d-test-global-manuscript-review.md";
+        let _cleanup_scoped = TestPathCleanup(scoped_path);
+        let _cleanup_global = TestPathCleanup(global_path);
+        fs::write(
+            scoped_path,
+            "---\nstatus: open\nscope: chapter-8\nreviewed_at: 2099-01-01\n---\n\n# Scoped Review\n\nUnique scoped chapter eight marker.",
+        )
+        .unwrap();
+        fs::write(
+            global_path,
+            "---\nstatus: open\nscope: manuscript\nreviewed_at: 2099-01-01\n---\n\n# Global Review\n\nUnique global manuscript marker.",
+        )
+        .unwrap();
+
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let context = active_editorial_reviews_context(progress);
+        let scoped_index = context.find("Unique scoped chapter eight marker").unwrap();
+        let global_index = context.find("Unique global manuscript marker").unwrap();
+        assert!(scoped_index < global_index);
     }
 
     #[test]
