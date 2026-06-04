@@ -1975,7 +1975,10 @@ fn open_editorial_reviews_context() -> String {
     for path in sorted_markdown_paths("book/reviews") {
         let path_str = path.to_string_lossy().to_string();
         let text = read_text(&path_str, 30_000).unwrap_or_default();
-        if frontmatter_value(&text, "status").as_deref() == Some("open") {
+        if matches!(
+            frontmatter_value(&text, "status").as_deref(),
+            Some("open" | "partially_addressed")
+        ) {
             reviews.push(format!(
                 "## `{path_str}`\n\n{}\n",
                 truncate_chars(&text, 6_000)
@@ -3102,6 +3105,21 @@ mod tests {
     }
 
     #[test]
+    fn open_editorial_reviews_context_includes_partially_addressed_reviews() {
+        let partial_path = "book/reviews/test-partially-addressed-editorial-review.md";
+        let _cleanup = TestPathCleanup(partial_path);
+        fs::write(
+            partial_path,
+            "---\nstatus: partially_addressed\nreviewed_at: 2099-01-01\n---\n\n# Test Partial Review\n\nUnique partial feedback marker.",
+        )
+        .unwrap();
+
+        let context = open_editorial_reviews_context();
+        assert!(context.contains("book/reviews/test-partially-addressed-editorial-review.md"));
+        assert!(context.contains("Unique partial feedback marker."));
+    }
+
+    #[test]
     fn open_editorial_reviews_context_excludes_addressed_reviews() {
         let addressed_path = "book/reviews/test-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(addressed_path);
@@ -3114,6 +3132,21 @@ mod tests {
         let context = open_editorial_reviews_context();
         assert!(!context.contains("book/reviews/test-addressed-editorial-review.md"));
         assert!(!context.contains("Unique addressed feedback marker."));
+    }
+
+    #[test]
+    fn open_editorial_reviews_context_excludes_archived_reviews() {
+        let archived_path = "book/reviews/test-archived-editorial-review.md";
+        let _cleanup = TestPathCleanup(archived_path);
+        fs::write(
+            archived_path,
+            "---\nstatus: archived\nreviewed_at: 2099-01-01\n---\n\n# Test Archived Review\n\nUnique archived feedback marker.",
+        )
+        .unwrap();
+
+        let context = open_editorial_reviews_context();
+        assert!(!context.contains("book/reviews/test-archived-editorial-review.md"));
+        assert!(!context.contains("Unique archived feedback marker."));
     }
 
     #[test]
