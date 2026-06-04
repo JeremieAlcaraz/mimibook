@@ -29,17 +29,41 @@ jobs:
           git fetch origin main
           git checkout -B main origin/main
       - uses: dtolnay/rust-toolchain@stable
+      - name: Configure git
+        run: |
+          git config user.name "template-agent[bot]"
+          git config user.email "template-agent[bot]@users.noreply.github.com"
+      - name: Check PR backlog
+        id: pr_backlog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAX_OPEN_EVOLUTION_PRS: ${{ vars.MAX_OPEN_EVOLUTION_PRS || '3' }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$MAX_OPEN_EVOLUTION_PRS" =~ ^[0-9]+$ ]]; then
+            echo "MAX_OPEN_EVOLUTION_PRS must be numeric; got '$MAX_OPEN_EVOLUTION_PRS'. Falling back to 3."
+            MAX_OPEN_EVOLUTION_PRS=3
+          fi
+          open_pr_count="$(gh pr list --state open --json number --jq 'length')"
+          echo "Open PR count: $open_pr_count (threshold: $MAX_OPEN_EVOLUTION_PRS)"
+          echo "Open PRs:"
+          gh pr list --state open --limit 20
+          if [ "$open_pr_count" -ge "$MAX_OPEN_EVOLUTION_PRS" ]; then
+            echo "Skipping evolution: $open_pr_count open PRs need human review."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Evolution may proceed: below PR backlog threshold."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Join Tailscale tailnet
+        if: steps.pr_backlog.outputs.should_run == 'true'
         uses: tailscale/github-action@v3
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:github-actions
-      - name: Configure git
-        run: |
-          git config user.name "template-agent[bot]"
-          git config user.email "template-agent[bot]@users.noreply.github.com"
       - name: Debug model proxy reachability
+        if: steps.pr_backlog.outputs.should_run == 'true'
         env:
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://host.tailnet.example/v1' }}
         run: |
@@ -51,6 +75,7 @@ jobs:
           curl --retry 5 --retry-all-errors --retry-delay 3 -fsS "${OPENAI_BASE_URL%/}/responses" \
             -o /dev/null -w 'proxy_http_status=%{http_code}\n' || true
       - name: Run evolution session
+        if: steps.pr_backlog.outputs.should_run == 'true'
         env:
           MODEL_PROVIDER: ${{ vars.MODEL_PROVIDER || 'openai' }}
           MODEL_NAME: ${{ vars.MODEL_NAME || vars.OPENAI_MODEL || 'gpt-5.3-codex' }}
@@ -59,6 +84,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/evolve.sh
       - name: Push changes
+        if: steps.pr_backlog.outputs.should_run == 'true'
         run: git push
       - name: Leave Tailscale tailnet
         if: always()
