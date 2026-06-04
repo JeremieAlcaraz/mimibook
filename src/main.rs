@@ -1970,8 +1970,10 @@ fn priority_target_file_context(progress: &str) -> String {
     )
 }
 
+const MAX_ACTIVE_EDITORIAL_REVIEWS: usize = 3;
+
 fn active_editorial_reviews_context() -> String {
-    let mut reviews = Vec::new();
+    let mut active_reviews = Vec::new();
     for path in sorted_markdown_paths("book/reviews") {
         let path_str = path.to_string_lossy().to_string();
         let text = read_text(&path_str, 30_000).unwrap_or_default();
@@ -1979,17 +1981,33 @@ fn active_editorial_reviews_context() -> String {
             frontmatter_value(&text, "status").as_deref(),
             Some("open" | "partially_addressed")
         ) {
-            reviews.push(format!(
+            active_reviews.push(format!(
                 "## `{path_str}`\n\n{}\n",
                 truncate_chars(&text, 6_000)
             ));
         }
     }
 
-    if reviews.is_empty() {
-        "No open editorial reviews found.".to_string()
+    format_active_editorial_reviews(active_reviews)
+}
+
+fn format_active_editorial_reviews(active_reviews: Vec<String>) -> String {
+    if active_reviews.is_empty() {
+        "No active editorial reviews found.".to_string()
     } else {
-        reviews.join("\n")
+        let total = active_reviews.len();
+        let omitted = total.saturating_sub(MAX_ACTIVE_EDITORIAL_REVIEWS);
+        let mut context = active_reviews
+            .into_iter()
+            .take(MAX_ACTIVE_EDITORIAL_REVIEWS)
+            .collect::<Vec<_>>()
+            .join("\n");
+        if omitted > 0 {
+            context.push_str(&format!(
+                "\n\nAdditional active editorial reviews omitted: {omitted}."
+            ));
+        }
+        context
     }
 }
 
@@ -3091,7 +3109,7 @@ mod tests {
 
     #[test]
     fn active_editorial_reviews_context_includes_open_reviews() {
-        let open_path = "book/reviews/test-open-editorial-review.md";
+        let open_path = "book/reviews/000-a-test-open-editorial-review.md";
         let _cleanup = TestPathCleanup(open_path);
         fs::write(
             open_path,
@@ -3100,13 +3118,13 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context();
-        assert!(context.contains("book/reviews/test-open-editorial-review.md"));
+        assert!(context.contains("book/reviews/000-a-test-open-editorial-review.md"));
         assert!(context.contains("Unique open feedback marker."));
     }
 
     #[test]
     fn active_editorial_reviews_context_includes_partially_addressed_reviews() {
-        let partial_path = "book/reviews/test-partially-addressed-editorial-review.md";
+        let partial_path = "book/reviews/000-b-test-partially-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(partial_path);
         fs::write(
             partial_path,
@@ -3115,7 +3133,7 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context();
-        assert!(context.contains("book/reviews/test-partially-addressed-editorial-review.md"));
+        assert!(context.contains("book/reviews/000-b-test-partially-addressed-editorial-review.md"));
         assert!(context.contains("Unique partial feedback marker."));
     }
 
@@ -3147,6 +3165,22 @@ mod tests {
         let context = active_editorial_reviews_context();
         assert!(!context.contains("book/reviews/test-archived-editorial-review.md"));
         assert!(!context.contains("Unique archived feedback marker."));
+    }
+
+    #[test]
+    fn format_active_editorial_reviews_limits_injected_reviews() {
+        let context = format_active_editorial_reviews(vec![
+            "Unique active limit marker 0".to_string(),
+            "Unique active limit marker 1".to_string(),
+            "Unique active limit marker 2".to_string(),
+            "Unique active limit marker 3".to_string(),
+        ]);
+
+        assert!(context.contains("Unique active limit marker 0"));
+        assert!(context.contains("Unique active limit marker 1"));
+        assert!(context.contains("Unique active limit marker 2"));
+        assert!(!context.contains("Unique active limit marker 3"));
+        assert!(context.contains("Additional active editorial reviews omitted: 1."));
     }
 
     #[test]
