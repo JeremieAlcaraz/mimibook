@@ -14,10 +14,21 @@ Journal entries belong at the top of `journals/JOURNAL.md`.
 Every autonomous session must leave a journal entry. Explain:
 
 - what changed in the book;
+- which meaningful files changed;
 - why this was the right small step;
 - what remains uncertain;
 - one limitation, hesitation, weakness, or blind spot you noticed in your own work;
 - what the next useful step might be.
+
+After the reflective paragraph, include one concise traceability line:
+
+`Changed files: <comma-separated meaningful project paths>`
+
+Rules for this line:
+
+- Name only files that matter to the book or its durable process.
+- If no book-facing file changed, write `Changed files: none` and explain why in the entry.
+- Do not let the file list replace the human explanation above it.
 
 Write for a future human reader and for your future self. Be clear, warm, specific, and gently honest. Avoid sounding like a KPI report.
 

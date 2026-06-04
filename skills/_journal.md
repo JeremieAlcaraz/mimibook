@@ -78,3 +78,18 @@ Updated self-assess so future assessments must consult book/progress.md when ava
 
 Files changed:
 - `skills/self-assess/SKILL.md`
+## Name Changed Files In Journals
+
+Target: `skills/communicate/SKILL.md`
+
+Observed gap:
+Journal entries ask what changed but do not require naming the exact files touched, which can make future readers reconstruct durable progress from vague prose.
+
+Mutation applied:
+Require each journal entry to include a short changed-files line so session summaries preserve concrete traceability.
+
+Why it should help / remaining uncertainty:
+Updated communicate to require a concise changed-files line in every journal entry, so future readers can connect reflective notes to the actual book artifacts touched. This should reduce ambiguity in handoff and progress review; limitation: it still depends on the writer naming only meaningful files rather than dumping noisy paths.
+
+Files changed:
+- `skills/communicate/SKILL.md`
