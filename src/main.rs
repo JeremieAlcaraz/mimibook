@@ -263,9 +263,9 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 {existing_source_guidance}
 
-# Open editorial reviews
+# Active editorial reviews
 
-Open editorial reviews are active peer/editorial feedback. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it. Update review frontmatter only when concrete work in this response responds to that review. If you do update a review, set `status: partially_addressed` for partial progress or `status: addressed` only for substantial resolution, and fill `addressed_at`, `addressed_by`, and `addressed_in` when known. If meaningful feedback remains, leave the review `open` or `partially_addressed`.
+Active editorial reviews are peer/editorial feedback with `status: open` or `status: partially_addressed`. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it. Update review frontmatter only when concrete work in this response responds to that review. If you do update a review, set `status: partially_addressed` for partial progress or `status: addressed` only for substantial resolution, and fill `addressed_at`, `addressed_by`, and `addressed_in` when known. If meaningful feedback remains, leave the review `open` or `partially_addressed`.
 
 {active_editorial_reviews}
 
@@ -3279,9 +3279,9 @@ mod tests {
     }
 
     #[test]
-    fn prompt_includes_open_editorial_reviews_guidance() {
+    fn prompt_includes_active_editorial_reviews_guidance() {
         let prompt = build_prompt("1").unwrap();
-        assert!(prompt.contains("# Open editorial reviews"));
+        assert!(prompt.contains("# Active editorial reviews"));
         assert!(prompt.contains("act on them when they are relevant to this session"));
         assert!(prompt.contains("Do not mark a review addressed merely because you read it"));
         assert!(prompt.contains("Update review frontmatter only when concrete work"));
