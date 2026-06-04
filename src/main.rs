@@ -277,6 +277,10 @@ Active editorial reviews are peer/editorial feedback with `status: open` or `sta
 
 {priority_target_context}
 
+# Mature manuscript editing rules
+
+The manuscript is now about 95%+ of its target length. Treat expansion as exceptional, not default. Prioritize rhythm, readability, paragraph breathing room, reader journey, gentle warmth, light reformulation, small sense corrections, and repetition reduction. Avoid heavy paragraphs and repeated emotional movements. When editing mature chapter prose substantially, propose the change through a PR/review workflow or first write a precise editing note; do not silently rewrite substantial mature content on `main` unless the user explicitly asks for that direct edit.
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
@@ -3290,6 +3294,16 @@ mod tests {
         assert!(prompt.contains("addressed_by"));
         assert!(prompt.contains("addressed_in"));
         assert!(prompt.contains("If meaningful feedback remains"));
+    }
+
+    #[test]
+    fn prompt_includes_mature_manuscript_editing_rules() {
+        let prompt = build_prompt("1").unwrap();
+        assert!(prompt.contains("# Mature manuscript editing rules"));
+        assert!(prompt.contains("Prioritize rhythm, readability"));
+        assert!(prompt.contains("reader journey"));
+        assert!(prompt.contains("PR/review workflow"));
+        assert!(prompt.contains("do not silently rewrite substantial mature content on `main`"));
     }
 
     #[test]
