@@ -222,7 +222,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let drafting_cadence_guidance = drafting_cadence_prompt_guidance(operating_mode, &progress);
     let manuscript_map = build_manuscript_map(&progress);
     let priority_target_context = priority_target_file_context(&progress);
-    let open_editorial_reviews = open_editorial_reviews_context();
+    let active_editorial_reviews = active_editorial_reviews_context();
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -267,7 +267,7 @@ Better journal voice example: "Aujourd’hui, j’ai essayé de donner une porte
 
 Open editorial reviews are active peer/editorial feedback. Use them as current guidance: act on them when they are relevant to this session, or make a more important progress-driven improvement while preserving their concerns. Do not mark a review addressed merely because you read it. Update review frontmatter only when concrete work in this response responds to that review. If you do update a review, set `status: partially_addressed` for partial progress or `status: addressed` only for substantial resolution, and fill `addressed_at`, `addressed_by`, and `addressed_in` when known. If meaningful feedback remains, leave the review `open` or `partially_addressed`.
 
-{open_editorial_reviews}
+{active_editorial_reviews}
 
 # Manuscript map
 
@@ -1970,7 +1970,7 @@ fn priority_target_file_context(progress: &str) -> String {
     )
 }
 
-fn open_editorial_reviews_context() -> String {
+fn active_editorial_reviews_context() -> String {
     let mut reviews = Vec::new();
     for path in sorted_markdown_paths("book/reviews") {
         let path_str = path.to_string_lossy().to_string();
@@ -3090,7 +3090,7 @@ mod tests {
     }
 
     #[test]
-    fn open_editorial_reviews_context_includes_open_reviews() {
+    fn active_editorial_reviews_context_includes_open_reviews() {
         let open_path = "book/reviews/test-open-editorial-review.md";
         let _cleanup = TestPathCleanup(open_path);
         fs::write(
@@ -3099,13 +3099,13 @@ mod tests {
         )
         .unwrap();
 
-        let context = open_editorial_reviews_context();
+        let context = active_editorial_reviews_context();
         assert!(context.contains("book/reviews/test-open-editorial-review.md"));
         assert!(context.contains("Unique open feedback marker."));
     }
 
     #[test]
-    fn open_editorial_reviews_context_includes_partially_addressed_reviews() {
+    fn active_editorial_reviews_context_includes_partially_addressed_reviews() {
         let partial_path = "book/reviews/test-partially-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(partial_path);
         fs::write(
@@ -3114,13 +3114,13 @@ mod tests {
         )
         .unwrap();
 
-        let context = open_editorial_reviews_context();
+        let context = active_editorial_reviews_context();
         assert!(context.contains("book/reviews/test-partially-addressed-editorial-review.md"));
         assert!(context.contains("Unique partial feedback marker."));
     }
 
     #[test]
-    fn open_editorial_reviews_context_excludes_addressed_reviews() {
+    fn active_editorial_reviews_context_excludes_addressed_reviews() {
         let addressed_path = "book/reviews/test-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(addressed_path);
         fs::write(
@@ -3129,13 +3129,13 @@ mod tests {
         )
         .unwrap();
 
-        let context = open_editorial_reviews_context();
+        let context = active_editorial_reviews_context();
         assert!(!context.contains("book/reviews/test-addressed-editorial-review.md"));
         assert!(!context.contains("Unique addressed feedback marker."));
     }
 
     #[test]
-    fn open_editorial_reviews_context_excludes_archived_reviews() {
+    fn active_editorial_reviews_context_excludes_archived_reviews() {
         let archived_path = "book/reviews/test-archived-editorial-review.md";
         let _cleanup = TestPathCleanup(archived_path);
         fs::write(
@@ -3144,7 +3144,7 @@ mod tests {
         )
         .unwrap();
 
-        let context = open_editorial_reviews_context();
+        let context = active_editorial_reviews_context();
         assert!(!context.contains("book/reviews/test-archived-editorial-review.md"));
         assert!(!context.contains("Unique archived feedback marker."));
     }
