@@ -281,6 +281,8 @@ Active editorial reviews are peer/editorial feedback with `status: open` or `sta
 
 The manuscript is now about 95%+ of its target length. Treat expansion as exceptional, not default. Prioritize rhythm, readability, paragraph breathing room, reader journey, gentle warmth, light reformulation, small sense corrections, and repetition reduction. Avoid heavy paragraphs and repeated emotional movements. When editing mature chapter prose substantially, propose the change through a PR/review workflow or first write a precise editing note; do not silently rewrite substantial mature content on `main` unless the user explicitly asks for that direct edit.
 
+If a review or planning note has `application_locked: true`, the editorial decision for that scope is ready. Do not create another plan, review, proposal, or diagnosis for the same locked scope. Either apply it through a chapter-prose PR, update the locked plan only with small execution metadata, or choose a non-overlapping task.
+
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
@@ -3304,6 +3306,9 @@ mod tests {
         assert!(prompt.contains("reader journey"));
         assert!(prompt.contains("PR/review workflow"));
         assert!(prompt.contains("do not silently rewrite substantial mature content on `main`"));
+        assert!(prompt.contains("application_locked: true"));
+        assert!(prompt.contains("Do not create another plan, review, proposal, or diagnosis"));
+        assert!(prompt.contains("apply it through a chapter-prose PR"));
     }
 
     #[test]
