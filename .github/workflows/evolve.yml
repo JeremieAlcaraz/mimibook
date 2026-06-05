@@ -52,7 +52,10 @@ jobs:
           open_chapter_prs=""
           while IFS= read -r number; do
             [ -z "$number" ] && continue
-            if gh pr view "$number" --json files --jq '.files[].path' | grep -q '^book/chapters/'; then
+            files="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}/files" --jq '.[].filename')"
+            if grep -q '^book/chapters/' <<< "$files"; then
+              echo "PR #$number touches chapter prose:"
+              grep '^book/chapters/' <<< "$files" | sed 's/^/- /'
               open_chapter_prs="${open_chapter_prs}${number} "
             fi
           done < <(gh pr list --state open --json number --jq '.[].number')
