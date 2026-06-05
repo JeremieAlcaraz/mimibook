@@ -223,6 +223,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
     let manuscript_map = build_manuscript_map(&progress);
     let priority_target_context = priority_target_file_context(&progress);
     let active_editorial_reviews = active_editorial_reviews_context(&progress);
+    let locked_editorial_applications = locked_editorial_applications_context();
     let existing_source_guidance = existing_source_prompt_guidance();
 
     Ok(format!(
@@ -269,6 +270,10 @@ Active editorial reviews are peer/editorial feedback with `status: open` or `sta
 
 {active_editorial_reviews}
 
+# Locked editorial applications ready for chapter PR
+
+{locked_editorial_applications}
+
 # Manuscript map
 
 {manuscript_map}
@@ -281,7 +286,7 @@ Active editorial reviews are peer/editorial feedback with `status: open` or `sta
 
 The manuscript is now about 95%+ of its target length. Treat expansion as exceptional, not default. Prioritize rhythm, readability, paragraph breathing room, reader journey, gentle warmth, light reformulation, small sense corrections, and repetition reduction. Avoid heavy paragraphs and repeated emotional movements. When editing mature chapter prose substantially, propose the change through a PR/review workflow or first write a precise editing note; do not silently rewrite substantial mature content on `main` unless the user explicitly asks for that direct edit.
 
-If a review or planning note has `application_locked: true`, the editorial decision for that scope is ready. Do not create another plan, review, proposal, or diagnosis for the same locked scope. Either apply it through a chapter-prose PR, update the locked plan only with small execution metadata, or choose a non-overlapping task.
+If a review or planning note has `application_locked: true`, the editorial decision for that scope is ready. Do not create another plan, review, proposal, handoff, map, memory note, or diagnosis for the same locked scope. The default next action is to edit the named canonical `book/chapters/**` file directly in your JSON response; the workflow will automatically put that mature chapter edit on an `editorial/day-*` branch and open a GitHub PR. If you cannot safely apply a locked chapter edit from the full chapter context provided below, choose a genuinely non-overlapping canonical manuscript edit, not another planning artifact.
 
 Rules:
 - Be concrete and useful.
@@ -1977,6 +1982,156 @@ fn priority_target_file_context(progress: &str) -> String {
 }
 
 const MAX_ACTIVE_EDITORIAL_REVIEWS: usize = 3;
+const MAX_LOCKED_EDITORIAL_APPLICATIONS: usize = 2;
+
+#[derive(Debug, Clone)]
+struct LockedEditorialApplication {
+    review_path: String,
+    target_path: String,
+    review_text: String,
+    chapter_text: String,
+}
+
+fn locked_editorial_applications_context() -> String {
+    let applications = locked_editorial_applications();
+    if applications.is_empty() {
+        return "No locked editorial applications with an inferable canonical chapter target."
+            .to_string();
+    }
+
+    let omitted = applications
+        .len()
+        .saturating_sub(MAX_LOCKED_EDITORIAL_APPLICATIONS);
+    let mut out = String::new();
+    out.push_str("At least one active editorial review is locked for direct application. Do not create another note/review/map/handoff about these same scopes. Apply one locked edit to its canonical chapter so the workflow can open a mature-manuscript PR, or choose a truly non-overlapping canonical prose edit.\n");
+
+    for application in applications
+        .into_iter()
+        .take(MAX_LOCKED_EDITORIAL_APPLICATIONS)
+    {
+        out.push_str(&format!(
+            "\n## Locked application `{}`\n\nTarget canonical chapter: `{}`\n\n### Review / patch excerpt\n\n{}\n\n### Complete current target chapter\n\n{}\n",
+            application.review_path,
+            application.target_path,
+            truncate_chars(&application.review_text, 6_000),
+            application.chapter_text
+        ));
+    }
+
+    if omitted > 0 {
+        out.push_str(&format!(
+            "\nAdditional locked editorial applications omitted: {omitted}. Finish the injected locked applications before creating new prose reviews.\n"
+        ));
+    }
+
+    out
+}
+
+fn locked_editorial_applications() -> Vec<LockedEditorialApplication> {
+    let mut applications = Vec::new();
+    for path in sorted_markdown_paths("book/reviews") {
+        let review_path = path.to_string_lossy().to_string();
+        let review_text = read_text(&review_path, 30_000).unwrap_or_default();
+        if !matches!(
+            frontmatter_value(&review_text, "status").as_deref(),
+            Some("open" | "partially_addressed")
+        ) || frontmatter_value(&review_text, "application_locked").as_deref() != Some("true")
+        {
+            continue;
+        }
+
+        let Some(target_path) = infer_locked_application_target_path(&review_text) else {
+            continue;
+        };
+        let chapter_text = read_text(&target_path, 80_000).unwrap_or_default();
+        if chapter_text.is_empty() {
+            continue;
+        }
+        applications.push(LockedEditorialApplication {
+            review_path,
+            target_path,
+            review_text,
+            chapter_text,
+        });
+    }
+
+    applications.sort_by(|left, right| left.review_path.cmp(&right.review_path));
+    applications
+}
+
+fn infer_locked_application_target_path(review_text: &str) -> Option<String> {
+    if let Some(path) =
+        frontmatter_value(review_text, "target_file").filter(|path| is_canonical_chapter_path(path))
+    {
+        return Some(path);
+    }
+
+    for token in review_text.split(|ch: char| {
+        ch.is_whitespace()
+            || ch == '`'
+            || ch == ','
+            || ch == ')'
+            || ch == '('
+            || ch == ':'
+            || ch == ';'
+    }) {
+        let cleaned = token.trim_matches(|ch: char| {
+            ch == '`' || ch == '.' || ch == ',' || ch == ')' || ch == '(' || ch == ':' || ch == ';'
+        });
+        if is_canonical_chapter_path(cleaned) {
+            return Some(cleaned.to_string());
+        }
+    }
+
+    let scope = frontmatter_value(review_text, "scope")?;
+    chapter_path_from_scope(&scope)
+}
+
+fn chapter_path_from_scope(scope: &str) -> Option<String> {
+    let normalized = scope.to_lowercase();
+    if normalized.contains("conclusion") {
+        return canonical_chapter_path_by_prefix("10");
+    }
+    if normalized.contains("introduction") {
+        return canonical_chapter_path_by_prefix("00");
+    }
+    if let Some(number) = first_number_in_text(&normalized) {
+        return canonical_chapter_path_by_prefix(&format!("{number:02}"));
+    }
+    None
+}
+
+fn canonical_chapter_path_by_prefix(prefix: &str) -> Option<String> {
+    sorted_markdown_paths("book/chapters")
+        .into_iter()
+        .map(|path| path.to_string_lossy().to_string())
+        .find(|path| {
+            Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(&format!("{prefix}-")))
+        })
+}
+
+fn first_number_in_text(text: &str) -> Option<u32> {
+    let mut digits = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else if !digits.is_empty() {
+            break;
+        }
+    }
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse().ok()
+    }
+}
+
+fn is_canonical_chapter_path(path: &str) -> bool {
+    path.starts_with("book/chapters/") && path.ends_with(".md")
+}
 
 fn active_editorial_reviews_context(progress: &str) -> String {
     let target_scope = target_review_scope(progress);
@@ -3299,6 +3454,46 @@ mod tests {
     }
 
     #[test]
+    fn infers_locked_application_target_from_review_body_path() {
+        let review = "---\nstatus: open\napplication_locked: true\nscope: custom\n---\n\nOpen `book/chapters/05-retrouver-du-silence.md` and apply this patch.";
+        assert_eq!(
+            infer_locked_application_target_path(review),
+            Some("book/chapters/05-retrouver-du-silence.md".to_string())
+        );
+    }
+
+    #[test]
+    fn infers_locked_application_target_from_french_scope() {
+        let review = "---\nstatus: open\napplication_locked: true\nscope: Chapitre 6 — scène non numérique\n---\n\nPatch text.";
+        assert_eq!(
+            infer_locked_application_target_path(review),
+            Some("book/chapters/06-le-monde-va-vite-pas-nous.md".to_string())
+        );
+    }
+
+    #[test]
+    fn locked_editorial_applications_context_includes_complete_target_chapter() {
+        let locked_path = "book/reviews/000-e-test-locked-application.md";
+        let _cleanup = TestPathCleanup(locked_path);
+        fs::write(
+            locked_path,
+            "---\nstatus: open\napplication_locked: true\nscope: Chapitre 5 — test\n---\n\nUnique locked application marker.",
+        )
+        .unwrap();
+
+        let context = locked_editorial_applications_context();
+        assert!(
+            context.contains("# Locked editorial applications ready for chapter PR")
+                || context.contains("Unique locked application marker")
+        );
+        assert!(context.contains("book/reviews/000-e-test-locked-application.md"));
+        assert!(context
+            .contains("Target canonical chapter: `book/chapters/05-retrouver-du-silence.md`"));
+        assert!(context.contains("Complete current target chapter"));
+        assert!(context.contains("# Chapitre 5"));
+    }
+
+    #[test]
     fn prompt_includes_mature_manuscript_editing_rules() {
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Mature manuscript editing rules"));
@@ -3307,8 +3502,8 @@ mod tests {
         assert!(prompt.contains("PR/review workflow"));
         assert!(prompt.contains("do not silently rewrite substantial mature content on `main`"));
         assert!(prompt.contains("application_locked: true"));
-        assert!(prompt.contains("Do not create another plan, review, proposal, or diagnosis"));
-        assert!(prompt.contains("apply it through a chapter-prose PR"));
+        assert!(prompt.contains("Do not create another plan, review, proposal, handoff, map"));
+        assert!(prompt.contains("workflow will automatically put that mature chapter edit"));
     }
 
     #[test]
