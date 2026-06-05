@@ -93,3 +93,18 @@ Updated communicate to require a concise changed-files line in every journal ent
 
 Files changed:
 - `skills/communicate/SKILL.md`
+## Anchor Direction In Project Evidence
+
+Target: `skills/analyze-trajectory/SKILL.md`
+
+Observed gap:
+The skill is still a template and gives no concrete procedure for judging whether the book is moving in the right direction, so trajectory analysis can become vague intuition instead of evidence-grounded guidance.
+
+Mutation applied:
+Turned the placeholder into a practical trajectory-analysis skill that compares recent work against thesis, outline, progress, and journals, then ends with one directional verdict and corrective next move.
+
+Why it should help / remaining uncertainty:
+Updated analyze-trajectory from a template into a usable diagnostic skill. It now requires reading the book's core direction files, checking recent work for drift or momentum, and ending with a clear trajectory verdict plus one corrective move. This should make future meta-assessments less impressionistic; uncertainty remains because the quality of the verdict depends on how current the journal and progress files are.
+
+Files changed:
+- `skills/analyze-trajectory/SKILL.md`
