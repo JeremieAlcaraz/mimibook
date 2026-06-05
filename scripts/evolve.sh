@@ -14,6 +14,15 @@ has_chapter_changes() {
   changed_paths | grep -q '^book/chapters/'
 }
 
+editorial_pr_changed_paths() {
+  changed_paths | grep -Ev '^(DAY_COUNT|\.skill_evolve_counter|journals/JOURNAL\.md)$' || true
+}
+
+restore_editorial_runtime_files() {
+  git restore --staged DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
+  git restore DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
+}
+
 slugify_branch_part() {
   tr '[:upper:]' '[:lower:]' \
     | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' \
@@ -35,6 +44,7 @@ create_editorial_pr() {
 
   git checkout -b "$branch"
   git add -A
+  restore_editorial_runtime_files
   git commit -m "$commit_title"
   git push -u origin "$branch"
 
@@ -117,7 +127,7 @@ else
   changed_file_list="$(changed_paths)"
   if has_chapter_changes; then
     echo "Chapter prose changed in mature manuscript mode; opening a PR instead of committing to main."
-    create_editorial_pr "$DAY" "$commit_title" "$changed_file_list"
+    create_editorial_pr "$DAY" "$commit_title" "$(editorial_pr_changed_paths)"
   else
     git add -A
     git commit -m "$commit_title"
