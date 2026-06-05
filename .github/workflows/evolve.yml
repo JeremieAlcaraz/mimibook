@@ -48,11 +48,23 @@ jobs:
           echo "Open PR count: $open_pr_count (threshold: $MAX_OPEN_EVOLUTION_PRS)"
           echo "Open PRs:"
           gh pr list --state open --limit 20
-          if [ "$open_pr_count" -ge "$MAX_OPEN_EVOLUTION_PRS" ]; then
+
+          open_chapter_prs=""
+          while IFS= read -r number; do
+            [ -z "$number" ] && continue
+            if gh pr view "$number" --json files --jq '.files[].path' | grep -q '^book/chapters/'; then
+              open_chapter_prs="${open_chapter_prs}${number} "
+            fi
+          done < <(gh pr list --state open --json number --jq '.[].number')
+
+          if [ -n "$open_chapter_prs" ]; then
+            echo "Skipping evolution: open editorial chapter PR(s) need human review first: $open_chapter_prs"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          elif [ "$open_pr_count" -ge "$MAX_OPEN_EVOLUTION_PRS" ]; then
             echo "Skipping evolution: $open_pr_count open PRs need human review."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Evolution may proceed: below PR backlog threshold."
+            echo "Evolution may proceed: no open chapter PR and below PR backlog threshold."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Join Tailscale tailnet
