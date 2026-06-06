@@ -1,5 +1,19 @@
 # Scripts
 
+## `audit_paragraph_rhythm.py`
+
+Advisory audit for mature-manuscript paragraph rhythm. It estimates visual line counts per paragraph and flags patterns that can make prose feel mechanical, especially repeated `3-5 lines → 1 line` transitions or a high ratio of isolated one-line paragraphs.
+
+The metrics serve reader experience, not formatting compliance. Use the output to guide corrective edits such as merge, cut, condense, or light reflow. Do not add text just to satisfy the script.
+
+### Useful commands
+
+```bash
+python3 scripts/audit_paragraph_rhythm.py
+python3 scripts/audit_paragraph_rhythm.py book/chapters/05-retrouver-du-silence.md
+python3 scripts/audit_paragraph_rhythm.py --line-width 90 book/chapters/*.md
+```
+
 ## `search_tools.py`
 
 Local, dependency-light CLI for web and academic research used by the book workflow.
