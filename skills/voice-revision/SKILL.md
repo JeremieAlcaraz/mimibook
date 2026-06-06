@@ -76,7 +76,7 @@ Prefer:
 A revised passage is ready when:
 
 - it has at least one concrete scene or sensation;
-- it has at least one short sentence under five words, which may remain inside a longer paragraph;
+- it includes a short breath when the passage genuinely needs one, which may remain inside a longer paragraph;
 - any one-line paragraph helps the reader rather than interrupting a continuous idea;
 - it removes or postpones at least one abstract diagnostic formulation;
 - it contains no unsupported scientific overclaim;
