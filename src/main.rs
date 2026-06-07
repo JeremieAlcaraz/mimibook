@@ -2169,31 +2169,60 @@ fn is_canonical_chapter_path(path: &str) -> bool {
 }
 
 fn active_editorial_reviews_context(progress: &str) -> String {
+    active_editorial_reviews_context_with_blocked(progress, blocked_chapter_files_from_env())
+}
+
+fn active_editorial_reviews_context_with_blocked(
+    progress: &str,
+    blocked_chapter_files: BTreeSet<String>,
+) -> String {
+    format_active_editorial_reviews(actionable_active_editorial_reviews(
+        progress,
+        blocked_chapter_files,
+    ))
+}
+
+fn actionable_active_editorial_reviews(
+    progress: &str,
+    blocked_chapter_files: BTreeSet<String>,
+) -> Vec<String> {
     let target_scope = target_review_scope(progress);
     let mut active_reviews = Vec::new();
     for path in sorted_markdown_paths("book/reviews") {
         let path_str = path.to_string_lossy().to_string();
         let text = read_text(&path_str, 30_000).unwrap_or_default();
-        if matches!(
+        if !matches!(
             frontmatter_value(&text, "status").as_deref(),
             Some("open" | "partially_addressed")
         ) {
-            let rank = editorial_review_scope_rank(target_scope.as_deref(), &text);
-            active_reviews.push((
-                rank,
-                path_str.clone(),
-                format!("## `{path_str}`\n\n{}\n", truncate_chars(&text, 6_000)),
-            ));
+            continue;
         }
+        if locked_review_targets_blocked_chapter(&text, &blocked_chapter_files) {
+            continue;
+        }
+
+        let rank = editorial_review_scope_rank(target_scope.as_deref(), &text);
+        active_reviews.push((
+            rank,
+            path_str.clone(),
+            format!("## `{path_str}`\n\n{}\n", truncate_chars(&text, 6_000)),
+        ));
     }
 
     active_reviews.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-    format_active_editorial_reviews(
-        active_reviews
-            .into_iter()
-            .map(|(_, _, review)| review)
-            .collect(),
-    )
+    active_reviews
+        .into_iter()
+        .map(|(_, _, review)| review)
+        .collect()
+}
+
+fn locked_review_targets_blocked_chapter(
+    review_text: &str,
+    blocked_chapter_files: &BTreeSet<String>,
+) -> bool {
+    frontmatter_value(review_text, "application_locked").as_deref() == Some("true")
+        && infer_locked_application_target_path(review_text)
+            .is_some_and(|target_path| blocked_chapter_files.contains(&target_path))
 }
 
 fn target_review_scope(progress: &str) -> Option<String> {
@@ -3432,6 +3461,34 @@ mod tests {
             editorial_review_scope_rank(Some("chapter-8"), other_review),
             2
         );
+    }
+
+    #[test]
+    fn active_editorial_reviews_context_excludes_blocked_locked_reviews() {
+        let blocked_path = "book/reviews/000-g-test-blocked-active-locked-review.md";
+        let unblocked_path = "book/reviews/000-h-test-unblocked-active-locked-review.md";
+        let _cleanup_blocked = TestPathCleanup(blocked_path);
+        let _cleanup_unblocked = TestPathCleanup(unblocked_path);
+        fs::write(
+            blocked_path,
+            "---\nstatus: open\napplication_locked: true\nscope: chapter-5\ntarget_file: book/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked active locked marker.",
+        )
+        .unwrap();
+        fs::write(
+            unblocked_path,
+            "---\nstatus: open\napplication_locked: true\nscope: chapter-6\ntarget_file: book/chapters/06-le-monde-va-vite-pas-nous.md\n---\n\nUnique unblocked active locked marker.",
+        )
+        .unwrap();
+        let blocked = BTreeSet::from(["book/chapters/05-retrouver-du-silence.md".to_string()]);
+
+        let reviews = actionable_active_editorial_reviews(
+            "Next Session Task: test | File: `book/chapters/06-le-monde-va-vite-pas-nous.md`",
+            blocked,
+        );
+        let context = reviews.join("\n");
+
+        assert!(!context.contains("Unique blocked active locked marker"));
+        assert!(context.contains("Unique unblocked active locked marker"));
     }
 
     #[test]
