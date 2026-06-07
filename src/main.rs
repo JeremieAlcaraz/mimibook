@@ -8,6 +8,7 @@
 //! grow from this file or be split into modules as they become real.
 
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::env;
 use std::fmt;
 use std::fs;
@@ -1993,16 +1994,40 @@ struct LockedEditorialApplication {
 }
 
 fn locked_editorial_applications_context() -> String {
-    let applications = locked_editorial_applications();
+    locked_editorial_applications_context_with_blocked(blocked_chapter_files_from_env())
+}
+
+fn locked_editorial_applications_context_with_blocked(
+    blocked_chapter_files: BTreeSet<String>,
+) -> String {
+    let all_applications = locked_editorial_applications();
+    let (blocked_applications, applications): (Vec<_>, Vec<_>) = all_applications
+        .into_iter()
+        .partition(|application| blocked_chapter_files.contains(&application.target_path));
+
+    let mut out = String::new();
+    if !blocked_applications.is_empty() {
+        out.push_str("Some locked editorial applications are blocked by open chapter PRs. They are not actionable until the owning PR is merged/closed, unless the human explicitly asks to continue, revise, or replace that PR. Do not apply these blocked locked edits in this run.\n");
+        for application in &blocked_applications {
+            out.push_str(&format!(
+                "\n## Blocked locked application `{}`\n\nTarget canonical chapter already owned by an open PR: `{}`\n",
+                application.review_path, application.target_path
+            ));
+        }
+    }
+
     if applications.is_empty() {
-        return "No locked editorial applications with an inferable canonical chapter target."
-            .to_string();
+        if out.is_empty() {
+            return "No locked editorial applications with an inferable canonical chapter target."
+                .to_string();
+        }
+        out.push_str("\nNo actionable locked editorial applications remain after filtering blocked chapter PR targets. Choose a non-overlapping canonical manuscript edit or another durable improvement.\n");
+        return out;
     }
 
     let omitted = applications
         .len()
         .saturating_sub(MAX_LOCKED_EDITORIAL_APPLICATIONS);
-    let mut out = String::new();
     out.push_str("At least one active editorial review is locked for direct application. Do not create another note/review/map/handoff about these same scopes. Apply one locked edit to its canonical chapter so the workflow can open a mature-manuscript PR, or choose a truly non-overlapping canonical prose edit.\n");
 
     for application in applications
@@ -2025,6 +2050,16 @@ fn locked_editorial_applications_context() -> String {
     }
 
     out
+}
+
+fn blocked_chapter_files_from_env() -> BTreeSet<String> {
+    env::var("BLOCKED_CHAPTER_FILES")
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|path| is_canonical_chapter_path(path))
+        .map(ToOwned::to_owned)
+        .collect()
 }
 
 fn locked_editorial_applications() -> Vec<LockedEditorialApplication> {
@@ -3491,6 +3526,31 @@ mod tests {
             .contains("Target canonical chapter: `book/chapters/05-retrouver-du-silence.md`"));
         assert!(context.contains("Complete current target chapter"));
         assert!(context.contains("# Chapitre 5"));
+    }
+
+    #[test]
+    fn locked_editorial_applications_context_downgrades_blocked_targets() {
+        let locked_path = "book/reviews/000-f-test-blocked-locked-application.md";
+        let _cleanup = TestPathCleanup(locked_path);
+        fs::write(
+            locked_path,
+            "---\nstatus: open\napplication_locked: true\ntarget_file: book/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked locked marker.",
+        )
+        .unwrap();
+        let blocked = BTreeSet::from([
+            "book/chapters/02-la-performance-est-devenue-une-ambiance.md".to_string(),
+            "book/chapters/05-retrouver-du-silence.md".to_string(),
+        ]);
+
+        let context = locked_editorial_applications_context_with_blocked(blocked);
+
+        assert!(context.contains("blocked by open chapter PRs"));
+        assert!(context.contains("Blocked locked application"));
+        assert!(context.contains("book/reviews/000-f-test-blocked-locked-application.md"));
+        assert!(context.contains("No actionable locked editorial applications remain"));
+        assert!(!context
+            .contains("Target canonical chapter: `book/chapters/05-retrouver-du-silence.md`"));
+        assert!(!context.contains("Complete current target chapter"));
     }
 
     #[test]

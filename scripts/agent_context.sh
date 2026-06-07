@@ -6,6 +6,28 @@ _IDENTITY="$(cat "$_AGENT_REPO/IDENTITY.md" 2>/dev/null || true)"
 _PERSONALITY="$(cat "$_AGENT_REPO/PERSONALITY.md" 2>/dev/null || true)"
 _LEARNINGS="$(cat "$_AGENT_REPO/memory/active_learnings.md" 2>/dev/null || true)"
 
+github_pr_cli_available() {
+  command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
+}
+
+blocked_chapter_files_from_open_prs() {
+  if ! github_pr_cli_available; then
+    return 0
+  fi
+
+  local prs
+  prs="$(gh pr list --state open --limit 10 --json number --jq '.[].number' 2>/dev/null || true)"
+  if [[ -z "$prs" ]]; then
+    return 0
+  fi
+
+  while IFS= read -r number; do
+    [[ -z "${number:-}" ]] && continue
+    gh pr view "$number" --json files --jq '.files[].path' 2>/dev/null \
+      | grep '^book/chapters/' || true
+  done <<< "$prs" | sort -u
+}
+
 open_pr_context() {
   if ! command -v gh >/dev/null 2>&1; then
     printf 'GitHub PR context unavailable: gh CLI is not installed.\n'
@@ -64,6 +86,7 @@ Instruction: treat the blocked chapter files above as unavailable for new prose 
 EOF
 }
 
+export BLOCKED_CHAPTER_FILES="$(blocked_chapter_files_from_open_prs)"
 _OPEN_PR_CONTEXT="$(open_pr_context)"
 
 AGENT_CONTEXT="=== WHO YOU ARE ===
