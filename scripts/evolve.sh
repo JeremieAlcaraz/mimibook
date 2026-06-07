@@ -18,6 +18,35 @@ editorial_pr_changed_paths() {
   changed_paths | grep -Ev '^(DAY_COUNT|\.skill_evolve_counter|journals/JOURNAL\.md)$' || true
 }
 
+editorial_pr_chapter_paths() {
+  editorial_pr_changed_paths | grep '^book/chapters/' || true
+}
+
+has_conflicting_open_chapter_pr() {
+  local current_chapter_files="$1"
+  local conflict_found=1
+
+  if [[ -z "${current_chapter_files// }" ]]; then
+    return 1
+  fi
+
+  while IFS= read -r number; do
+    [ -z "$number" ] && continue
+    local files
+    files="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}/files" --jq '.[].filename')"
+
+    while IFS= read -r chapter_file; do
+      [ -z "$chapter_file" ] && continue
+      if grep -Fxq "$chapter_file" <<< "$files"; then
+        echo "Conflict: open PR #$number already touches $chapter_file"
+        conflict_found=0
+      fi
+    done <<< "$current_chapter_files"
+  done < <(gh pr list --state open --json number --jq '.[].number')
+
+  return "$conflict_found"
+}
+
 restore_editorial_runtime_files() {
   git restore --staged DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
   git restore DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
@@ -124,6 +153,13 @@ else
 
   changed_file_list="$(changed_paths)"
   if has_chapter_changes; then
+    chapter_file_list="$(editorial_pr_chapter_paths)"
+    if has_conflicting_open_chapter_pr "$chapter_file_list"; then
+      echo "Skipping editorial PR creation: an open PR already owns at least one changed chapter file."
+      echo "Choose a non-overlapping chapter, review the existing PR, or explicitly continue that PR instead."
+      exit 0
+    fi
+
     echo "Chapter prose changed in mature manuscript mode; opening a PR instead of committing to main."
     create_editorial_pr "$DAY" "$commit_title" "$(editorial_pr_changed_paths)"
   else
