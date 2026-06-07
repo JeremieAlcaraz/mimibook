@@ -25,6 +25,7 @@ open_pr_context() {
   fi
 
   printf 'Open GitHub PRs that may affect this evolution run:\n\n'
+  local blocked_chapter_files=""
   while IFS=$'\t' read -r number title head_ref is_draft updated_at url; do
     [[ -z "${number:-}" ]] && continue
     local status="open"
@@ -45,13 +46,21 @@ open_pr_context() {
       while IFS= read -r file; do
         [[ -z "$file" ]] && continue
         printf '    - `%s`\n' "$file"
+        if [[ "$file" == book/chapters/* ]]; then
+          blocked_chapter_files+="- \`$file\` — already owned by PR #$number ($url)"$'\n'
+        fi
       done <<< "$files"
     fi
     printf '\n'
   done <<< "$prs"
 
+  if [[ -n "$blocked_chapter_files" ]]; then
+    printf 'Blocked chapter files for new editorial PRs:\n\n'
+    printf '%s\n' "$blocked_chapter_files"
+  fi
+
   cat <<'EOF'
-Instruction: before proposing or applying mature manuscript prose edits, check this PR inventory. Do not create a new prose PR touching the same `book/chapters/**` files as an open PR unless the task explicitly says to continue, revise, or replace that PR. Prefer reviewing, extending the existing proposal, or choosing non-overlapping planning/review work.
+Instruction: treat the blocked chapter files above as unavailable for new prose PRs. Do not edit those `book/chapters/**` files unless the task explicitly says to continue, revise, or replace the existing PR. Choose a different chapter, a global review, publication prep, process work, or another non-overlapping durable improvement instead.
 EOF
 }
 
