@@ -38,11 +38,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MAX_OPEN_EVOLUTION_PRS: ${{ vars.MAX_OPEN_EVOLUTION_PRS || '3' }}
+          MAX_OPEN_CHAPTER_PRS: ${{ vars.MAX_OPEN_CHAPTER_PRS || '3' }}
         run: |
           set -euo pipefail
           if ! [[ "$MAX_OPEN_EVOLUTION_PRS" =~ ^[0-9]+$ ]]; then
             echo "MAX_OPEN_EVOLUTION_PRS must be numeric; got '$MAX_OPEN_EVOLUTION_PRS'. Falling back to 3."
             MAX_OPEN_EVOLUTION_PRS=3
+          fi
+          if ! [[ "$MAX_OPEN_CHAPTER_PRS" =~ ^[0-9]+$ ]]; then
+            echo "MAX_OPEN_CHAPTER_PRS must be numeric; got '$MAX_OPEN_CHAPTER_PRS'. Falling back to 3."
+            MAX_OPEN_CHAPTER_PRS=3
           fi
           open_pr_count="$(gh pr list --state open --json number --jq 'length')"
           echo "Open PR count: $open_pr_count (threshold: $MAX_OPEN_EVOLUTION_PRS)"
@@ -50,6 +55,7 @@ jobs:
           gh pr list --state open --limit 20
 
           open_chapter_prs=""
+          open_chapter_pr_count=0
           while IFS= read -r number; do
             [ -z "$number" ] && continue
             files="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}/files" --jq '.[].filename')"
@@ -57,17 +63,19 @@ jobs:
               echo "PR #$number touches chapter prose:"
               grep '^book/chapters/' <<< "$files" | sed 's/^/- /'
               open_chapter_prs="${open_chapter_prs}${number} "
+              open_chapter_pr_count=$((open_chapter_pr_count + 1))
             fi
           done < <(gh pr list --state open --json number --jq '.[].number')
+          echo "Open chapter PR count: $open_chapter_pr_count (threshold: $MAX_OPEN_CHAPTER_PRS)"
 
-          if [ -n "$open_chapter_prs" ]; then
-            echo "Skipping evolution: open editorial chapter PR(s) need human review first: $open_chapter_prs"
+          if [ "$open_chapter_pr_count" -ge "$MAX_OPEN_CHAPTER_PRS" ]; then
+            echo "Skipping evolution: $open_chapter_pr_count open editorial chapter PR(s) need human review first: $open_chapter_prs"
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           elif [ "$open_pr_count" -ge "$MAX_OPEN_EVOLUTION_PRS" ]; then
             echo "Skipping evolution: $open_pr_count open PRs need human review."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Evolution may proceed: no open chapter PR and below PR backlog threshold."
+            echo "Evolution may proceed: chapter PR backlog and global PR backlog are below thresholds."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Join Tailscale tailnet
