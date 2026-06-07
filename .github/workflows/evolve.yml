@@ -37,7 +37,7 @@ jobs:
         id: pr_backlog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_OPEN_EVOLUTION_PRS: ${{ vars.MAX_OPEN_EVOLUTION_PRS || '3' }}
+          MAX_OPEN_EVOLUTION_PRS: ${{ vars.MAX_OPEN_EVOLUTION_PRS || '5' }}
           MAX_OPEN_CHAPTER_PRS: ${{ vars.MAX_OPEN_CHAPTER_PRS || '3' }}
         run: |
           set -euo pipefail
