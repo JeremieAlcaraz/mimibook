@@ -378,7 +378,7 @@ impl fmt::Display for OperatingMode {
 }
 
 fn current_progress() -> String {
-    read_text("book/progress.md", 12_000).unwrap_or_default()
+    read_text("book/progress.md", 80_000).unwrap_or_default()
 }
 
 fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
@@ -2934,6 +2934,13 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(self.0);
         }
+    }
+
+    #[test]
+    fn current_progress_includes_next_session_task() {
+        let progress = current_progress();
+        assert!(progress.contains("**Next Session Task:**"));
+        assert!(next_session_file(&progress).is_some());
     }
 
     #[test]
