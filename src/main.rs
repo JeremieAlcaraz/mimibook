@@ -114,6 +114,12 @@ fn evolve() -> Result<(), String> {
     if research_log.is_some() {
         validate_research_sprint_output(&result)?;
     }
+    let result = validate_or_retry_canonical_progress_target(
+        &progress,
+        &prompt,
+        result,
+        |correction_prompt| call_model(correction_prompt),
+    )?;
     let result = validate_or_retry_writing_cadence(
         operating_mode,
         &progress,
@@ -1807,6 +1813,96 @@ fn validate_writing_cadence_output(
 ) -> Result<(), String> {
     validate_writing_cadence_output_detailed(mode, progress, result)
         .map_err(|error| error.to_string())
+}
+
+fn canonical_progress_target(progress: &str) -> Option<String> {
+    next_session_file(progress).filter(|path| is_canonical_chapter_path(path))
+}
+
+fn result_writes_path(result: &Value, target_path: &str) -> bool {
+    result
+        .get("files")
+        .and_then(Value::as_array)
+        .is_some_and(|files| {
+            files.iter().any(|entry| {
+                entry
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .is_some_and(|path| path == target_path)
+            })
+        })
+}
+
+fn validate_canonical_progress_target(progress: &str, result: &Value) -> Result<(), String> {
+    let Some(target_path) = canonical_progress_target(progress) else {
+        return Ok(());
+    };
+    if result_writes_path(result, &target_path) {
+        return Ok(());
+    }
+
+    Err(format!(
+        "current progress task targets canonical chapter `{target_path}`. Return a direct edit for that exact `book/chapters/**` file; do not create only a review, prose patch, planning note, handoff, or diagnostic artifact."
+    ))
+}
+
+fn validate_or_retry_canonical_progress_target<F>(
+    progress: &str,
+    original_prompt: &str,
+    result: Value,
+    mut model_call: F,
+) -> Result<Value, String>
+where
+    F: FnMut(&str) -> Result<String, String>,
+{
+    match validate_canonical_progress_target(progress, &result) {
+        Ok(()) => Ok(result),
+        Err(error) => {
+            let correction_prompt = build_canonical_progress_target_correction_prompt(
+                original_prompt,
+                &result,
+                &error,
+            )?;
+            let corrected = parse_model_json(&model_call(&correction_prompt)?)?;
+            validate_canonical_progress_target(progress, &corrected).map_err(|second_error| {
+                format!(
+                    "canonical progress target correction failed after one retry: {second_error}"
+                )
+            })?;
+            Ok(corrected)
+        }
+    }
+}
+
+fn build_canonical_progress_target_correction_prompt(
+    original_prompt: &str,
+    previous_result: &Value,
+    error: &str,
+) -> Result<String, String> {
+    let previous = serde_json::to_string_pretty(previous_result)
+        .map_err(|e| format!("failed to format previous canonical-target result: {e}"))?;
+    Ok(format!(
+        r#"{original_prompt}
+
+# Canonical chapter target correction required
+
+{error}
+
+Your previous JSON did not update the canonical chapter named by `book/progress.md`.
+
+Revise your previous JSON and return a complete direct-writing JSON object again.
+
+Rules for the correction:
+- Edit the exact canonical chapter file named in the current `Next Session Task`.
+- Do not create `book/reviews/**`, `book/notes/**`, handoff, patch proposal, or another planning artifact as the main output.
+- Keep the edit corrective and non-expansive when the task asks for polish.
+- Keep output JSON-only, using the same direct-writing shape as before.
+
+Previous JSON that missed the canonical target:
+
+{previous}
+"#,
+    ))
 }
 
 fn validate_writing_cadence_output_detailed(
@@ -3682,6 +3778,59 @@ mod tests {
         let truncated = truncate_chars(&text, 100);
         assert!(truncated.chars().count() < 120);
         assert!(truncated.ends_with("[…]"));
+    }
+
+    #[test]
+    fn canonical_progress_target_rejects_review_only_output() {
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let result = json!({
+            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+        });
+
+        let error = validate_canonical_progress_target(progress, &result).unwrap_err();
+
+        assert!(error.contains("book/chapters/06-le-monde-va-vite-pas-nous.md"));
+        assert!(error.contains("direct edit"));
+        assert!(error.contains("do not create only a review"));
+    }
+
+    #[test]
+    fn canonical_progress_target_accepts_direct_chapter_output() {
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let result = json!({
+            "files": [{"path": "book/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
+        });
+
+        assert!(validate_canonical_progress_target(progress, &result).is_ok());
+    }
+
+    #[test]
+    fn canonical_progress_target_does_not_apply_to_non_chapter_targets() {
+        let progress = "**Next Session Task:** update tracker | **File:** `book/release-readiness.md` | **Done when:** tracker changed";
+        let result = json!({
+            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+        });
+
+        assert!(validate_canonical_progress_target(progress, &result).is_ok());
+    }
+
+    #[test]
+    fn canonical_progress_target_retry_accepts_corrected_chapter_output() {
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let first = json!({
+            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+        });
+        let corrected = json!({
+            "files": [{"path": "book/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
+        });
+
+        let result =
+            validate_or_retry_canonical_progress_target(progress, "original prompt", first, |_| {
+                Ok(corrected.to_string())
+            })
+            .unwrap();
+
+        assert_eq!(result, corrected);
     }
 
     #[test]
