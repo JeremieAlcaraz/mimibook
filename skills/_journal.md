@@ -108,3 +108,18 @@ Updated analyze-trajectory from a template into a usable diagnostic skill. It no
 
 Files changed:
 - `skills/analyze-trajectory/SKILL.md`
+## Require Proven Capability Gaps
+
+Target: `skills/skill-creator/SKILL.md`
+
+Observed gap:
+The skill is still a template and gives no behavioral criteria for when to create or refine a skill, which could lead to vague or redundant skill additions.
+
+Mutation applied:
+Replace the placeholder with a concrete gate that only allows skill creation or refinement when a repeated capability gap, missing procedural home, and acceptance behavior are explicit.
+
+Why it should help / remaining uncertainty:
+Updated skill-creator from a placeholder into a gate for creating or refining skills only when a concrete repeated gap exists and no existing skill can safely absorb it. This should reduce redundant or cosmetic skill additions; uncertainty remains around how much evidence is enough when failures are sparse but serious.
+
+Files changed:
+- `skills/skill-creator/SKILL.md`
