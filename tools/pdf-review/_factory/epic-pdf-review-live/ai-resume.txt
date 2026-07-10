@@ -1,0 +1,10 @@
+Epic: epic-pdf-review-live
+Current status: ready
+Last sync: 2026-07-10T14:30:00+02:00
+Token usage: total=unknown input=unknown (+ unknown cached) output=unknown (reasoning unknown)
+Resume command: codex resume <current-session>
+Resume id stable for epic: <current-session>
+Previous resume ids: -
+What changed: Created a local POC scaffold with copied chapters, exact PDF viewer, source block indexer, README, and factory plan.
+Blockers: None.
+Next 3 actions: sync issues to Gitea; test local viewer; implement V2 matching improvements.
