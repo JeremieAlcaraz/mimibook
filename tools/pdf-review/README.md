@@ -61,15 +61,25 @@ http://localhost:8765/public/index.html
 5. Click **Save annotation**.
 6. Click **Export JSON**.
 
-If the selected text matches a copied chapter block, the annotation gets a probable source location.
+If the selected text matches copied chapter content, the annotation gets a probable source location. Short selections usually map to a single Markdown block; longer selections can map to a multi-block source range.
+
+## Source matching behavior
+
+The POC uses assisted matching, not a perfect PDF source map.
+
+- `single_block`: one Markdown block is the best source candidate.
+- `multi_block`: the selection appears to span a contiguous range of Markdown blocks.
+- low-confidence candidates are shown as hints instead of silently failing.
+- generated PDF text such as the table of contents may still fail or produce weak candidates.
 
 ## Validation checklist
 
 - The PDF visually renders from `public/book.pdf`.
 - Text can be selected on the title page, table of contents, and body pages.
 - **Use selected text** copies the browser selection into the quote field.
-- The source-match panel updates after selection.
-- Saved annotations retain quote, comment, and probable source metadata.
+- A short paragraph selection produces a `single_block` match.
+- A long multi-paragraph selection produces a `multi_block` range.
+- Saved annotations retain quote, comment, match type, and probable source metadata.
 
 ## Current limitations
 
