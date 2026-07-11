@@ -66,12 +66,14 @@ If the selected text matches copied chapter content, the annotation gets a proba
 
 ## Source matching behavior
 
-The POC uses assisted matching, not a perfect PDF source map.
+The POC uses assisted matching, not a perfect PDF source map. See `docs/reliability-notes.md` for the current test matrix and limits.
 
 - `single_block`: one Markdown block is the best source candidate.
 - `multi_block`: the selection appears to span a contiguous range of Markdown blocks.
+- `generated_toc_heading`: generated table-of-contents text mapped to a likely Markdown heading.
 - low-confidence candidates are shown as hints instead of silently failing.
-- generated PDF text such as the table of contents may still fail or produce weak candidates.
+- cross-page selections are supported only as assisted ranges; selections over two pages should be split.
+- risky matches show warnings and should be verified before editing.
 
 ## Validation checklist
 
@@ -80,7 +82,7 @@ The POC uses assisted matching, not a perfect PDF source map.
 - **Use selected text** copies the browser selection into the quote field.
 - A short paragraph selection produces a `single_block` match.
 - A long multi-paragraph selection produces a `multi_block` range.
-- Saved annotations retain quote, comment, match type, and probable source metadata.
+- Saved annotations retain quote, comment, match type, probable source metadata, selection metadata, and reliability warnings.
 - **Reset annotations** clears saved local annotations after confirmation.
 
 ## Current limitations

@@ -42,7 +42,7 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
 
 - [ ] T05 Evaluate reliability on real manuscript annotations
   Depends on: T03
-  Changes: `docs/reliability-notes.md`, maybe matching code
-  Benefits: Documents where the POC is robust vs brittle.
-  Tests: Try 10 annotations across chapters; record match confidence and failures.
+  Changes: `docs/reliability-notes.md`, `README.md`, maybe `public/index.html` warning/status copy
+  Benefits: Documents where the POC is robust vs brittle and prevents the UI from overclaiming precision.
+  Tests: Try representative title, body, partial-word, multi-block, generated TOC, and cross-page selections; record match confidence, status, warnings, and failures. Cross-page support is intentionally limited to two pages.
   Commit: docs(eval): record pdf review poc reliability
