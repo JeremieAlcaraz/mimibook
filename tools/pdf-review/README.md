@@ -54,13 +54,22 @@ http://localhost:8765/public/index.html
 
 ## How to test V1
 
-1. Select text in the PDF viewer.
+1. Select text directly in the PDF viewer. The viewer renders each page with a PDF.js canvas layer plus a selectable text layer.
 2. Click **Use selected text**.
-3. Write a comment.
-4. Click **Save annotation**.
-5. Click **Export JSON**.
+3. Confirm the selected quote appears in the side panel.
+4. Write a comment.
+5. Click **Save annotation**.
+6. Click **Export JSON**.
 
 If the selected text matches a copied chapter block, the annotation gets a probable source location.
+
+## Validation checklist
+
+- The PDF visually renders from `public/book.pdf`.
+- Text can be selected on the title page, table of contents, and body pages.
+- **Use selected text** copies the browser selection into the quote field.
+- The source-match panel updates after selection.
+- Saved annotations retain quote, comment, and probable source metadata.
 
 ## Current limitations
 
