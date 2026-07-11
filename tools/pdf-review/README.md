@@ -60,6 +60,7 @@ http://localhost:8765/public/index.html
 4. Write a comment.
 5. Click **Save annotation**.
 6. Click **Export JSON**.
+7. Use **Reset annotations** to clear local test annotations between sessions.
 
 If the selected text matches copied chapter content, the annotation gets a probable source location. Short selections usually map to a single Markdown block; longer selections can map to a multi-block source range.
 
@@ -80,6 +81,7 @@ The POC uses assisted matching, not a perfect PDF source map.
 - A short paragraph selection produces a `single_block` match.
 - A long multi-paragraph selection produces a `multi_block` range.
 - Saved annotations retain quote, comment, match type, and probable source metadata.
+- **Reset annotations** clears saved local annotations after confirmation.
 
 ## Current limitations
 
