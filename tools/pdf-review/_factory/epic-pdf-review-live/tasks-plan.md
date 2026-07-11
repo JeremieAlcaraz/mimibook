@@ -26,12 +26,12 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Run script and inspect generated source map.
   Commit: feat(mapping): index markdown source blocks
 
-- [ ] T03 Export AI-ready annotation JSON
+- [ ] T03 Export AI-ready annotation packages
   Depends on: T01,T02
-  Changes: `public/index.html`, `README.md`
-  Benefits: Lets an AI agent consume comments and apply edits.
-  Tests: Create annotation, export JSON, inspect source mapping fields.
-  Commit: feat(annotations): export source-aware review comments
+  Changes: `public/index.html`, `README.md`, maybe `scripts/` if export helpers are split out
+  Benefits: Lets an AI agent consume comments with enough visual, PDF, and source context to act even when mapping is imperfect.
+  Tests: Create annotations for single-block, multi-block, TOC/generated text, and cross-page selections; export JSON; inspect quote, source range, confidence, match type, source context, PDF/page context, and optional snapshot metadata.
+  Commit: feat(annotations): export enriched AI-ready review packages
 
 - [ ] T04 Add rebuild and hot-reload experiment
   Depends on: T01,T02,T03
