@@ -7,3 +7,4 @@
 | TASK-PDFREVIEW-003 | T04 | task | [TASK] Prototype rebuild and hot reload loop | type/task,prio/medium | jeremiealcaraz | EPIC-PDFREVIEW-001 | 5 | http://host.tailnet.example:3000/jeremiealcaraz/pdf-review-poc/issues/5 | open |
 | TASK-PDFREVIEW-004 | T05 | task | [TASK] Evaluate PDF-to-source matching reliability | type/task,prio/medium | jeremiealcaraz | EPIC-PDFREVIEW-001 | 6 | http://host.tailnet.example:3000/jeremiealcaraz/pdf-review-poc/issues/6 | open |
 | TASK-PDFREVIEW-005 | T06 | task | [TASK] Add reliability regression fixtures for PDF source matching | type/task,prio/medium | jeremiealcaraz | EPIC-PDFREVIEW-001 | 10 | http://host.tailnet.example:3000/jeremiealcaraz/pdf-review-poc/issues/10 | open |
+| TASK-PDFREVIEW-006 | T07 | task | [TASK] Reduce drift between viewer matcher and reliability smoke check | type/task,prio/medium | jeremiealcaraz | EPIC-PDFREVIEW-001 | 12 | http://host.tailnet.example:3000/jeremiealcaraz/pdf-review-poc/issues/12 | open |

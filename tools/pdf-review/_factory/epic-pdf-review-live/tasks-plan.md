@@ -53,3 +53,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Keeps the V1 reliability contract from regressing while annotation export and reload features evolve.
   Tests: `python3 scripts/build_blocks.py`; `python3 scripts/reliability_smoke_check.py`; `git diff --check`.
   Commit: test(mapping): add reliability regression fixtures
+
+- [ ] T07 Reduce drift between viewer matcher and reliability smoke check
+  Depends on: T06
+  Changes: `public/index.html`, `scripts/reliability_smoke_check.py`, maybe `scripts/` browser/eval helper
+  Benefits: Ensures the repeatable reliability check exercises the same behavior as the real viewer, not a stale mirror.
+  Tests: Existing reliability fixtures pass through the chosen browser-backed or shared-logic path; browser console clean; `git diff --check`.
+  Commit: test(mapping): align reliability smoke check with viewer logic
