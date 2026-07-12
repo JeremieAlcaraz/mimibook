@@ -47,9 +47,9 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Try representative title, body, partial-word, multi-block, generated TOC, and cross-page selections; record match confidence, status, warnings, and failures. Cross-page support is intentionally limited to two pages.
   Commit: docs(eval): record pdf review poc reliability
 
-- [ ] T06 Add reliability regression fixtures for PDF source matching
+- [x] T06 Add reliability regression fixtures for PDF source matching
   Depends on: T05
-  Changes: `scripts/`, `docs/reliability-notes.md`, maybe `public/index.html` test hooks
+  Changes: `scripts/reliability_smoke_check.py`, `docs/reliability-notes.md`, `README.md`
   Benefits: Keeps the V1 reliability contract from regressing while annotation export and reload features evolve.
-  Tests: Run a repeatable smoke check for title, TOC, partial-word, long multi-block, cross-page two pages, and over-two-pages unsupported cases.
+  Tests: `python3 scripts/build_blocks.py`; `python3 scripts/reliability_smoke_check.py`; `git diff --check`.
   Commit: test(mapping): add reliability regression fixtures

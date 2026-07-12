@@ -14,9 +14,20 @@ This POC uses assisted text matching. It is not a perfect PDF sourcemap. The UI 
 | Selection over more than 2 pages | unsupported | Split into smaller annotations for V1. |
 | Very long selection | verify or unsupported | Source range may be incomplete; split if possible. |
 
-## Manual validation matrix
+## Repeatable smoke check
 
-These are representative smoke tests used while implementing issue #6.
+Run:
+
+```bash
+python3 scripts/build_blocks.py
+python3 scripts/reliability_smoke_check.py
+```
+
+The script mirrors the viewer's lightweight matching/status logic and exits non-zero if a representative fixture no longer matches the V1 contract.
+
+## Validation matrix
+
+These are representative smoke tests used while implementing issue #6 and covered by `scripts/reliability_smoke_check.py`.
 
 | Case | Quote shape | Expected source | Observed status |
 | --- | --- | --- | --- |
@@ -26,6 +37,7 @@ These are representative smoke tests used while implementing issue #6.
 | Long intro section | `et une valise... regarder le plafon` | `chapters/00-introduction-avant-meme-de-sortir-du-lit.md:19-31` | reliable, `multi_block`, high confidence |
 | Chapter 2 hyphenated passage | `récompense condi- tionnelle...` | `chapters/02-la-performance-est-devenue-une-ambiance.md:55-67` | reliable, `multi_block`, high confidence |
 | Simulated cross-page drag | page 7 into page 8 | approximate intro range | verify; cross-page warning shown |
+| Over two pages | page count > 2 | any source candidate | unsupported; split-selection warning shown |
 
 ## UI warnings
 
