@@ -14,20 +14,28 @@ This POC uses assisted text matching. It is not a perfect PDF sourcemap. The UI 
 | Selection over more than 2 pages | unsupported | Split into smaller annotations for V1. |
 | Very long selection | verify or unsupported | Source range may be incomplete; split if possible. |
 
-## Repeatable smoke check
+## Repeatable smoke checks
 
-Run:
+Browser-backed source of truth:
+
+```text
+http://localhost:8765/public/index.html?reliabilitySmoke=1
+```
+
+The viewer imports `public/reliability-fixtures.js` and runs those fixtures through the actual `window.pdfReviewPoc.findMatch()` and `window.pdfReviewPoc.assessMatch()` functions used by the UI.
+
+Fast local mirror:
 
 ```bash
 python3 scripts/build_blocks.py
 python3 scripts/reliability_smoke_check.py
 ```
 
-The script mirrors the viewer's lightweight matching/status logic and exits non-zero if a representative fixture no longer matches the V1 contract.
+The Python script remains useful for quick CLI feedback, but the browser-backed check is the authoritative check for UI behavior.
 
 ## Validation matrix
 
-These are representative smoke tests used while implementing issue #6 and covered by `scripts/reliability_smoke_check.py`.
+These are representative smoke tests used while implementing issue #6 and covered by both the browser-backed smoke check and `scripts/reliability_smoke_check.py`.
 
 | Case | Quote shape | Expected source | Observed status |
 | --- | --- | --- | --- |
