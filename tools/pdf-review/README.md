@@ -75,16 +75,28 @@ The POC uses assisted matching, not a perfect PDF source map. See `docs/reliabil
 - cross-page selections are supported only as assisted ranges; selections over two pages should be split.
 - risky matches show warnings and should be verified before editing.
 
-## Reliability smoke check
+## Reliability smoke checks
 
-Run the repeatable matching contract check before changing source matching, exports, or reload behavior:
+Browser-backed source of truth: open the viewer with the smoke flag so the fixtures run against the real `window.pdfReviewPoc` API used by the UI:
+
+```text
+http://localhost:8765/public/index.html?reliabilitySmoke=1
+```
+
+The page prints a PASS/FAIL panel in the sidebar. You can also run it from the browser console:
+
+```js
+window.pdfReviewPoc.runReliabilitySmoke()
+```
+
+Fast local mirror check:
 
 ```bash
 python3 scripts/build_blocks.py
 python3 scripts/reliability_smoke_check.py
 ```
 
-The check validates representative title, generated TOC, partial-word, long multi-block, two-page cross-page, and over-two-pages unsupported scenarios.
+The Python script is useful for quick CLI feedback, but the browser-backed check is the source of truth because it exercises the actual viewer logic.
 
 ## Validation checklist
 
