@@ -60,3 +60,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Ensures the authoritative reliability check exercises the same behavior as the real viewer, not a stale mirror.
   Tests: Browser-backed `?reliabilitySmoke=1` check passes through `window.pdfReviewPoc`; `python3 scripts/reliability_smoke_check.py`; browser console clean; `git diff --check`.
   Commit: test(mapping): align reliability smoke check with viewer logic
+
+- [ ] T08 Add one-command browser-backed reliability smoke runner
+  Depends on: T07
+  Changes: `scripts/`, `README.md`, `docs/reliability-notes.md`, maybe `public/index.html` machine-readable smoke output
+  Benefits: Makes the authoritative browser-backed smoke check runnable by future agents with one local command and a reliable exit code.
+  Tests: New browser-backed command passes; Python mirror still passes; browser console clean if available; `git diff --check`.
+  Commit: test(mapping): add browser-backed smoke runner
