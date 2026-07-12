@@ -75,6 +75,17 @@ The POC uses assisted matching, not a perfect PDF source map. See `docs/reliabil
 - cross-page selections are supported only as assisted ranges; selections over two pages should be split.
 - risky matches show warnings and should be verified before editing.
 
+## Reliability smoke check
+
+Run the repeatable matching contract check before changing source matching, exports, or reload behavior:
+
+```bash
+python3 scripts/build_blocks.py
+python3 scripts/reliability_smoke_check.py
+```
+
+The check validates representative title, generated TOC, partial-word, long multi-block, two-page cross-page, and over-two-pages unsupported scenarios.
+
 ## Validation checklist
 
 - The PDF visually renders from `public/book.pdf`.
@@ -84,6 +95,7 @@ The POC uses assisted matching, not a perfect PDF source map. See `docs/reliabil
 - A long multi-paragraph selection produces a `multi_block` range.
 - Saved annotations retain quote, comment, match type, probable source metadata, selection metadata, and reliability warnings.
 - **Reset annotations** clears saved local annotations after confirmation.
+- `python3 scripts/reliability_smoke_check.py` passes.
 
 ## Current limitations
 
