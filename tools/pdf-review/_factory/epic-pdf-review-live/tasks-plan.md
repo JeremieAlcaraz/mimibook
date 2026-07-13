@@ -33,11 +33,11 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Browser-backed smoke; Python mirror; create/export annotation packages for single-block, multi-block, generated TOC, and cross-page scenarios; inspect source context, PDF context, visual rect metadata, reliability, and warnings; `git diff --check`.
   Commit: feat(annotations): export enriched review packages
 
-- [ ] T04 Add rebuild and hot-reload experiment
+- [x] T04 Add rebuild and hot-reload experiment
   Depends on: T01,T02,T03
-  Changes: `scripts/dev_server.py`, `scripts/rebuild_pdf.py`, `README.md`
+  Changes: `scripts/dev_server.py`, `scripts/rebuild_pdf.py`, `public/index.html`, `README.md`, `.gitignore`
   Benefits: Moves toward a collaborative edit/rebuild loop.
-  Tests: Edit a chapter, rebuild PDF, refresh viewer.
+  Tests: Rebuild script regenerates PDF and source map; dev server `POST /__rebuild` returns JSON; viewer **Rebuild PDF** triggers rebuild and reloads with `pdfBust`; browser smoke passes; Python mirror passes; `git diff --check`.
   Commit: feat(dev): prototype pdf rebuild loop
 
 - [x] T05 Evaluate reliability on real manuscript annotations

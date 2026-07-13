@@ -43,7 +43,7 @@ This is deliberately an **assisted mapping**, not a perfect source map.
 ```bash
 cd ~/Downloads/pdf-review-poc
 python3 scripts/build_blocks.py
-python3 -m http.server 8765
+python3 scripts/dev_server.py
 ```
 
 Then open:
@@ -51,6 +51,14 @@ Then open:
 ```text
 http://localhost:8765/public/index.html
 ```
+
+The dev server behaves like a static server and also exposes `POST /__rebuild`, which the viewer's **Rebuild PDF** button uses to run:
+
+```bash
+python3 scripts/rebuild_pdf.py
+```
+
+That command rebuilds `public/book.pdf` from the local copied `chapters/*.md` files and regenerates `public/source-map.json`. It is intentionally scoped to this POC repository.
 
 ## How to test V1
 
@@ -124,6 +132,7 @@ The `reliability_smoke_check.py` script is useful for quick CLI feedback, but `b
 - A long multi-paragraph selection produces a `multi_block` range.
 - Saved annotations retain quote, comment, match type, probable source metadata, selection metadata, and reliability warnings.
 - **Reset annotations** clears saved local annotations after confirmation.
+- **Rebuild PDF** works when served by `python3 scripts/dev_server.py`, then reloads the viewer with a cache-busting PDF URL.
 - `python3 scripts/reliability_smoke_check.py` passes.
 
 ## Current limitations
