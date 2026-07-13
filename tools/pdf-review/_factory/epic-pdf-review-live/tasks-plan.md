@@ -96,9 +96,9 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Smoke starts dev server, triggers `POST /__rebuild`, checks `GET /__build-status`, verifies artifacts, loads viewer with cache busting, restores tracked artifacts, and exits non-zero on injected missing-field failure; existing browser and Python reliability smoke checks pass; `git diff --check`.
   Commit: test(dev): cover rebuild loop smoke
 
-- [ ] T13 Evaluate canonical reader PDF build parity for POC rebuild
+- [x] T13 Evaluate canonical reader PDF build parity for POC rebuild
   Depends on: T04,T12
-  Changes: `scripts/rebuild_pdf.py`, `README.md`, maybe copied publishing templates or docs
-  Benefits: Decides whether the POC rebuild loop is intentionally approximate or should match the canonical reader-facing PDF build before final proofing use.
-  Tests: Compare current POC rebuild against canonical reader build behavior; if parity is implemented, rebuild loop smoke and browser/Python smoke checks pass; `git diff --check`.
+  Changes: `README.md`, `_factory/epic-pdf-review-live/tasks-plan.md`
+  Benefits: Keeps the POC simple by documenting that local rebuild is approximate and canonical reader PDF proofing remains in `book-generator`.
+  Tests: `python3 scripts/rebuild_loop_smoke_check.py`; `git diff --check`.
   Commit: docs(dev): decide canonical pdf build parity
