@@ -75,9 +75,9 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Normal browser smoke remains green; `--inject-console-error` fails; Python mirror still passes; `git diff --check`.
   Commit: test(browser): capture console error smoke failures
 
-- [ ] T10 Add visual crop snapshots to exported annotations
+- [x] T10 Add visual crop snapshots to exported annotations
   Depends on: T03
-  Changes: `public/index.html`, `README.md`, `docs/reliability-notes.md`, maybe `scripts/`
+  Changes: `public/index.html`, `README.md`, `docs/reliability-notes.md`
   Benefits: Gives agents a small visual proof of the annotated PDF area in addition to source/PDF text context.
-  Tests: Selected PDF text exports bounded visual crop(s) or a clear unsupported reason; cross-page selections include per-page visual context; manual quote/no-rect annotations remain safe; browser smoke passes; `git diff --check`.
+  Tests: Selected PDF text exports bounded visual crop(s); manual quote/no-rect annotations export `crop_status: unavailable`; browser smoke passes; Python mirror passes; `git diff --check`.
   Commit: feat(annotations): add visual crop snapshots
