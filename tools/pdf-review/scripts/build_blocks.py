@@ -1,11 +1,29 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import json, re
+
+import json
+import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-CHAPTERS = ROOT / "chapters"
-OUT = ROOT / "public" / "source-map.json"
+TOOL_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+CHAPTERS = REPO_ROOT / "book" / "chapters"
+OUT = TOOL_ROOT / "public" / "source-map.json"
+
+CHAPTER_ORDER = [
+    "00-avant-propos-remerciements.md",
+    "00-introduction-avant-meme-de-sortir-du-lit.md",
+    "01-tout-reclame-notre-attention.md",
+    "02-la-performance-est-devenue-une-ambiance.md",
+    "03-organiser-sa-vie-puis-s-y-perdre.md",
+    "04-la-fatigue-invisible.md",
+    "05-retrouver-du-silence.md",
+    "06-le-monde-va-vite-pas-nous.md",
+    "07-une-autre-maniere-de-travailler.md",
+    "08-technologie-outil-ou-climat-mental.md",
+    "09-refaire-de-la-place-au-vivant.md",
+    "10-conclusion-habiter-a-nouveau-sa-vie.md",
+]
 
 
 def normalize(text: str) -> str:
@@ -37,28 +55,47 @@ def iter_blocks(path: Path):
         yield start, len(lines), "\n".join(block).strip()
 
 
-blocks = []
-global_index = 0
-for chapter_order, path in enumerate(sorted(CHAPTERS.glob("*.md")), start=1):
-    file_blocks = list(iter_blocks(path))
-    visible_index = 0
-    for raw_index, (start, end, text) in enumerate(file_blocks, start=1):
-        if not text or text.startswith("<!--"):
-            continue
-        visible_index += 1
-        global_index += 1
-        blocks.append({
-            "id": f"{path.stem}-b{visible_index:04d}",
-            "file": str(path.relative_to(ROOT)),
-            "chapter_order": chapter_order,
-            "block_index": visible_index,
-            "raw_block_index": raw_index,
-            "global_index": global_index,
-            "line_start": start,
-            "line_end": end,
-            "text": text,
-            "normalized": normalize(text),
-        })
+def chapter_paths() -> list[Path]:
+    paths = [CHAPTERS / name for name in CHAPTER_ORDER]
+    missing = [path for path in paths if not path.exists()]
+    if missing:
+        raise FileNotFoundError("Missing chapter(s): " + ", ".join(str(path) for path in missing))
+    return paths
 
-OUT.write_text(json.dumps({"version": 2, "blocks": blocks}, ensure_ascii=False, indent=2), encoding="utf-8")
-print(f"Wrote {OUT} with {len(blocks)} blocks")
+
+def build_source_map() -> dict[str, object]:
+    blocks = []
+    global_index = 0
+    for chapter_order, path in enumerate(chapter_paths(), start=1):
+        file_blocks = list(iter_blocks(path))
+        visible_index = 0
+        for raw_index, (start, end, text) in enumerate(file_blocks, start=1):
+            if not text or text.startswith("<!--"):
+                continue
+            visible_index += 1
+            global_index += 1
+            blocks.append({
+                "id": f"{path.stem}-b{visible_index:04d}",
+                "file": str(path.relative_to(REPO_ROOT)),
+                "chapter_order": chapter_order,
+                "block_index": visible_index,
+                "raw_block_index": raw_index,
+                "global_index": global_index,
+                "line_start": start,
+                "line_end": end,
+                "text": text,
+                "normalized": normalize(text),
+            })
+    return {"version": 3, "repo_root": str(REPO_ROOT), "blocks": blocks}
+
+
+def main() -> int:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    payload = build_source_map()
+    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Wrote {OUT} with {len(payload['blocks'])} blocks")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

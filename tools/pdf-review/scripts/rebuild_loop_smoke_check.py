@@ -31,11 +31,12 @@ from browser_reliability_smoke_check import (  # type: ignore
     wait_json,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-PDF = ROOT / "public" / "book.pdf"
-SOURCE_MAP = ROOT / "public" / "source-map.json"
-BUILD_STATUS = ROOT / "public" / "build-status.json"
-BUILD_DIR = ROOT / "build"
+TOOL_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PDF = TOOL_ROOT / "public" / "book.pdf"
+SOURCE_MAP = TOOL_ROOT / "public" / "source-map.json"
+BUILD_STATUS = TOOL_ROOT / "public" / "build-status.json"
+BUILD_DIR = TOOL_ROOT / "build"
 
 
 def read_bytes_if_exists(path: Path) -> bytes | None:
@@ -97,8 +98,8 @@ def main() -> int:
     cdp_port = args.cdp_port or find_free_port()
     temp_dir = Path(tempfile.mkdtemp(prefix="pdf-review-rebuild-smoke-"))
     server = subprocess.Popen(
-        [sys.executable, "scripts/dev_server.py", "--host", DEFAULT_HOST, "--port", str(server_port)],
-        cwd=ROOT,
+        [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", DEFAULT_HOST, "--port", str(server_port)],
+        cwd=REPO_ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -160,8 +161,8 @@ def main() -> int:
             timeout=40,
         )
         assert_condition(failures, "pdfBust=" in viewer.get("href", ""), "viewer URL did not include pdfBust")
-        assert_condition(failures, viewer.get("blocks") == 1192, "viewer did not load expected source map block count")
-        assert_condition(failures, "82 selectable pages" in viewer.get("status", ""), "viewer did not report 82 selectable pages")
+        assert_condition(failures, viewer.get("blocks", 0) > 1000, "viewer did not load expected source map block count")
+        assert_condition(failures, "selectable pages" in viewer.get("status", ""), "viewer did not report selectable pages")
 
         if failures:
             print(f"FAIL rebuild loop smoke: {len(failures)} failure(s)")

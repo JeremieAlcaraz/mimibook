@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static dev server with a local rebuild endpoint for the PDF review POC."""
+"""Static dev server with a local rebuild endpoint for the integrated PDF review tool."""
 from __future__ import annotations
 
 import argparse
@@ -11,13 +11,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-STATUS = ROOT / "public" / "build-status.json"
+TOOL_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+STATUS = TOOL_ROOT / "public" / "build-status.json"
 
 
 class DevHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, directory=str(ROOT), **kwargs)
+        super().__init__(*args, directory=str(TOOL_ROOT), **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib API name
         print(f"[{time.strftime('%H:%M:%S')}] {self.address_string()} {format % args}")
@@ -45,8 +46,8 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
             return
         started = time.time()
         proc = subprocess.run(
-            [sys.executable, "scripts/rebuild_pdf.py"],
-            cwd=ROOT,
+            [sys.executable, "tools/pdf-review/scripts/rebuild_pdf.py"],
+            cwd=REPO_ROOT,
             text=True,
             capture_output=True,
             check=False,
@@ -73,12 +74,12 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the PDF review POC dev server with rebuild endpoint.")
+    parser = argparse.ArgumentParser(description="Run the PDF review dev server with rebuild endpoint.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     server = http.server.ThreadingHTTPServer((args.host, args.port), DevHandler)
-    print(f"Serving {ROOT} at http://{args.host}:{args.port}/public/index.html")
+    print(f"Serving {TOOL_ROOT} at http://{args.host}:{args.port}/public/index.html")
     print("Rebuild endpoint: POST /__rebuild")
     try:
         server.serve_forever()
