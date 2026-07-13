@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Count manuscript words in canonical Book Sprout chapter files.
 
-The count is intended for `book/progress.md`, not for source/research audit.
+The count is intended for `book/project/progress.md`, not for source/research audit.
 It excludes per-file drafting metadata, `## Intention` planning notes, and
 `Open Citations` sections so totals reflect manuscript prose rather than
 operational scaffolding.
@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTER_DIR = ROOT / "book" / "chapters"
+CHAPTER_DIR = ROOT / "book" / "manuscript" / "chapters"
 WORD_RE = re.compile(r"\b[\wÀ-ÖØ-öø-ÿ’'-]+\b", re.UNICODE)
 
 

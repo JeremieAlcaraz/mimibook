@@ -97,7 +97,7 @@ If this check feels too heavy, the source is probably not ready to cite.
 
 ## Required note format
 
-Create or update a file in `book/notes/` using this structure:
+Create or update a file in `book/research/notes/` using this structure:
 
 ```markdown
 # Notes de recherche — <topic>
@@ -148,16 +148,16 @@ Dernière mise à jour : YYYY-MM-DD
 
 ## Bibliography updates needed
 
-- [ ] Add <source> to `book/bibliography.md`
+- [ ] Add <source> to `book/research/bibliography.md`
 
 ## Progress updates needed
 
-- [ ] Update `book/progress.md` for <chapter> if this changes source status or next action.
+- [ ] Update `book/project/progress.md` for <chapter> if this changes source status or next action.
 ```
 
 ## Bibliography rule
 
-After a source becomes verified, update `book/bibliography.md` unless the task explicitly asks only for discovery.
+After a source becomes verified, update `book/research/bibliography.md` unless the task explicitly asks only for discovery.
 
 Use a concise entry that includes:
 
@@ -169,7 +169,7 @@ Keep leads separate from verified entries.
 
 ## Progress rule
 
-If the research materially changes a chapter’s readiness, update `book/progress.md`:
+If the research materially changes a chapter’s readiness, update `book/project/progress.md`:
 
 - sources / notes useful;
 - sources still missing;
@@ -182,7 +182,7 @@ Do not silently leave the work board stale.
 
 When research is later converted into prose:
 
-- preserve the book voice from `VOICE.md`;
+- preserve the book voice from `book/project/voice.md`;
 - avoid academic name-dropping unless it helps the reader;
 - prefer: “les recherches suggèrent”, “plusieurs travaux indiquent”, “une littérature sur…” when evidence is suggestive;
 - avoid: “la science prouve”, “on sait que”, “tout le monde”, “toujours”, unless the evidence truly supports it;

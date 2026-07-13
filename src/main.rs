@@ -21,18 +21,18 @@ const DEFAULT_OPENAI_BASE_URL: &str = "https://host.tailnet.example/v1";
 const MAX_RESEARCH_REQUESTS_PER_SPRINT: usize = 3;
 const MAX_NEW_VERIFIED_SOURCES_PER_SPRINT: usize = 1;
 const CONTEXT_FILES: &[&str] = &[
-    "IDENTITY.md",
-    "PERSONALITY.md",
-    "VOICE.md",
-    "book/thesis.md",
-    "book/project-brief.md",
-    "book/outline.md",
-    "book/progress.md",
-    "book/bibliography.md",
-    "book/writing-principles.md",
-    "book/reviews/reorientation-le-monde-va-vite-pas-nous.md",
-    "memory/active_learnings.md",
-    "journals/JOURNAL.md",
+    "agent/IDENTITY.md",
+    "agent/PERSONALITY.md",
+    "book/project/voice.md",
+    "book/project/thesis.md",
+    "book/project/brief.md",
+    "book/project/outline.md",
+    "book/project/progress.md",
+    "book/research/bibliography.md",
+    "book/project/writing-principles.md",
+    "book/editorial/active/reorientation-le-monde-va-vite-pas-nous.md",
+    "agent/memory/active_learnings.md",
+    "agent/journals/JOURNAL.md",
 ];
 
 /// Dispatch CLI arguments to the requested command and convert errors into a
@@ -78,10 +78,10 @@ fn print_help() {
 /// Run one autonomous book-evolution turn from prompt construction to model
 /// call, safe file writes, journal update, and terminal summary.
 fn evolve() -> Result<(), String> {
-    let day = read_text("DAY_COUNT", 100).unwrap_or_else(|| "0".to_string());
+    let day = read_text("agent/state/day-count", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
     let progress = current_progress();
-    let journal = read_text("journals/JOURNAL.md", 20_000).unwrap_or_default();
+    let journal = read_text("agent/journals/JOURNAL.md", 20_000).unwrap_or_default();
     let operating_mode = effective_operating_mode(&progress, &journal);
     let active_research_items = active_research_backlog_items(&progress);
     let prompt = build_prompt(day)?;
@@ -200,8 +200,8 @@ fn skill_evolve() -> Result<(), String> {
 /// Build the full model prompt from durable project context, active skills, and
 /// the strict JSON/write-scope contract the model must follow.
 fn build_prompt(day: &str) -> Result<String, String> {
-    let progress = read_text("book/progress.md", 12_000).unwrap_or_default();
-    let journal = read_text("journals/JOURNAL.md", 20_000).unwrap_or_default();
+    let progress = read_text("book/project/progress.md", 12_000).unwrap_or_default();
+    let journal = read_text("agent/journals/JOURNAL.md", 20_000).unwrap_or_default();
     let operating_mode = effective_operating_mode(&progress, &journal);
 
     let mut context = String::new();
@@ -209,7 +209,7 @@ fn build_prompt(day: &str) -> Result<String, String> {
         context.push_str("## ");
         context.push_str(path);
         context.push_str("\n\n");
-        if *path == "book/progress.md" {
+        if *path == "book/project/progress.md" {
             context.push_str(&progress);
         } else {
             context.push_str(&read_text(path, 12_000).unwrap_or_default());
@@ -293,30 +293,30 @@ Active editorial reviews are peer/editorial feedback with `status: open` or `sta
 
 The manuscript is now about 95%+ of its target length. Treat expansion as exceptional, not default. Prioritize rhythm, readability, paragraph breathing room, reader journey, gentle warmth, light reformulation, small sense corrections, and repetition reduction. Avoid heavy paragraphs and repeated emotional movements. When editing mature chapter prose substantially, propose the change through a PR/review workflow or first write a precise editing note; do not silently rewrite substantial mature content on `main` unless the user explicitly asks for that direct edit.
 
-If a review or planning note has `application_locked: true`, the editorial decision for that scope is ready. Do not create another plan, review, proposal, handoff, map, memory note, or diagnosis for the same locked scope. The default next action is to edit the named canonical `book/chapters/**` file directly in your JSON response; the workflow will automatically put that mature chapter edit on an `editorial/day-*` branch and open a GitHub PR. If you cannot safely apply a locked chapter edit from the full chapter context provided below, choose a genuinely non-overlapping canonical manuscript edit, not another planning artifact.
+If a review or planning note has `application_locked: true`, the editorial decision for that scope is ready. Do not create another plan, review, proposal, handoff, map, memory note, or diagnosis for the same locked scope. The default next action is to edit the named canonical `book/manuscript/chapters/**` file directly in your JSON response; the workflow will automatically put that mature chapter edit on an `editorial/day-*` branch and open a GitHub PR. If you cannot safely apply a locked chapter edit from the full chapter context provided below, choose a genuinely non-overlapping canonical manuscript edit, not another planning artifact.
 
 Rules:
 - Be concrete and useful.
 - Prefer book progress over process chatter.
-- Use `book/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task`.
+- Use `book/project/progress.md` as the operational work board: before choosing what to do, follow its `Next Session Task`.
 - In `writing` mode, treat the `Next Session Task` as a drafting contract: produce substantial manuscript prose for the named chapter/file before doing ancillary cleanup.
 - Use the Manuscript map to stay aware of all chapters, drafts, notes, and reviews without loading the full manuscript.
-- Do not repolish the introduction or an already comfortable passage when `book/progress.md` names a different priority chapter or placeholder.
+- Do not repolish the introduction or an already comfortable passage when `book/project/progress.md` names a different priority chapter or placeholder.
 - Treat research as a targeted sprint, not the default behavior. Writing is the normal mode; planning/editing are occasional; research is exceptional and explicit.
-- In `research` mode, treat exactly one active Research backlog item per sprint and update `book/progress.md` afterward, including the next mode.
-- Follow the deterministic operating rhythm and mode transition guidance when updating `book/progress.md`; never use randomness or dice to choose a mode.
+- In `research` mode, treat exactly one active Research backlog item per sprint and update `book/project/progress.md` afterward, including the next mode.
+- Follow the deterministic operating rhythm and mode transition guidance when updating `book/project/progress.md`; never use randomness or dice to choose a mode.
 - Never switch into `research` just to satisfy the 5% target; research still requires an explicit active Research backlog item.
 - Before requesting research, inspect the existing source reuse section. If an existing `verified` source already satisfies the active need, use or integrate it instead of searching again.
 - If the current operating mode is `research` and the active Research backlog item still needs external verification after checking existing sources, you MUST return `research_requests` first instead of writing a research note from memory.
-- If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/progress.md` to schedule a later research sprint.
-- When your change substantially affects manuscript state, update `book/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
+- If the current operating mode is not `research`, do not return `research_requests`; make a direct writing/editing/planning improvement or update `book/project/progress.md` to schedule a later research sprint.
+- When your change substantially affects manuscript state, update `book/project/progress.md` in the same JSON response: current word count if relevant, status, sources/open citations, and the next atomic task.
 - Do not invent precise bibliographic facts. If a source is only a suggested lead, mark it as a lead.
 - Direct writing responses must not mark any source as `verified` unless that verification is already present in the provided project context. If you need to verify a source while the current operating mode is not `research`, schedule a later research sprint or downgrade the source to `lead`; return `research_requests` only in `research` mode.
 - Return JSON only. No markdown fence.
 - You may write only these paths or subpaths:
   - book/**
-  - memory/active_learnings.md
-- Do not modify scripts, workflows, Rust code, IDENTITY.md, PERSONALITY.md, DAY_COUNT, or journals directly.
+  - agent/memory/active_learnings.md
+- Do not modify scripts, workflows, Rust code, agent/IDENTITY.md, agent/PERSONALITY.md, agent/state/day-count, or journals directly.
 - The harness will write the journal entry for you.
 
 Required JSON shape for direct writing:
@@ -342,7 +342,7 @@ If the current operating mode is `research` and the best next task requires exte
 
 The harness will execute only allowlisted research tools in `research` mode, then call you again with real results. In the second call, write the final notes/bibliography/progress JSON using the direct writing shape above and include the actual Search log. A source can be `verified` only if it is supported by the injected command/API results.
 
-If the current operating mode is not `research`, do not return the research request shape. Return the direct writing shape and either use existing verified context, downgrade uncertain sources, mark citation gaps, or update `book/progress.md` to schedule a later research sprint.
+If the current operating mode is not `research`, do not return the research request shape. Return the direct writing shape and either use existing verified context, downgrade uncertain sources, mark citation gaps, or update `book/project/progress.md` to schedule a later research sprint.
 
 Keep total output modest. Prefer 1-3 file writes. Do not shorten the priority chapter to satisfy modest output; direct writing must return the complete updated target file.
 
@@ -378,7 +378,7 @@ impl fmt::Display for OperatingMode {
 }
 
 fn current_progress() -> String {
-    read_text("book/progress.md", 80_000).unwrap_or_default()
+    read_text("book/project/progress.md", 80_000).unwrap_or_default()
 }
 
 fn parse_operating_mode_from_progress(progress: &str) -> OperatingMode {
@@ -411,12 +411,12 @@ fn effective_mode_override_guidance(progress: &str, journal: &str) -> String {
     let explicit = parse_operating_mode_from_progress(progress);
     let effective = effective_operating_mode(progress, journal);
     if explicit == effective {
-        return "No mode override: follow the explicit Mode line in `book/progress.md`."
+        return "No mode override: follow the explicit Mode line in `book/project/progress.md`."
             .to_string();
     }
 
     format!(
-        "Mode override for this run: `book/progress.md` still says `{explicit}`, but the next task/rotation guardrail requires `{effective}` now. Treat this run as `{effective}` and correct the `Mode` line in any `book/progress.md` update so the next run does not repeat the stale mode."
+        "Mode override for this run: `book/project/progress.md` still says `{explicit}`, but the next task/rotation guardrail requires `{effective}` now. Treat this run as `{effective}` and correct the `Mode` line in any `book/project/progress.md` update so the next run does not repeat the stale mode."
     )
 }
 
@@ -482,7 +482,7 @@ fn active_research_backlog_items(progress: &str) -> Vec<String> {
 fn research_backlog_prompt_guidance(progress: &str) -> String {
     let active_items = active_research_backlog_items(progress);
     if active_items.is_empty() {
-        return "No active Research backlog item is currently declared. Do not start vague external research; if research is needed, update `book/progress.md` to add or activate one precise backlog item first.".to_string();
+        return "No active Research backlog item is currently declared. Do not start vague external research; if research is needed, update `book/project/progress.md` to add or activate one precise backlog item first.".to_string();
     }
 
     let items = active_items
@@ -492,7 +492,7 @@ fn research_backlog_prompt_guidance(progress: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "Active Research backlog item(s):\n{items}\nIn research mode, treat exactly one active item per sprint. After the sprint, update `book/progress.md` to change that item to `done`, `lead`, `blocked`, or `needs-reading`, and set the next atomic task."
+        "Active Research backlog item(s):\n{items}\nIn research mode, treat exactly one active item per sprint. After the sprint, update `book/project/progress.md` to change that item to `done`, `lead`, `blocked`, or `needs-reading`, and set the next atomic task."
     )
 }
 
@@ -563,8 +563,8 @@ fn classify_journal_section(section: &str) -> WorkSessionKind {
         "crossref",
         "semantic scholar",
         "semantic-scholar",
-        "book/notes/",
-        "book/bibliography.md",
+        "book/research/notes/",
+        "book/research/bibliography.md",
     ]
     .iter()
     .any(|needle| lower.contains(needle))
@@ -644,7 +644,7 @@ fn operating_rhythm_prompt_guidance(
         .count();
 
     format!(
-        "Target rhythm: 80% writing, 15% planning/editing, 5% research. Recent classified sessions: writing {writing}, planning/editing {planning_editing}, research {research}, window {}. Deterministic rhythm recommendation: {recommendation}. This is a guardrail, not a random scheduler; no dice, no random choice. The explicit Mode in `book/progress.md` remains the final override. Never choose research only to satisfy the 5% target; research still requires exactly one active backlog item.",
+        "Target rhythm: 80% writing, 15% planning/editing, 5% research. Recent classified sessions: writing {writing}, planning/editing {planning_editing}, research {research}, window {}. Deterministic rhythm recommendation: {recommendation}. This is a guardrail, not a random scheduler; no dice, no random choice. The explicit Mode in `book/project/progress.md` remains the final override. Never choose research only to satisfy the 5% target; research still requires exactly one active backlog item.",
         recent.len()
     )
 }
@@ -719,7 +719,7 @@ fn same_chapter_writing_streak(journal: &str, progress: &str) -> usize {
     let Some(target) = next_session_file(progress) else {
         return 0;
     };
-    if !target.starts_with("book/chapters/") {
+    if !target.starts_with("book/manuscript/chapters/") {
         return 0;
     }
 
@@ -755,7 +755,7 @@ fn progress_names_writing_task(progress: &str) -> bool {
     .iter()
     .any(|needle| task.trim_start().starts_with(needle));
     let targets_chapter = next_session_file(progress)
-        .is_some_and(|file| file.starts_with("book/chapters/") && file.ends_with(".md"));
+        .is_some_and(|file| file.starts_with("book/manuscript/chapters/") && file.ends_with(".md"));
 
     starts_like_writing || targets_chapter
 }
@@ -781,25 +781,25 @@ fn mode_transition_prompt_guidance(
             "After completing the current active research item, return to writing by default. Staying in research requires an explicit override and exactly one active research backlog item."
         }
         OperatingMode::Planning if progress_names_writing_task(progress) => {
-            "Planning has already selected a drafting/writing task. In the same `book/progress.md` update, change `Mode` to `writing` so the next run drafts instead of refining the plan again."
+            "Planning has already selected a drafting/writing task. In the same `book/project/progress.md` update, change `Mode` to `writing` so the next run drafts instead of refining the plan again."
         }
         OperatingMode::Planning => {
-            "Planning should normally hand the next session back to writing unless a specific editing task is designated. If the next task is drafting, writing, developing, or points to `book/chapters/*.md`, set `Mode` to `writing`."
+            "Planning should normally hand the next session back to writing unless a specific editing task is designated. If the next task is drafting, writing, developing, or points to `book/manuscript/chapters/*.md`, set `Mode` to `writing`."
         }
         OperatingMode::Editing => {
             "Editing should hand the next session back to writing unless another targeted revision remains."
         }
         OperatingMode::Writing if progress_names_editing_task(progress) => {
-            "The next task is phrased as editing/revision; update `book/progress.md` to set `Mode` to `editing` and do not expand the chapter as a writing day."
+            "The next task is phrased as editing/revision; update `book/project/progress.md` to set `Mode` to `editing` and do not expand the chapter as a writing day."
         }
         OperatingMode::Writing if progress_names_planning_task(progress) => {
-            "The next task is phrased as planning; update `book/progress.md` to set `Mode` to `planning` and do not expand the chapter as a writing day."
+            "The next task is phrased as planning; update `book/project/progress.md` to set `Mode` to `planning` and do not expand the chapter as a writing day."
         }
         OperatingMode::Writing => "Writing remains the default mode.",
     };
 
     format!(
-        "Recommended next mode after this session: {recommendation}. {reason} Never transition into `research` unless `book/progress.md` contains exactly one active Research backlog item."
+        "Recommended next mode after this session: {recommendation}. {reason} Never transition into `research` unless `book/project/progress.md` contains exactly one active Research backlog item."
     )
 }
 
@@ -809,7 +809,7 @@ fn drafting_cadence_prompt_guidance(mode: OperatingMode, progress: &str) -> Stri
     }
 
     let task = next_session_task(progress).unwrap_or_else(|| {
-        "No explicit Next Session Task found; choose the highest-priority unfinished manuscript chapter from `book/progress.md`.".to_string()
+        "No explicit Next Session Task found; choose the highest-priority unfinished manuscript chapter from `book/project/progress.md`.".to_string()
     });
     let target_file = next_session_file(progress)
         .unwrap_or_else(|| "the chapter file named by the progress table".to_string());
@@ -824,7 +824,7 @@ fn drafting_cadence_prompt_guidance(mode: OperatingMode, progress: &str) -> Stri
         .unwrap_or_default();
 
     format!(
-        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder.{exact_requirement} If a writing task mixes drafting with cleanup, satisfy the new-prose word target first; only do secondary tightening after the target file is long enough. Prefer one coherent section over scattered edits. Update `book/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
+        "Writing mode is a drafting day. Follow the Next Session Task as the default contract: {task}. Target file: {target_file}. If this task points to a chapter in `book/manuscript/chapters/`, write a substantial continuous manuscript section: aim for roughly 600-1,200 new words, and never submit a micro-edit. The runtime will reject chapter drafts that do not add at least ~400 words to an existing fragment, or reach at least ~600 words from a placeholder.{exact_requirement} If a writing task mixes drafting with cleanup, satisfy the new-prose word target first; only do secondary tightening after the target file is long enough. Prefer one coherent section over scattered edits. Update `book/project/progress.md` with the new approximate word count, status, and next atomic task. Do not spend the session polishing the introduction when progress names another priority chapter."
     )
 }
 
@@ -848,7 +848,7 @@ fn next_session_file(progress: &str) -> Option<String> {
 fn existing_source_prompt_guidance() -> String {
     let sources = existing_verified_source_fingerprints();
     if sources.is_empty() {
-        return "No existing verified sources were found in `book/notes/` or `book/bibliography.md`. If research is needed, keep it tied to the active backlog item.".to_string();
+        return "No existing verified sources were found in `book/research/notes/` or `book/research/bibliography.md`. If research is needed, keep it tied to the active backlog item.".to_string();
     }
 
     let mut lines = sources
@@ -881,8 +881,8 @@ fn existing_source_prompt_guidance() -> String {
 }
 
 fn existing_verified_source_fingerprints() -> Vec<VerifiedSourceFingerprint> {
-    let mut paths = vec![PathBuf::from("book/bibliography.md")];
-    if let Ok(entries) = fs::read_dir("book/notes") {
+    let mut paths = vec![PathBuf::from("book/research/bibliography.md")];
+    if let Ok(entries) = fs::read_dir("book/research/notes") {
         paths.extend(
             entries
                 .filter_map(Result::ok)
@@ -958,12 +958,12 @@ fn validate_research_requests_allowed(
     }
     if mode != OperatingMode::Research {
         return Err(format!(
-            "research_requests are only allowed in explicit research mode; current mode is {mode}. Change `book/progress.md` to `Mode: research` for a targeted research sprint, or return a direct writing/editing/planning response without tool requests."
+            "research_requests are only allowed in explicit research mode; current mode is {mode}. Change `book/project/progress.md` to `Mode: research` for a targeted research sprint, or return a direct writing/editing/planning response without tool requests."
         ));
     }
     if active_research_items.is_empty() {
         return Err(
-            "research_requests require exactly one active Research backlog item; add or activate one precise item in `book/progress.md` before running a research sprint."
+            "research_requests require exactly one active Research backlog item; add or activate one precise item in `book/project/progress.md` before running a research sprint."
                 .to_string(),
         );
     }
@@ -989,10 +989,10 @@ fn operating_mode_prompt_guidance(mode: OperatingMode) -> String {
     )
 }
 
-/// Read every active `skills/*/SKILL.md` file into a compact prompt section so
+/// Read every active `agent/skills/*/SKILL.md` file into a compact prompt section so
 /// the model can follow the project's current writing/research procedures.
 fn collect_skills() -> Result<String, String> {
-    let skills_dir = Path::new("skills");
+    let skills_dir = Path::new("agent/skills");
     if !skills_dir.exists() {
         return Ok(String::new());
     }
@@ -1230,7 +1230,7 @@ Previous response:
 Return JSON again. Choose one:
 
 1. If the current operating mode is `research` and you need verification, return the `research_requests` shape only. The harness will execute the allowed commands.
-2. If the current operating mode is not `research`, do not request tools. Return the direct writing shape, but downgrade unsupported sources to `lead` or `needs-corroboration`, or update `book/progress.md` to schedule a later research sprint.
+2. If the current operating mode is not `research`, do not request tools. Return the direct writing shape, but downgrade unsupported sources to `lead` or `needs-corroboration`, or update `book/project/progress.md` to schedule a later research sprint.
 3. If you can make a useful direct improvement without verification, return the direct writing shape.
 
 Do not mark any source as `verified` in a direct response unless the verification already exists in project context.
@@ -1297,7 +1297,7 @@ fn validate_research_sprint_output(result: &Value) -> Result<(), String> {
 }
 
 fn is_research_source_path(path: &str) -> bool {
-    path.starts_with("book/notes/") || path == "book/bibliography.md"
+    path.starts_with("book/research/notes/") || path == "book/research/bibliography.md"
 }
 
 fn validate_no_duplicate_verified_sources(
@@ -1546,9 +1546,9 @@ fn shell_words(words: &[String]) -> String {
 
 /// Build the prompt for the meta-evolution loop from the contract and current skills.
 fn build_skill_evolve_prompt() -> Result<String, String> {
-    let contract = read_text("skills/skill-evolve/CONTRACT.md", 8_000)
-        .ok_or_else(|| "missing skills/skill-evolve/CONTRACT.md".to_string())?;
-    let journal = read_text("skills/_journal.md", 6_000).unwrap_or_default();
+    let contract = read_text("agent/skills/skill-evolve/CONTRACT.md", 8_000)
+        .ok_or_else(|| "missing agent/skills/skill-evolve/CONTRACT.md".to_string())?;
+    let journal = read_text("agent/skills/_journal.md", 6_000).unwrap_or_default();
     let skills = collect_skills()?;
 
     Ok(format!(
@@ -1560,22 +1560,22 @@ If you cannot find a concrete weakness, return a skip object.
 Rules:
 - Return JSON only. No markdown fence.
 - Prefer a clean skip over a cosmetic rewrite.
-- Target exactly one existing `skills/<name>/SKILL.md` file.
-- Do not target `skills/skill-evolve/SKILL.md` while implementing this loop.
-- Do not write `skills/_journal.md`; the harness writes the journal entry.
+- Target exactly one existing `agent/skills/<name>/SKILL.md` file.
+- Do not target `agent/skills/skill-evolve/SKILL.md` while implementing this loop.
+- Do not write `agent/skills/_journal.md`; the harness writes the journal entry.
 - `strong_idea_title` must name the behavioral improvement itself.
 - Do not mention vendors, infrastructure, tools, process, scripts, workflows, runs, cycles, updates, commits, or placeholders in `strong_idea_title`.
 - Keep output modest.
 
 For a real mutation, use this JSON shape:
 {{
-  "target_skill": "skills/<name>/SKILL.md",
+  "target_skill": "agent/skills/<name>/SKILL.md",
   "observed_gap": "specific weakness, ambiguity, or repeated failure in the current skill",
   "mutation_summary": "one sentence describing the behavior-changing improvement",
   "strong_idea_title": "English Title Case, short, idea-focused title for the improvement",
   "journal_entry": "short note explaining what changed, why it helps, and one limitation or uncertainty",
   "files": [
-    {{"path": "skills/<name>/SKILL.md", "content": "complete updated file content"}}
+    {{"path": "agent/skills/<name>/SKILL.md", "content": "complete updated file content"}}
   ]
 }}
 
@@ -1786,7 +1786,7 @@ impl fmt::Display for WritingCadenceError {
 
 fn writing_cadence_requirement(progress: &str) -> Option<WritingCadenceRequirement> {
     let target_path = next_session_file(progress)?;
-    if !target_path.starts_with("book/chapters/") || !target_path.ends_with(".md") {
+    if !target_path.starts_with("book/manuscript/chapters/") || !target_path.ends_with(".md") {
         return None;
     }
 
@@ -1842,7 +1842,7 @@ fn validate_canonical_progress_target(progress: &str, result: &Value) -> Result<
     }
 
     Err(format!(
-        "current progress task targets canonical chapter `{target_path}`. Return a direct edit for that exact `book/chapters/**` file; do not create only a review, prose patch, planning note, handoff, or diagnostic artifact."
+        "current progress task targets canonical chapter `{target_path}`. Return a direct edit for that exact `book/manuscript/chapters/**` file; do not create only a review, prose patch, planning note, handoff, or diagnostic artifact."
     ))
 }
 
@@ -1888,13 +1888,13 @@ fn build_canonical_progress_target_correction_prompt(
 
 {error}
 
-Your previous JSON did not update the canonical chapter named by `book/progress.md`.
+Your previous JSON did not update the canonical chapter named by `book/project/progress.md`.
 
 Revise your previous JSON and return a complete direct-writing JSON object again.
 
 Rules for the correction:
 - Edit the exact canonical chapter file named in the current `Next Session Task`.
-- Do not create `book/reviews/**`, `book/notes/**`, handoff, patch proposal, or another planning artifact as the main output.
+- Do not create `book/editorial/active/**`, `book/research/notes/**`, handoff, patch proposal, or another planning artifact as the main output.
 - Keep the edit corrective and non-expansive when the task asks for polish.
 - Keep output JSON-only, using the same direct-writing shape as before.
 
@@ -1932,7 +1932,7 @@ fn validate_writing_cadence_output_detailed(
             .is_some_and(|path| path == requirement.target_path)
     }) else {
         return Err(WritingCadenceError::Other(format!(
-            "writing mode must update the Next Session Task chapter file from book/progress.md: {}",
+            "writing mode must update the Next Session Task chapter file from book/project/progress.md: {}",
             requirement.target_path
         )));
     };
@@ -2062,9 +2062,9 @@ fn manuscript_word_count(text: &str) -> usize {
 
 fn priority_target_file_context(progress: &str) -> String {
     let Some(file) = next_session_file(progress) else {
-        return "No parseable priority file from `book/progress.md`.".to_string();
+        return "No parseable priority file from `book/project/progress.md`.".to_string();
     };
-    if !file.starts_with("book/chapters/") || !file.ends_with(".md") {
+    if !file.starts_with("book/manuscript/chapters/") || !file.ends_with(".md") {
         return format!(
             "Priority file `{file}` is not a canonical chapter; use the normal project context."
         );
@@ -2160,7 +2160,7 @@ fn blocked_chapter_files_from_env() -> BTreeSet<String> {
 
 fn locked_editorial_applications() -> Vec<LockedEditorialApplication> {
     let mut applications = Vec::new();
-    for path in sorted_markdown_paths("book/reviews") {
+    for path in sorted_markdown_paths("book/editorial/active") {
         let review_path = path.to_string_lossy().to_string();
         let review_text = read_text(&review_path, 30_000).unwrap_or_default();
         if !matches!(
@@ -2233,7 +2233,7 @@ fn chapter_path_from_scope(scope: &str) -> Option<String> {
 }
 
 fn canonical_chapter_path_by_prefix(prefix: &str) -> Option<String> {
-    sorted_markdown_paths("book/chapters")
+    sorted_markdown_paths("book/manuscript/chapters")
         .into_iter()
         .map(|path| path.to_string_lossy().to_string())
         .find(|path| {
@@ -2261,7 +2261,7 @@ fn first_number_in_text(text: &str) -> Option<u32> {
 }
 
 fn is_canonical_chapter_path(path: &str) -> bool {
-    path.starts_with("book/chapters/") && path.ends_with(".md")
+    path.starts_with("book/manuscript/chapters/") && path.ends_with(".md")
 }
 
 fn active_editorial_reviews_context(progress: &str) -> String {
@@ -2284,7 +2284,7 @@ fn actionable_active_editorial_reviews(
 ) -> Vec<String> {
     let target_scope = target_review_scope(progress);
     let mut active_reviews = Vec::new();
-    for path in sorted_markdown_paths("book/reviews") {
+    for path in sorted_markdown_paths("book/editorial/active") {
         let path_str = path.to_string_lossy().to_string();
         let text = read_text(&path_str, 30_000).unwrap_or_default();
         if !matches!(
@@ -2398,7 +2398,7 @@ fn build_manuscript_map(progress: &str) -> String {
     let priority_file = next_session_file(progress);
     let mut out = String::new();
 
-    out.push_str("This is a synthetic map, not a full manuscript dump. Use it to avoid duplicating work, to notice non-canonical drafts, and to choose the current priority from `book/progress.md`.\n");
+    out.push_str("This is a synthetic map, not a full manuscript dump. Use it to avoid duplicating work, to notice non-canonical drafts, and to choose the current priority from `book/project/progress.md`.\n");
     if let Some(file) = &priority_file {
         out.push_str(&format!(
             "\nPriority file from Next Session Task: `{file}`.\n"
@@ -2410,9 +2410,9 @@ fn build_manuscript_map(progress: &str) -> String {
     }
 
     out.push_str("\n## Canonical chapters\n");
-    let chapter_paths = sorted_markdown_paths("book/chapters");
+    let chapter_paths = sorted_markdown_paths("book/manuscript/chapters");
     if chapter_paths.is_empty() {
-        out.push_str("- No canonical chapters found under `book/chapters/`.\n");
+        out.push_str("- No canonical chapters found under `book/manuscript/chapters/`.\n");
     } else {
         for path in chapter_paths {
             let text = read_text(path.to_string_lossy().as_ref(), 80_000).unwrap_or_default();
@@ -2437,10 +2437,10 @@ fn build_manuscript_map(progress: &str) -> String {
     append_file_inventory(&mut out, "book/drafts", "draft");
 
     out.push_str("\n## Research notes\n");
-    append_file_inventory(&mut out, "book/notes", "note");
+    append_file_inventory(&mut out, "book/research/notes", "note");
 
     out.push_str("\n## Editorial reviews\n");
-    append_file_inventory(&mut out, "book/reviews", "review");
+    append_file_inventory(&mut out, "book/editorial/active", "active review");
 
     if let Some(file) = priority_file {
         if let Some(text) = read_text(&file, 8_000) {
@@ -2721,7 +2721,7 @@ fn write_skill_evolution_files(result: &Value) -> Result<Vec<String>, String> {
 
 /// Append a concise skill-evolution journal entry after a real mutation.
 fn append_skill_journal(result: &Value, written: &[String]) -> Result<(), String> {
-    let journal_path = Path::new("skills/_journal.md");
+    let journal_path = Path::new("agent/skills/_journal.md");
     let old = fs::read_to_string(journal_path)
         .unwrap_or_else(|_| "# Skill Evolution Journal\n".to_string());
     let entry = format_skill_journal_entry(result, written);
@@ -2775,11 +2775,12 @@ fn is_allowed_skill_target(path: &str) -> bool {
         return false;
     }
     let parts = path.split('/').collect::<Vec<_>>();
-    parts.len() == 3
-        && parts[0] == "skills"
-        && parts[1] != "skill-evolve"
-        && !parts[1].is_empty()
-        && parts[2] == "SKILL.md"
+    parts.len() == 4
+        && parts[0] == "agent"
+        && parts[1] == "skills"
+        && parts[2] != "skill-evolve"
+        && !parts[2].is_empty()
+        && parts[3] == "SKILL.md"
 }
 
 /// Return whether a model-proposed path is inside the narrow set of files the
@@ -2788,7 +2789,7 @@ fn is_allowed_write_path(path: &str) -> bool {
     if path.starts_with('/') || path.split('/').any(|part| part == "..") {
         return false;
     }
-    path.starts_with("book/") || path == "memory/active_learnings.md"
+    path.starts_with("book/") || path == "agent/memory/active_learnings.md"
 }
 
 /// Build the shared Day heading used by both the journal and the git commit.
@@ -2855,7 +2856,7 @@ fn title_case_word(word: &str) -> String {
     }
 }
 
-/// Prepend the model's warm journal entry to `journals/JOURNAL.md` and include
+/// Prepend the model's warm journal entry to `agent/journals/JOURNAL.md` and include
 /// the list of files changed during this turn.
 fn prepend_journal(
     _day: &str,
@@ -2863,7 +2864,7 @@ fn prepend_journal(
     result: &Value,
     written: &[String],
 ) -> Result<(), String> {
-    let journal_path = Path::new("journals/JOURNAL.md");
+    let journal_path = Path::new("agent/journals/JOURNAL.md");
     if let Some(parent) = journal_path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
@@ -2945,10 +2946,10 @@ mod tests {
 
     #[test]
     fn allows_only_book_and_active_memory_paths() {
-        assert!(is_allowed_write_path("book/chapters/01.md"));
-        assert!(is_allowed_write_path("memory/active_learnings.md"));
+        assert!(is_allowed_write_path("book/manuscript/chapters/01.md"));
+        assert!(is_allowed_write_path("agent/memory/active_learnings.md"));
         assert!(!is_allowed_write_path("src/main.rs"));
-        assert!(!is_allowed_write_path("../book/thesis.md"));
+        assert!(!is_allowed_write_path("../book/project/thesis.md"));
         assert!(!is_allowed_write_path("/tmp/book.md"));
     }
 
@@ -3016,7 +3017,7 @@ mod tests {
 
     #[test]
     fn effective_mode_treats_editing_task_as_editing_even_if_mode_is_stale_writing() {
-        let progress = "- **Mode** : writing\n\n**Next Session Task:** réviser légèrement la section finale de Ch1 pour couper 2–3 redondances | **File:** `book/chapters/01-tout-reclame-notre-attention.md` | **Done when:** plus sobre";
+        let progress = "- **Mode** : writing\n\n**Next Session Task:** réviser légèrement la section finale de Ch1 pour couper 2–3 redondances | **File:** `book/manuscript/chapters/01-tout-reclame-notre-attention.md` | **Done when:** plus sobre";
         assert_eq!(
             effective_operating_mode(progress, ""),
             OperatingMode::Editing
@@ -3027,8 +3028,8 @@ mod tests {
 
     #[test]
     fn effective_mode_pauses_after_three_same_chapter_writing_sessions() {
-        let progress = "- **Mode** : writing\n\n**Next Session Task:** ajouter une section continue | **File:** `book/chapters/01-tout-reclame-notre-attention.md` | **Done when:** done";
-        let journal = "# Journal\n\n## Day 3 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 2 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 1 : Added Prose\n\nFiles changed:\n- `book/chapters/01-tout-reclame-notre-attention.md`";
+        let progress = "- **Mode** : writing\n\n**Next Session Task:** ajouter une section continue | **File:** `book/manuscript/chapters/01-tout-reclame-notre-attention.md` | **Done when:** done";
+        let journal = "# Journal\n\n## Day 3 : Added Prose\n\nFiles changed:\n- `book/manuscript/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 2 : Added Prose\n\nFiles changed:\n- `book/manuscript/chapters/01-tout-reclame-notre-attention.md`\n\n## Day 1 : Added Prose\n\nFiles changed:\n- `book/manuscript/chapters/01-tout-reclame-notre-attention.md`";
         assert_eq!(same_chapter_writing_streak(journal, progress), 3);
         assert_eq!(
             effective_operating_mode(progress, journal),
@@ -3038,7 +3039,7 @@ mod tests {
 
     #[test]
     fn effective_mode_returns_to_writing_when_editing_mode_has_writing_task() {
-        let progress = "- **Mode** : editing\n\n**Next Session Task:** rédiger une première section substantielle | **File:** `book/chapters/10-conclusion-habiter-a-nouveau-sa-vie.md` | **Done when:** dépasse 700 mots";
+        let progress = "- **Mode** : editing\n\n**Next Session Task:** rédiger une première section substantielle | **File:** `book/manuscript/chapters/10-conclusion-habiter-a-nouveau-sa-vie.md` | **Done when:** dépasse 700 mots";
         assert_eq!(
             effective_operating_mode(progress, ""),
             OperatingMode::Writing
@@ -3139,7 +3140,8 @@ mod tests {
         assert_eq!(first, second);
         assert!(first.contains("80% writing, 15% planning/editing, 5% research"));
         assert!(first.contains("no dice, no random choice"));
-        assert!(first.contains("explicit Mode in `book/progress.md` remains the final override"));
+        assert!(first
+            .contains("explicit Mode in `book/project/progress.md` remains the final override"));
     }
 
     #[test]
@@ -3160,14 +3162,14 @@ mod tests {
 
         let writing_result = json!({
             "summary": "drafted a paragraph",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "draft"}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "draft"}]
         });
         assert_eq!(
             research_execution_required(OperatingMode::Writing, &[], &writing_result),
             Ok(false)
         );
         assert!(is_allowed_write_path(
-            "book/chapters/08-technologie-outil-ou-climat-mental.md"
+            "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md"
         ));
     }
 
@@ -3186,7 +3188,7 @@ mod tests {
         let planning_result = json!({
             "summary": "scheduled a later research sprint",
             "files": [{
-                "path": "book/progress.md",
+                "path": "book/project/progress.md",
                 "content": "## Research backlog\n\n- [active] Ch8 — verify technostress"
             }]
         });
@@ -3194,7 +3196,7 @@ mod tests {
             research_execution_required(OperatingMode::Planning, &[], &planning_result),
             Ok(false)
         );
-        assert!(is_allowed_write_path("book/progress.md"));
+        assert!(is_allowed_write_path("book/project/progress.md"));
     }
 
     #[test]
@@ -3256,7 +3258,7 @@ mod tests {
 
         let unaudited_verified = json!({
             "files": [{
-                "path": "book/notes/strategy-unaudited.md",
+                "path": "book/research/notes/strategy-unaudited.md",
                 "content": "- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit"
             }]
         });
@@ -3266,7 +3268,7 @@ mod tests {
 
         let two_verified = json!({
             "files": [{
-                "path": "book/notes/strategy-too-many.md",
+                "path": "book/research/notes/strategy-too-many.md",
                 "content": "### 1) Source One\n\n- Citation: One. DOI: 10.9999/one\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n---\n\n### 2) Source Two\n\n- Citation: Two. DOI: 10.9999/two\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'query' --limit 3`"
             }]
         });
@@ -3277,7 +3279,7 @@ mod tests {
 
     #[test]
     fn strategy_source_reuse_and_rhythm_prevent_research_by_default() {
-        let existing_path = "book/notes/test-strategy-existing-source.md";
+        let existing_path = "book/research/notes/test-strategy-existing-source.md";
         let _cleanup = TestPathCleanup(existing_path);
         fs::write(
             existing_path,
@@ -3287,7 +3289,7 @@ mod tests {
 
         let duplicate = json!({
             "files": [{
-                "path": "book/notes/test-strategy-duplicate-source.md",
+                "path": "book/research/notes/test-strategy-duplicate-source.md",
                 "content": "### Source 1\n\n- Citation: New Strategy Source. DOI: 10.4242/reuse\n- Status: verified\n\nClaim prudent utilisable:\n- claim\n\nLimite explicite:\n- limit\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'reuse' --limit 3`"
             }]
         });
@@ -3351,10 +3353,10 @@ mod tests {
     #[test]
     fn planning_and_editing_transitions_are_deterministic() {
         assert!(progress_names_writing_task(
-            "## Prochaine session recommandée\n\n**Next Session Task:** écrire le chapitre 8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+            "## Prochaine session recommandée\n\n**Next Session Task:** écrire le chapitre 8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md`"
         ));
         assert!(!progress_names_writing_task(
-            "## Prochaine session recommandée\n\n**Next Session Task:** réviser le chapitre 8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+            "## Prochaine session recommandée\n\n**Next Session Task:** réviser le chapitre 8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md`"
         ));
         assert_eq!(
             recommend_next_mode(
@@ -3388,7 +3390,7 @@ mod tests {
 
     #[test]
     fn planning_with_writing_task_requires_mode_handoff_to_writing() {
-        let progress = "**Next Session Task:** draft une section incarnée continue pour Ch4 | **File:** `book/chapters/04-la-fatigue-invisible.md` | **Done when:** done";
+        let progress = "**Next Session Task:** draft une section incarnée continue pour Ch4 | **File:** `book/manuscript/chapters/04-la-fatigue-invisible.md` | **Done when:** done";
         assert!(progress_names_writing_task(progress));
         assert_eq!(
             recommend_next_mode(OperatingMode::Planning, progress),
@@ -3421,12 +3423,14 @@ mod tests {
 
 - **Mode** : writing
 
-**Next Session Task:** développer la section suivante du chapitre 8 sur la technologie comme climat de travail | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** le chapitre atteint ~1 400–1 600 mots.
+**Next Session Task:** développer la section suivante du chapitre 8 sur la technologie comme climat de travail | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** le chapitre atteint ~1 400–1 600 mots.
 "#;
         let guidance = drafting_cadence_prompt_guidance(OperatingMode::Writing, progress);
         assert!(guidance.contains("Writing mode is a drafting day"));
         assert!(guidance.contains("600-1,200 new words"));
-        assert!(guidance.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(
+            guidance.contains("book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md")
+        );
         assert!(guidance.contains("Existing target file:"));
         assert!(guidance.contains("Required proposed file length:"));
         assert!(guidance.contains("satisfy the new-prose word target first"));
@@ -3435,19 +3439,19 @@ mod tests {
 
     #[test]
     fn drafting_cadence_extracts_next_session_file() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         assert_eq!(
             next_session_file(progress),
-            Some("book/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
+            Some("book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
         );
     }
 
     #[test]
     fn drafting_cadence_extracts_french_file_marker() {
-        let progress = "**Next Session Task:** écrire Ch8 | **Fichier:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Fini quand:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **Fichier:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Fini quand:** done";
         assert_eq!(
             next_session_file(progress),
-            Some("book/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
+            Some("book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md".to_string())
         );
     }
 
@@ -3461,24 +3465,26 @@ mod tests {
 
     #[test]
     fn manuscript_map_lists_chapters_drafts_notes_reviews_and_priority() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let map = build_manuscript_map(progress);
         assert!(map.contains("## Canonical chapters"));
-        assert!(map.contains("book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
-        assert!(map.contains("book/chapters/08-technologie-outil-ou-climat-mental.md"));
+        assert!(
+            map.contains("book/manuscript/chapters/00-introduction-avant-meme-de-sortir-du-lit.md")
+        );
+        assert!(map.contains("book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md"));
         assert!(map.contains("CURRENT PRIORITY"));
         assert!(map.contains("## Drafts and non-canonical manuscript material"));
         assert!(map.contains("book/drafts/old-structure/old-03-l-attention-comme-refuge-menace.md"));
         assert!(map.contains("## Research notes"));
-        assert!(map.contains("book/notes/"));
+        assert!(map.contains("book/research/notes/"));
         assert!(map.contains("## Editorial reviews"));
-        assert!(map.contains("book/reviews/"));
+        assert!(map.contains("book/editorial/active/"));
         assert!(map.contains("## Priority file excerpt"));
     }
 
     #[test]
     fn active_editorial_reviews_context_includes_open_reviews() {
-        let open_path = "book/reviews/000-a-test-open-editorial-review.md";
+        let open_path = "book/editorial/active/000-a-test-open-editorial-review.md";
         let _cleanup = TestPathCleanup(open_path);
         fs::write(
             open_path,
@@ -3487,15 +3493,16 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context(
-            "**Next Session Task:** test | **File:** `book/chapters/99-test.md`",
+            "**Next Session Task:** test | **File:** `book/manuscript/chapters/99-test.md`",
         );
-        assert!(context.contains("book/reviews/000-a-test-open-editorial-review.md"));
+        assert!(context.contains("book/editorial/active/000-a-test-open-editorial-review.md"));
         assert!(context.contains("Unique open feedback marker."));
     }
 
     #[test]
     fn active_editorial_reviews_context_includes_partially_addressed_reviews() {
-        let partial_path = "book/reviews/000-b-test-partially-addressed-editorial-review.md";
+        let partial_path =
+            "book/editorial/active/000-b-test-partially-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(partial_path);
         fs::write(
             partial_path,
@@ -3504,15 +3511,16 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context(
-            "**Next Session Task:** test | **File:** `book/chapters/99-test.md`",
+            "**Next Session Task:** test | **File:** `book/manuscript/chapters/99-test.md`",
         );
-        assert!(context.contains("book/reviews/000-b-test-partially-addressed-editorial-review.md"));
+        assert!(context
+            .contains("book/editorial/active/000-b-test-partially-addressed-editorial-review.md"));
         assert!(context.contains("Unique partial feedback marker."));
     }
 
     #[test]
     fn active_editorial_reviews_context_excludes_addressed_reviews() {
-        let addressed_path = "book/reviews/test-addressed-editorial-review.md";
+        let addressed_path = "book/editorial/active/test-addressed-editorial-review.md";
         let _cleanup = TestPathCleanup(addressed_path);
         fs::write(
             addressed_path,
@@ -3521,13 +3529,13 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context("");
-        assert!(!context.contains("book/reviews/test-addressed-editorial-review.md"));
+        assert!(!context.contains("book/editorial/active/test-addressed-editorial-review.md"));
         assert!(!context.contains("Unique addressed feedback marker."));
     }
 
     #[test]
     fn active_editorial_reviews_context_excludes_archived_reviews() {
-        let archived_path = "book/reviews/test-archived-editorial-review.md";
+        let archived_path = "book/editorial/active/test-archived-editorial-review.md";
         let _cleanup = TestPathCleanup(archived_path);
         fs::write(
             archived_path,
@@ -3536,13 +3544,13 @@ mod tests {
         .unwrap();
 
         let context = active_editorial_reviews_context("");
-        assert!(!context.contains("book/reviews/test-archived-editorial-review.md"));
+        assert!(!context.contains("book/editorial/active/test-archived-editorial-review.md"));
         assert!(!context.contains("Unique archived feedback marker."));
     }
 
     #[test]
     fn target_review_scope_extracts_chapter_scope_from_progress() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         assert_eq!(target_review_scope(progress), Some("chapter-8".to_string()));
     }
 
@@ -3568,24 +3576,25 @@ mod tests {
 
     #[test]
     fn active_editorial_reviews_context_excludes_blocked_locked_reviews() {
-        let blocked_path = "book/reviews/000-g-test-blocked-active-locked-review.md";
-        let unblocked_path = "book/reviews/000-h-test-unblocked-active-locked-review.md";
+        let blocked_path = "book/editorial/active/000-g-test-blocked-active-locked-review.md";
+        let unblocked_path = "book/editorial/active/000-h-test-unblocked-active-locked-review.md";
         let _cleanup_blocked = TestPathCleanup(blocked_path);
         let _cleanup_unblocked = TestPathCleanup(unblocked_path);
         fs::write(
             blocked_path,
-            "---\nstatus: open\napplication_locked: true\nscope: chapter-5\ntarget_file: book/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked active locked marker.",
+            "---\nstatus: open\napplication_locked: true\nscope: chapter-5\ntarget_file: book/manuscript/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked active locked marker.",
         )
         .unwrap();
         fs::write(
             unblocked_path,
-            "---\nstatus: open\napplication_locked: true\nscope: chapter-6\ntarget_file: book/chapters/06-le-monde-va-vite-pas-nous.md\n---\n\nUnique unblocked active locked marker.",
+            "---\nstatus: open\napplication_locked: true\nscope: chapter-6\ntarget_file: book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md\n---\n\nUnique unblocked active locked marker.",
         )
         .unwrap();
-        let blocked = BTreeSet::from(["book/chapters/05-retrouver-du-silence.md".to_string()]);
+        let blocked =
+            BTreeSet::from(["book/manuscript/chapters/05-retrouver-du-silence.md".to_string()]);
 
         let reviews = actionable_active_editorial_reviews(
-            "Next Session Task: test | File: `book/chapters/06-le-monde-va-vite-pas-nous.md`",
+            "Next Session Task: test | File: `book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md`",
             blocked,
         );
         let context = reviews.join("\n");
@@ -3596,8 +3605,8 @@ mod tests {
 
     #[test]
     fn active_editorial_reviews_context_prioritizes_scoped_reviews() {
-        let scoped_path = "book/reviews/000-c-test-scoped-chapter-8-review.md";
-        let global_path = "book/reviews/000-d-test-global-manuscript-review.md";
+        let scoped_path = "book/editorial/active/000-c-test-scoped-chapter-8-review.md";
+        let global_path = "book/editorial/active/000-d-test-global-manuscript-review.md";
         let _cleanup_scoped = TestPathCleanup(scoped_path);
         let _cleanup_global = TestPathCleanup(global_path);
         fs::write(
@@ -3611,7 +3620,7 @@ mod tests {
         )
         .unwrap();
 
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let context = active_editorial_reviews_context(progress);
         let scoped_index = context.find("Unique scoped chapter eight marker").unwrap();
         let global_index = context.find("Unique global manuscript marker").unwrap();
@@ -3650,10 +3659,10 @@ mod tests {
 
     #[test]
     fn infers_locked_application_target_from_review_body_path() {
-        let review = "---\nstatus: open\napplication_locked: true\nscope: custom\n---\n\nOpen `book/chapters/05-retrouver-du-silence.md` and apply this patch.";
+        let review = "---\nstatus: open\napplication_locked: true\nscope: custom\n---\n\nOpen `book/manuscript/chapters/05-retrouver-du-silence.md` and apply this patch.";
         assert_eq!(
             infer_locked_application_target_path(review),
-            Some("book/chapters/05-retrouver-du-silence.md".to_string())
+            Some("book/manuscript/chapters/05-retrouver-du-silence.md".to_string())
         );
     }
 
@@ -3662,13 +3671,13 @@ mod tests {
         let review = "---\nstatus: open\napplication_locked: true\nscope: Chapitre 6 — scène non numérique\n---\n\nPatch text.";
         assert_eq!(
             infer_locked_application_target_path(review),
-            Some("book/chapters/06-le-monde-va-vite-pas-nous.md".to_string())
+            Some("book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md".to_string())
         );
     }
 
     #[test]
     fn locked_editorial_applications_context_includes_complete_target_chapter() {
-        let locked_path = "book/reviews/000-e-test-locked-application.md";
+        let locked_path = "book/editorial/active/000-e-test-locked-application.md";
         let _cleanup = TestPathCleanup(locked_path);
         fs::write(
             locked_path,
@@ -3681,35 +3690,37 @@ mod tests {
             context.contains("# Locked editorial applications ready for chapter PR")
                 || context.contains("Unique locked application marker")
         );
-        assert!(context.contains("book/reviews/000-e-test-locked-application.md"));
-        assert!(context
-            .contains("Target canonical chapter: `book/chapters/05-retrouver-du-silence.md`"));
+        assert!(context.contains("book/editorial/active/000-e-test-locked-application.md"));
+        assert!(context.contains(
+            "Target canonical chapter: `book/manuscript/chapters/05-retrouver-du-silence.md`"
+        ));
         assert!(context.contains("Complete current target chapter"));
         assert!(context.contains("# Chapitre 5"));
     }
 
     #[test]
     fn locked_editorial_applications_context_downgrades_blocked_targets() {
-        let locked_path = "book/reviews/000-f-test-blocked-locked-application.md";
+        let locked_path = "book/editorial/active/000-f-test-blocked-locked-application.md";
         let _cleanup = TestPathCleanup(locked_path);
         fs::write(
             locked_path,
-            "---\nstatus: open\napplication_locked: true\ntarget_file: book/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked locked marker.",
+            "---\nstatus: open\napplication_locked: true\ntarget_file: book/manuscript/chapters/05-retrouver-du-silence.md\n---\n\nUnique blocked locked marker.",
         )
         .unwrap();
         let blocked = BTreeSet::from([
-            "book/chapters/02-la-performance-est-devenue-une-ambiance.md".to_string(),
-            "book/chapters/05-retrouver-du-silence.md".to_string(),
+            "book/manuscript/chapters/02-la-performance-est-devenue-une-ambiance.md".to_string(),
+            "book/manuscript/chapters/05-retrouver-du-silence.md".to_string(),
         ]);
 
         let context = locked_editorial_applications_context_with_blocked(blocked);
 
         assert!(context.contains("blocked by open chapter PRs"));
         assert!(context.contains("Blocked locked application"));
-        assert!(context.contains("book/reviews/000-f-test-blocked-locked-application.md"));
+        assert!(context.contains("book/editorial/active/000-f-test-blocked-locked-application.md"));
         assert!(context.contains("No actionable locked editorial applications remain"));
-        assert!(!context
-            .contains("Target canonical chapter: `book/chapters/05-retrouver-du-silence.md`"));
+        assert!(!context.contains(
+            "Target canonical chapter: `book/manuscript/chapters/05-retrouver-du-silence.md`"
+        ));
         assert!(!context.contains("Complete current target chapter"));
     }
 
@@ -3728,28 +3739,27 @@ mod tests {
 
     #[test]
     fn prompt_includes_manuscript_map_without_full_intro_context_file() {
-        let progress = read_text("book/progress.md", 12_000).unwrap_or_default();
+        let progress = read_text("book/project/progress.md", 12_000).unwrap_or_default();
         let priority_file = next_session_file(&progress);
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Manuscript map"));
         assert!(prompt.contains("Priority file from Next Session Task"));
         assert!(prompt.contains("# Full priority target file"));
 
-        if priority_file
-            .as_deref()
-            .is_some_and(|file| file.starts_with("book/chapters/") && file.ends_with(".md"))
-        {
-            assert!(prompt.contains("Complete current content of `book/chapters/"));
+        if priority_file.as_deref().is_some_and(|file| {
+            file.starts_with("book/manuscript/chapters/") && file.ends_with(".md")
+        }) {
+            assert!(prompt.contains("Complete current content of `book/manuscript/chapters/"));
             assert!(prompt.contains("return the complete updated file content"));
         } else {
             assert!(
-                prompt.contains("No parseable priority file from `book/progress.md`.")
+                prompt.contains("No parseable priority file from `book/project/progress.md`.")
                     || prompt.contains("is not a canonical chapter")
             );
         }
 
         assert!(!CONTEXT_FILES
-            .contains(&"book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
+            .contains(&"book/manuscript/chapters/00-introduction-avant-meme-de-sortir-du-lit.md"));
     }
 
     #[test]
@@ -3758,22 +3768,22 @@ mod tests {
             "**Next Session Task:** préparer une passe transversale d'editing et sourcing";
         assert_eq!(
             priority_target_file_context(planning_progress),
-            "No parseable priority file from `book/progress.md`."
+            "No parseable priority file from `book/project/progress.md`."
         );
 
-        let non_chapter_progress = "**Next Session Task:** auditer les compteurs | **File:** `book/progress.md` | **Done when:** done";
+        let non_chapter_progress = "**Next Session Task:** auditer les compteurs | **File:** `book/project/progress.md` | **Done when:** done";
         assert_eq!(
             priority_target_file_context(non_chapter_progress),
-            "Priority file `book/progress.md` is not a canonical chapter; use the normal project context."
+            "Priority file `book/project/progress.md` is not a canonical chapter; use the normal project context."
         );
     }
 
     #[test]
     fn priority_target_context_includes_complete_chapter() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let context = priority_target_file_context(progress);
         assert!(context.contains(
-            "Complete current content of `book/chapters/08-technologie-outil-ou-climat-mental.md`"
+            "Complete current content of `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md`"
         ));
         assert!(context.contains("return the complete updated file content"));
         assert!(context.contains("# Chapitre 8"));
@@ -3789,23 +3799,23 @@ mod tests {
 
     #[test]
     fn canonical_progress_target_rejects_review_only_output() {
-        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
         let result = json!({
-            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+            "files": [{"path": "book/editorial/active/ch6-prose-patch.md", "content": "patch note"}]
         });
 
         let error = validate_canonical_progress_target(progress, &result).unwrap_err();
 
-        assert!(error.contains("book/chapters/06-le-monde-va-vite-pas-nous.md"));
+        assert!(error.contains("book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md"));
         assert!(error.contains("direct edit"));
         assert!(error.contains("do not create only a review"));
     }
 
     #[test]
     fn canonical_progress_target_accepts_direct_chapter_output() {
-        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
         let result = json!({
-            "files": [{"path": "book/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
+            "files": [{"path": "book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
         });
 
         assert!(validate_canonical_progress_target(progress, &result).is_ok());
@@ -3813,9 +3823,9 @@ mod tests {
 
     #[test]
     fn canonical_progress_target_does_not_apply_to_non_chapter_targets() {
-        let progress = "**Next Session Task:** update tracker | **File:** `book/release-readiness.md` | **Done when:** tracker changed";
+        let progress = "**Next Session Task:** update tracker | **File:** `book/project/release-readiness.md` | **Done when:** tracker changed";
         let result = json!({
-            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+            "files": [{"path": "book/editorial/active/ch6-prose-patch.md", "content": "patch note"}]
         });
 
         assert!(validate_canonical_progress_target(progress, &result).is_ok());
@@ -3823,12 +3833,12 @@ mod tests {
 
     #[test]
     fn canonical_progress_target_retry_accepts_corrected_chapter_output() {
-        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
+        let progress = "**Next Session Task:** revise Ch6 directly | **File:** `book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md` | **Done when:** prose changed";
         let first = json!({
-            "files": [{"path": "book/reviews/ch6-prose-patch.md", "content": "patch note"}]
+            "files": [{"path": "book/editorial/active/ch6-prose-patch.md", "content": "patch note"}]
         });
         let corrected = json!({
-            "files": [{"path": "book/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
+            "files": [{"path": "book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md", "content": "chapter content"}]
         });
 
         let result =
@@ -3842,9 +3852,9 @@ mod tests {
 
     #[test]
     fn writing_cadence_requires_target_chapter_update() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let result = json!({
-            "files": [{"path": "book/progress.md", "content": "updated"}]
+            "files": [{"path": "book/project/progress.md", "content": "updated"}]
         });
         let error =
             validate_writing_cadence_output(OperatingMode::Writing, progress, &result).unwrap_err();
@@ -3853,9 +3863,9 @@ mod tests {
 
     #[test]
     fn writing_cadence_rejects_micro_edits_to_target_chapter() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let result = json!({
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
         });
         let error =
             validate_writing_cadence_output_detailed(OperatingMode::Writing, progress, &result)
@@ -3870,10 +3880,11 @@ mod tests {
     fn writing_cadence_correction_prompt_contains_exact_retry_contract() {
         let previous = json!({
             "summary": "drafted too little",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "short"}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "short"}]
         });
         let error = WritingCadenceTooShort {
-            target_path: "book/chapters/08-technologie-outil-ou-climat-mental.md".to_string(),
+            target_path: "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md"
+                .to_string(),
             existing_words: 929,
             proposed_words: 1218,
             minimum_total: 1329,
@@ -3881,8 +3892,9 @@ mod tests {
         let prompt =
             build_writing_cadence_correction_prompt("ORIGINAL PROMPT", &previous, &error).unwrap();
         assert!(prompt.contains("ORIGINAL PROMPT"));
-        assert!(prompt
-            .contains("Target file: `book/chapters/08-technologie-outil-ou-climat-mental.md`"));
+        assert!(prompt.contains(
+            "Target file: `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md`"
+        ));
         assert!(prompt.contains("Existing target file: ~929 words"));
         assert!(prompt.contains("Your proposed target file: ~1218 words"));
         assert!(prompt.contains("Required proposed file length: at least ~1329 words"));
@@ -3893,9 +3905,9 @@ mod tests {
 
     #[test]
     fn writing_cadence_distinguishes_non_retryable_errors() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let result = json!({
-            "files": [{"path": "book/progress.md", "content": "updated"}]
+            "files": [{"path": "book/project/progress.md", "content": "updated"}]
         });
         let error =
             validate_writing_cadence_output_detailed(OperatingMode::Writing, progress, &result)
@@ -3905,15 +3917,15 @@ mod tests {
 
     #[test]
     fn writing_cadence_retry_accepts_second_substantial_output() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let first = json!({
             "summary": "too short",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
         });
         let corrected_content = format!("# Chapitre 8\n\n{}", "mot ".repeat(5_000));
         let corrected = json!({
             "summary": "expanded substantially",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": corrected_content}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": corrected_content}]
         })
         .to_string();
         let mut calls = 0;
@@ -3939,14 +3951,14 @@ mod tests {
 
     #[test]
     fn writing_cadence_retry_fails_when_second_output_is_still_short() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let first = json!({
             "summary": "too short",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nMicro retouche."}]
         });
         let still_short = json!({
             "summary": "still too short",
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nEncore trop court."}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": "# Chapitre 8\n\nEncore trop court."}]
         })
         .to_string();
         let mut calls = 0;
@@ -3969,9 +3981,9 @@ mod tests {
 
     #[test]
     fn writing_cadence_retry_does_not_run_for_non_cadence_errors() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let result = json!({
-            "files": [{"path": "book/progress.md", "content": "updated"}]
+            "files": [{"path": "book/project/progress.md", "content": "updated"}]
         });
         let mut calls = 0;
         let error = validate_or_retry_writing_cadence_with_model(
@@ -3992,7 +4004,7 @@ mod tests {
 
     #[test]
     fn writing_cadence_retry_does_not_run_outside_writing_mode() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         for mode in [
             OperatingMode::Research,
             OperatingMode::Editing,
@@ -4018,17 +4030,17 @@ mod tests {
 
     #[test]
     fn writing_cadence_accepts_substantial_target_chapter_progress() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let content = format!("# Chapitre 8\n\n{}", "mot ".repeat(5_000));
         let result = json!({
-            "files": [{"path": "book/chapters/08-technologie-outil-ou-climat-mental.md", "content": content}]
+            "files": [{"path": "book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md", "content": content}]
         });
         assert!(validate_writing_cadence_output(OperatingMode::Writing, progress, &result).is_ok());
     }
 
     #[test]
     fn writing_cadence_does_not_apply_to_research_mode() {
-        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
+        let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let result = json!({"files": []});
         assert!(
             validate_writing_cadence_output(OperatingMode::Research, progress, &result).is_ok()
@@ -4075,7 +4087,7 @@ mod tests {
         );
         assert!(guidance.contains("Ch7 — verify one interruption source"));
         assert!(guidance.contains("treat exactly one active item per sprint"));
-        assert!(guidance.contains("update `book/progress.md`"));
+        assert!(guidance.contains("update `book/project/progress.md`"));
     }
 
     #[test]
@@ -4091,7 +4103,7 @@ mod tests {
         let prompt = build_prompt("1").unwrap();
         assert!(prompt.contains("# Research backlog discipline"));
         assert!(prompt.contains("treat exactly one active Research backlog item per sprint"));
-        assert!(prompt.contains("update `book/progress.md` afterward"));
+        assert!(prompt.contains("update `book/project/progress.md` afterward"));
     }
 
     #[test]
@@ -4113,7 +4125,7 @@ mod tests {
 
     #[test]
     fn indexes_existing_verified_source_fingerprints() {
-        let path = "book/notes/test-source-index.md";
+        let path = "book/research/notes/test-source-index.md";
         fs::write(
             path,
             "### Source 1\n\n- Citation: Test Author. *Indexed Source*. DOI: 10.1234/indexed\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'indexed' --limit 3`",
@@ -4134,7 +4146,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_existing_verified_doi() {
-        let existing_path = "book/notes/test-existing-duplicate-source.md";
+        let existing_path = "book/research/notes/test-existing-duplicate-source.md";
         fs::write(
             existing_path,
             "### Source 1\n\n- Citation: Existing Author. *Existing*. DOI: 10.1234/duplicate\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'existing' --limit 3`",
@@ -4142,7 +4154,7 @@ mod tests {
         .unwrap();
         let result = json!({
             "files": [{
-                "path": "book/notes/test-new-duplicate-source.md",
+                "path": "book/research/notes/test-new-duplicate-source.md",
                 "content": "### Source 1\n\n- Citation: New Author. *New*. DOI: 10.1234/duplicate\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'new' --limit 3`"
             }]
         });
@@ -4155,7 +4167,7 @@ mod tests {
     fn rejects_duplicate_verified_citation_within_proposed_file() {
         let result = json!({
             "files": [{
-                "path": "book/notes/test-proposed-duplicate-source.md",
+                "path": "book/research/notes/test-proposed-duplicate-source.md",
                 "content": "### Source 1\n\n- Citation: Same Author. *Same*.\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n---\n\n### Source 2\n\n- Citation: Same Author. *Same*.\n- Status: verified\n\n### Claim prudent utilisable\n\nClaim.\n\n### Limite explicite\n\nLimit.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py crossref 'same' --limit 3`"
             }]
         });
@@ -4237,7 +4249,7 @@ mod tests {
     fn allows_direct_writing_results_in_non_research_modes() {
         let result = json!({
             "summary": "drafted one paragraph",
-            "files": [{"path": "book/chapters/07.md", "content": "text"}]
+            "files": [{"path": "book/manuscript/chapters/07.md", "content": "text"}]
         });
         assert!(validate_research_requests_allowed(OperatingMode::Writing, &[], &result).is_ok());
         assert_eq!(
@@ -4346,7 +4358,7 @@ mod tests {
     fn detects_verified_source_claims_in_research_notes() {
         let result = json!({
             "files": [{
-                "path": "book/notes/source.md",
+                "path": "book/research/notes/source.md",
                 "content": "- **Status**: **verified**\n- Citation: Example"
             }]
         });
@@ -4357,7 +4369,7 @@ mod tests {
     fn accepts_one_new_verified_source_with_audit_fields() {
         let result = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "# Source\n\n- **Status**: **verified**\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4368,7 +4380,7 @@ mod tests {
     fn rejects_multiple_new_verified_sources_in_one_sprint() {
         let result = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "### 1) Source One\n\n- Citation: One\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimite explicite:\n- A bounded limitation.\n\n---\n\n### 2) Source Two\n\n- Citation: Two\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimite explicite:\n- A bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4380,7 +4392,7 @@ mod tests {
     fn rejects_new_verified_source_without_search_log() {
         let result = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation."
             }]
         });
@@ -4392,7 +4404,7 @@ mod tests {
     fn rejects_new_verified_source_without_claim_or_limit() {
         let without_claim = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "- Status: verified\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4402,7 +4414,7 @@ mod tests {
 
         let without_limit = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4413,7 +4425,7 @@ mod tests {
 
     #[test]
     fn existing_verified_sources_do_not_count_as_new() {
-        let path = "book/notes/test-existing-verified-budget.md";
+        let path = "book/research/notes/test-existing-verified-budget.md";
         let content = "### Source 1\n\n- Citation: Existing Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`";
         fs::write(path, content).unwrap();
         let result = json!({
@@ -4425,7 +4437,7 @@ mod tests {
 
     #[test]
     fn rejects_degraded_existing_verified_source_file() {
-        let path = "book/notes/test-degraded-verified-budget.md";
+        let path = "book/research/notes/test-degraded-verified-budget.md";
         let existing = "### Source 1\n\n- Citation: Existing Source\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`";
         fs::write(path, existing).unwrap();
 
@@ -4462,7 +4474,7 @@ mod tests {
     fn accepts_plural_explicit_limit_heading() {
         let result = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "### Source 1\n\n- Citation: One\n- Status: verified\n\nClaim prudent utilisable:\n- A bounded claim.\n\nLimites explicites:\n- A bounded limitation.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4473,7 +4485,7 @@ mod tests {
     fn verified_source_blocks_require_claim_and_limit_per_source() {
         let result = json!({
             "files": [{
-                "path": "book/notes/new-budget-source.md",
+                "path": "book/research/notes/new-budget-source.md",
                 "content": "### Source 1\n\n- Citation: One\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n### Limite explicite\n\nA bounded limitation.\n\n---\n\n### Source 2\n\n- Citation: Two\n- Status: verified\n\n### Claim prudent utilisable\n\nA bounded claim.\n\n## Search log\n\n- Command: `python3 scripts/search_tools.py pubmed 'query' --limit 3`"
             }]
         });
@@ -4485,7 +4497,7 @@ mod tests {
     fn ignores_verified_words_outside_research_files() {
         let result = json!({
             "files": [{
-                "path": "book/chapters/01.md",
+                "path": "book/manuscript/chapters/01.md",
                 "content": "This passage says a source was verified elsewhere."
             }]
         });
@@ -4507,24 +4519,36 @@ mod tests {
 
     #[test]
     fn allows_only_single_skill_targets() {
-        assert!(is_allowed_skill_target("skills/communicate/SKILL.md"));
-        assert!(!is_allowed_skill_target("skills/communicate/notes.md"));
-        assert!(!is_allowed_skill_target("skills/skill-evolve/SKILL.md"));
-        assert!(!is_allowed_skill_target("skills/a/b/SKILL.md"));
-        assert!(!is_allowed_skill_target("../skills/communicate/SKILL.md"));
+        assert!(is_allowed_skill_target("agent/skills/communicate/SKILL.md"));
+        assert!(!is_allowed_skill_target(
+            "agent/skills/communicate/notes.md"
+        ));
+        assert!(!is_allowed_skill_target(
+            "agent/skills/skill-evolve/SKILL.md"
+        ));
+        assert!(!is_allowed_skill_target("agent/skills/a/b/SKILL.md"));
+        assert!(!is_allowed_skill_target(
+            "../agent/skills/communicate/SKILL.md"
+        ));
+    }
+
+    #[test]
+    fn collects_skills_from_agent_directory() {
+        let skills = collect_skills().expect("agent skills should be readable");
+        assert!(skills.contains("## book-planning"));
     }
 
     #[test]
     fn rejects_skill_mutations_touching_multiple_skills() {
         let result = json!({
-            "target_skill": "skills/communicate/SKILL.md",
+            "target_skill": "agent/skills/communicate/SKILL.md",
             "observed_gap": "The skill does not force concrete audience-facing summaries.",
             "mutation_summary": "The skill now asks for concrete reader-facing summaries.",
             "strong_idea_title": "Concrete Summaries Face The Reader",
             "journal_entry": "I tightened the skill around reader-facing summaries while keeping the change narrow.",
             "files": [
-                {"path": "skills/communicate/SKILL.md", "content": "updated"},
-                {"path": "skills/book-research/SKILL.md", "content": "updated"}
+                {"path": "agent/skills/communicate/SKILL.md", "content": "updated"},
+                {"path": "agent/skills/book-research/SKILL.md", "content": "updated"}
             ]
         });
         assert!(validate_skill_evolution_result(result).is_err());
@@ -4533,7 +4557,7 @@ mod tests {
     #[test]
     fn rejects_skill_mutations_outside_target_skill() {
         let result = json!({
-            "target_skill": "skills/communicate/SKILL.md",
+            "target_skill": "agent/skills/communicate/SKILL.md",
             "observed_gap": "The skill does not force concrete audience-facing summaries.",
             "mutation_summary": "The skill now asks for concrete reader-facing summaries.",
             "strong_idea_title": "Concrete Summaries Face The Reader",
@@ -4548,26 +4572,26 @@ mod tests {
     #[test]
     fn formats_meaningful_skill_journal_entries() {
         let result = json!({
-            "target_skill": "skills/communicate/SKILL.md",
+            "target_skill": "agent/skills/communicate/SKILL.md",
             "observed_gap": "The skill did not require summaries to name the reader-facing consequence.",
             "mutation_summary": "The skill now asks every summary to state the reader-facing consequence.",
             "strong_idea_title": "Summaries Name The Reader Consequence",
             "journal_entry": "I made the summary habit more concrete, though the next risk is making every note too formulaic.",
             "files": [
-                {"path": "skills/communicate/SKILL.md", "content": "updated"}
+                {"path": "agent/skills/communicate/SKILL.md", "content": "updated"}
             ]
         });
         let entry =
-            format_skill_journal_entry(&result, &["skills/communicate/SKILL.md".to_string()]);
+            format_skill_journal_entry(&result, &["agent/skills/communicate/SKILL.md".to_string()]);
 
         assert!(entry.contains("## Summaries Name The Reader Consequence"));
-        assert!(entry.contains("Target: `skills/communicate/SKILL.md`"));
+        assert!(entry.contains("Target: `agent/skills/communicate/SKILL.md`"));
         assert!(entry.contains("Observed gap:"));
         assert!(entry.contains("reader-facing consequence"));
         assert!(entry.contains("Mutation applied:"));
         assert!(entry.contains("Why it should help / remaining uncertainty:"));
         assert!(entry.contains("too formulaic"));
-        assert!(entry.contains("- `skills/communicate/SKILL.md`"));
+        assert!(entry.contains("- `agent/skills/communicate/SKILL.md`"));
         assert!(!entry.contains("Cycle placeholder"));
     }
 

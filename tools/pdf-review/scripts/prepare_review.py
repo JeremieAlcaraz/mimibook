@@ -18,7 +18,7 @@ STATUS = PUBLIC / "build-status.json"
 
 
 def latest_release_pdf() -> Path | None:
-    candidates = sorted((REPO_ROOT / "dist").glob("*.pdf"), key=lambda path: path.stat().st_mtime, reverse=True)
+    candidates = sorted((REPO_ROOT / "releases").rglob("*.pdf"), key=lambda path: path.stat().st_mtime, reverse=True)
     return candidates[0] if candidates else None
 
 
@@ -62,7 +62,7 @@ def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
     source = pdf or latest_release_pdf()
     mode = "latest-release-pdf"
     if source is None:
-        raise FileNotFoundError("No dist/*.pdf release found. Run with --build to generate the canonical reader PDF.")
+        raise FileNotFoundError("No releases/*.pdf release found. Run with --build to generate the canonical reader PDF.")
 
     source = source.expanduser().resolve()
     if not source.exists():
@@ -85,9 +85,9 @@ def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare PDF review assets from the latest dist/*.pdf release.")
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest dist/*.pdf unless --build is used.")
-    parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool instead of using dist/*.pdf.")
+    parser = argparse.ArgumentParser(description="Prepare PDF review assets from the latest releases/*.pdf release.")
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
+    parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool instead of using releases/*.pdf.")
     args = parser.parse_args()
     try:
         payload = prepare(args.pdf, args.build)

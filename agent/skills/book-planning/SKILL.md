@@ -11,8 +11,8 @@ Use this skill when deciding what the book should become and what the next sessi
 
 ## Responsibilities
 
-- Maintain `book/thesis.md`.
-- Maintain `book/outline.md`.
+- Maintain `book/project/thesis.md`.
+- Maintain `book/project/outline.md`.
 - Decompose the book into chapters, sections, and small session-sized tasks.
 - Choose the next highest-leverage step.
 - Prevent scope drift.

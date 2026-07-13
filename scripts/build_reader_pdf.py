@@ -18,22 +18,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = Path.home() / "Downloads" / "le-monde-va-vite-pas-nous-reader.pdf"
-TEMPLATE = ROOT / "book" / "publishing" / "reader.typ"
+PUBLICATION_DIR = ROOT / "book" / "publication"
+TEMPLATE = PUBLICATION_DIR / "reader.typ"
+CHAPTER_MANIFEST = PUBLICATION_DIR / "chapters.txt"
 
-CHAPTERS = [
-    "book/chapters/00-avant-propos-remerciements.md",
-    "book/chapters/00-introduction-avant-meme-de-sortir-du-lit.md",
-    "book/chapters/01-tout-reclame-notre-attention.md",
-    "book/chapters/02-la-performance-est-devenue-une-ambiance.md",
-    "book/chapters/03-organiser-sa-vie-puis-s-y-perdre.md",
-    "book/chapters/04-la-fatigue-invisible.md",
-    "book/chapters/05-retrouver-du-silence.md",
-    "book/chapters/06-le-monde-va-vite-pas-nous.md",
-    "book/chapters/07-une-autre-maniere-de-travailler.md",
-    "book/chapters/08-technologie-outil-ou-climat-mental.md",
-    "book/chapters/09-refaire-de-la-place-au-vivant.md",
-    "book/chapters/10-conclusion-habiter-a-nouveau-sa-vie.md",
-]
+
+def chapter_paths() -> list[Path]:
+    """Read the single canonical reader order from the tracked manifest."""
+    chapters = [
+        Path(line.strip())
+        for line in CHAPTER_MANIFEST.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if not chapters:
+        raise RuntimeError(f"Chapter manifest is empty: {CHAPTER_MANIFEST}")
+    missing = [path for path in chapters if not (ROOT / path).is_file()]
+    if missing:
+        raise FileNotFoundError("Missing chapter(s): " + ", ".join(map(str, missing)))
+    return chapters
 
 
 def strip_section(markdown: str, section_name: str = "Open Citations") -> str:
@@ -78,7 +80,10 @@ def build_reader_typst(output: Path, toc_depth: int, keep_typst: Path | None) ->
         full_typ = keep_typst or tmpdir / "reader.typ"
 
         clean_md.write_text(
-            "\n\n".join(strip_section((ROOT / chapter).read_text()) for chapter in CHAPTERS),
+            "\n\n".join(
+                strip_section((ROOT / chapter).read_text(encoding="utf-8"))
+                for chapter in chapter_paths()
+            ),
             encoding="utf-8",
         )
 

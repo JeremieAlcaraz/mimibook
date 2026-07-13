@@ -11,15 +11,15 @@ changed_paths() {
 }
 
 has_chapter_changes() {
-  changed_paths | grep -q '^book/chapters/'
+  changed_paths | grep -q '^book/manuscript/chapters/'
 }
 
 editorial_pr_changed_paths() {
-  changed_paths | grep -Ev '^(DAY_COUNT|\.skill_evolve_counter|journals/JOURNAL\.md)$' || true
+  changed_paths | grep -Ev '^(agent/state/day-count|agent/state/skill-evolve-counter|agent/journals/JOURNAL\.md)$' || true
 }
 
 editorial_pr_chapter_paths() {
-  editorial_pr_changed_paths | grep '^book/chapters/' || true
+  editorial_pr_changed_paths | grep '^book/manuscript/chapters/' || true
 }
 
 has_conflicting_open_chapter_pr() {
@@ -48,8 +48,8 @@ has_conflicting_open_chapter_pr() {
 }
 
 restore_editorial_runtime_files() {
-  git restore --staged DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
-  git restore DAY_COUNT .skill_evolve_counter journals/JOURNAL.md 2>/dev/null || true
+  git restore --staged agent/state/day-count agent/state/skill-evolve-counter agent/journals/JOURNAL.md 2>/dev/null || true
+  git restore agent/state/day-count agent/state/skill-evolve-counter agent/journals/JOURNAL.md 2>/dev/null || true
 }
 
 slugify_branch_part() {
@@ -115,7 +115,7 @@ EOF
 
 # DAY_COUNT is a run counter, not a calendar day: each scheduled evolution
 # session should experience itself as Day X, then persist X+1 for the next run.
-DAY="$(cat DAY_COUNT 2>/dev/null || echo 0)"
+DAY="$(cat agent/state/day-count 2>/dev/null || echo 0)"
 echo "=== Book Sprout evolution session: day $DAY ==="
 echo "$AGENT_CONTEXT" | head -80
 
@@ -135,12 +135,12 @@ cargo build
 cargo test
 
 next=$((DAY + 1))
-echo "$next" > DAY_COUNT
+echo "$next" > agent/state/day-count
 
 # Count this project-evolution session toward the separate skill-evolution gate.
-skill_counter="$(cat .skill_evolve_counter 2>/dev/null || echo 0)"
+skill_counter="$(cat agent/state/skill-evolve-counter 2>/dev/null || echo 0)"
 if [[ "$skill_counter" =~ ^[0-9]+$ ]]; then
-  echo $((skill_counter + 1)) > .skill_evolve_counter
+  echo $((skill_counter + 1)) > agent/state/skill-evolve-counter
 fi
 
 if git diff --quiet && [[ -z "$(git ls-files --others --exclude-standard)" ]]; then

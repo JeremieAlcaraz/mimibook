@@ -19,7 +19,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Launch PDF review against the latest produced reader PDF.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest dist/*.pdf unless --build is used.")
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
     parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool before launching.")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")
     args = parser.parse_args()

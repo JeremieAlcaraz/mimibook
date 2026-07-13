@@ -15,10 +15,10 @@ The goal is not to summarize activity. The goal is to decide whether the book is
 
 Before analyzing trajectory, read when available:
 
-- `book/thesis.md`
-- `book/outline.md`
-- `book/progress.md`
-- recent entries in `journals/JOURNAL.md`
+- `book/project/thesis.md`
+- `book/project/outline.md`
+- `book/project/progress.md`
+- recent entries in `agent/journals/JOURNAL.md`
 - recent notes, drafts, or reviews that the journal identifies as important
 
 If a file is missing or stale, say so explicitly instead of filling the gap with confidence.

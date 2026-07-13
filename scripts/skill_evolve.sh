@@ -4,8 +4,8 @@ source "$(dirname "$0")/common.sh"
 source "$(dirname "$0")/agent_context.sh"
 
 THRESHOLD="${SKILL_EVOLVE_THRESHOLD:-5}"
-COUNTER_FILE=".skill_evolve_counter"
-CONTRACT_FILE="skills/skill-evolve/CONTRACT.md"
+COUNTER_FILE="agent/state/skill-evolve-counter"
+CONTRACT_FILE="agent/skills/skill-evolve/CONTRACT.md"
 TITLE_FILE="target/skill_evolve_commit_title"
 COUNT="$(cat "$COUNTER_FILE" 2>/dev/null || echo 0)"
 
@@ -38,15 +38,15 @@ if [ -z "$changed_files" ]; then
   exit 0
 fi
 
-if git diff -- skills/_journal.md | grep -q "Cycle placeholder"; then
+if git diff -- agent/skills/_journal.md | grep -q "Cycle placeholder"; then
   echo "skill-evolve: refusing to commit placeholder journal text"
   git checkout -- .
   exit 1
 fi
 
-skill_changes="$(printf '%s\n' "$changed_files" | grep -E '^skills/[^/]+/SKILL\.md$' | grep -v '^skills/skill-evolve/SKILL\.md$' || true)"
-journal_changed="$(printf '%s\n' "$changed_files" | grep -E '^skills/_journal\.md$' || true)"
-only_counter="$(printf '%s\n' "$changed_files" | grep -v '^\.skill_evolve_counter$' || true)"
+skill_changes="$(printf '%s\n' "$changed_files" | grep -E '^agent/skills/[^/]+/SKILL\.md$' | grep -v '^agent/skills/skill-evolve/SKILL\.md$' || true)"
+journal_changed="$(printf '%s\n' "$changed_files" | grep -E '^agent/skills/_journal\.md$' || true)"
+only_counter="$(printf '%s\n' "$changed_files" | grep -v '^agent/state/skill-evolve-counter$' || true)"
 
 if [ -z "$only_counter" ]; then
   echo "skill-evolve: only $COUNTER_FILE changed; skipping without commit"

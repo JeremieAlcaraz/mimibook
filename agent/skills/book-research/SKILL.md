@@ -9,20 +9,20 @@ origin: creator
 
 Use this skill when learning, gathering sources, or validating claims for the book.
 
-For any external web, institutional, PubMed, CrossRef, Semantic Scholar, arXiv, WHO, ILO, or EU-OSHA lookup, also follow `skills/web-research/SKILL.md`. `book-research` defines the book-level responsibility; `web-research` defines the source-verification protocol.
+For any external web, institutional, PubMed, CrossRef, Semantic Scholar, arXiv, WHO, ILO, or EU-OSHA lookup, also follow `agent/skills/web-research/SKILL.md`. `book-research` defines the book-level responsibility; `web-research` defines the source-verification protocol.
 
-Before turning a verified source into manuscript support, also follow `skills/evidence-review/SKILL.md` to set the source's evidence type, claim proximity, causality level, generalization limits, allowed wording, and forbidden overclaims.
+Before turning a verified source into manuscript support, also follow `agent/skills/evidence-review/SKILL.md` to set the source's evidence type, claim proximity, causality level, generalization limits, allowed wording, and forbidden overclaims.
 
 ## Responsibilities
 
 - Search for relevant sources using the `web-research` protocol when external lookup is needed.
-- Write source/topic notes in `book/notes/`.
-- Maintain `book/bibliography.md` as the durable source register.
+- Write source/topic notes in `book/research/notes/`.
+- Maintain `book/research/bibliography.md` as the durable source register.
 - Distinguish source claims from your interpretation.
 - Mark uncertainty and missing citations.
 - Assess source credibility before relying on its claims.
 - Run an evidence review before using a source to support a manuscript claim.
-- Update `book/progress.md` when research changes a chapter’s source status or next action.
+- Update `book/project/progress.md` when research changes a chapter’s source status or next action.
 
 ## Output pattern
 
@@ -45,11 +45,11 @@ Also include a brief **credibility check** with:
 
 If confidence is low, do not treat the claim as settled; mark it for corroboration.
 
-For manuscript-ready sources, include an **evidence review** using the format from `skills/evidence-review/SKILL.md`. The review must explicitly distinguish causal evidence, association/correlation, mechanism/hypothesis, and interpretation/opinion.
+For manuscript-ready sources, include an **evidence review** using the format from `agent/skills/evidence-review/SKILL.md`. The review must explicitly distinguish causal evidence, association/correlation, mechanism/hypothesis, and interpretation/opinion.
 
 ## Bibliography discipline
 
-After a source becomes `verified`, update `book/bibliography.md` in the same work session unless there is a clear reason not to.
+After a source becomes `verified`, update `book/research/bibliography.md` in the same work session unless there is a clear reason not to.
 
 A bibliography entry must include:
 

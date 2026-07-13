@@ -59,9 +59,9 @@ jobs:
           while IFS= read -r number; do
             [ -z "$number" ] && continue
             files="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}/files" --jq '.[].filename')"
-            if grep -q '^book/chapters/' <<< "$files"; then
+            if grep -q '^book/manuscript/chapters/' <<< "$files"; then
               echo "PR #$number touches chapter prose:"
-              grep '^book/chapters/' <<< "$files" | sed 's/^/- /'
+              grep '^book/manuscript/chapters/' <<< "$files" | sed 's/^/- /'
               open_chapter_prs="${open_chapter_prs}${number} "
               open_chapter_pr_count=$((open_chapter_pr_count + 1))
             fi
