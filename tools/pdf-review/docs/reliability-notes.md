@@ -18,9 +18,11 @@ This POC uses assisted text matching. It is not a perfect PDF sourcemap. The UI 
 
 Browser-backed source of truth:
 
-```text
-http://localhost:8765/public/index.html?reliabilitySmoke=1
+```bash
+python3 scripts/browser_reliability_smoke_check.py
 ```
+
+The command starts a temporary local server and headless Chromium/Chrome, loads the real viewer, and runs `window.pdfReviewPoc.runReliabilitySmoke()`. For manual debugging, open `http://localhost:8765/public/index.html?reliabilitySmoke=1`.
 
 The viewer imports `public/reliability-fixtures.js` and runs those fixtures through the actual `window.pdfReviewPoc.findMatch()` and `window.pdfReviewPoc.assessMatch()` functions used by the UI.
 
@@ -31,7 +33,7 @@ python3 scripts/build_blocks.py
 python3 scripts/reliability_smoke_check.py
 ```
 
-The Python script remains useful for quick CLI feedback, but the browser-backed check is the authoritative check for UI behavior.
+The Python mirror remains useful for quick CLI feedback, but `browser_reliability_smoke_check.py` is the authoritative check for UI behavior.
 
 ## Validation matrix
 

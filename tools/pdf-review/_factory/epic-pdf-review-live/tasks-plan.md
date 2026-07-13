@@ -40,11 +40,11 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Edit a chapter, rebuild PDF, refresh viewer.
   Commit: feat(dev): prototype pdf rebuild loop
 
-- [ ] T05 Evaluate reliability on real manuscript annotations
+- [x] T05 Evaluate reliability on real manuscript annotations
   Depends on: T03
-  Changes: `docs/reliability-notes.md`, `README.md`, maybe `public/index.html` warning/status copy
+  Changes: `docs/reliability-notes.md`, `README.md`, `public/index.html` warning/status copy
   Benefits: Documents where the POC is robust vs brittle and prevents the UI from overclaiming precision.
-  Tests: Try representative title, body, partial-word, multi-block, generated TOC, and cross-page selections; record match confidence, status, warnings, and failures. Cross-page support is intentionally limited to two pages.
+  Tests: Representative title, body, partial-word, multi-block, generated TOC, and cross-page selections; record match confidence, status, warnings, and failures. Cross-page support is intentionally limited to two pages.
   Commit: docs(eval): record pdf review poc reliability
 
 - [x] T06 Add reliability regression fixtures for PDF source matching
@@ -61,9 +61,16 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Browser-backed `?reliabilitySmoke=1` check passes through `window.pdfReviewPoc`; `python3 scripts/reliability_smoke_check.py`; browser console clean; `git diff --check`.
   Commit: test(mapping): align reliability smoke check with viewer logic
 
-- [ ] T08 Add one-command browser-backed reliability smoke runner
+- [x] T08 Add one-command browser-backed reliability smoke runner
   Depends on: T07
-  Changes: `scripts/`, `README.md`, `docs/reliability-notes.md`, maybe `public/index.html` machine-readable smoke output
+  Changes: `scripts/browser_reliability_smoke_check.py`, `README.md`, `docs/reliability-notes.md`, `public/index.html`
   Benefits: Makes the authoritative browser-backed smoke check runnable by future agents with one local command and a reliable exit code.
-  Tests: New browser-backed command passes; Python mirror still passes; browser console clean if available; `git diff --check`.
+  Tests: `python3 scripts/browser_reliability_smoke_check.py`; `python3 scripts/reliability_smoke_check.py`; browser console error capture; `git diff --check`.
   Commit: test(mapping): add browser-backed smoke runner
+
+- [ ] T09 Capture console.error in browser-backed smoke runner
+  Depends on: T08
+  Changes: `public/index.html`, `scripts/browser_reliability_smoke_check.py`, maybe docs
+  Benefits: Ensures explicit viewer `console.error(...)` calls fail the authoritative browser-backed smoke check, not only thrown errors and unhandled rejections.
+  Tests: Normal browser smoke remains green; temporary/manual `console.error` injection fails; Python mirror still passes; `git diff --check`.
+  Commit: test(browser): capture console error smoke failures

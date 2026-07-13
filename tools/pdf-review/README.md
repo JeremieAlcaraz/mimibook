@@ -77,16 +77,18 @@ The POC uses assisted matching, not a perfect PDF source map. See `docs/reliabil
 
 ## Reliability smoke checks
 
-Browser-backed source of truth: open the viewer with the smoke flag so the fixtures run against the real `window.pdfReviewPoc` API used by the UI:
+Browser-backed source of truth:
+
+```bash
+python3 scripts/browser_reliability_smoke_check.py
+```
+
+This starts a temporary local server and headless Chromium/Chrome, loads the real viewer, calls `window.pdfReviewPoc.runReliabilitySmoke()`, prints fixture results, and exits non-zero on failure.
+
+For manual debugging, open the viewer with the smoke flag:
 
 ```text
 http://localhost:8765/public/index.html?reliabilitySmoke=1
-```
-
-The page prints a PASS/FAIL panel in the sidebar. You can also run it from the browser console:
-
-```js
-window.pdfReviewPoc.runReliabilitySmoke()
 ```
 
 Fast local mirror check:
@@ -96,7 +98,7 @@ python3 scripts/build_blocks.py
 python3 scripts/reliability_smoke_check.py
 ```
 
-The Python script is useful for quick CLI feedback, but the browser-backed check is the source of truth because it exercises the actual viewer logic.
+The `reliability_smoke_check.py` script is useful for quick CLI feedback, but `browser_reliability_smoke_check.py` is the source of truth because it exercises the actual viewer logic.
 
 ## Validation checklist
 
