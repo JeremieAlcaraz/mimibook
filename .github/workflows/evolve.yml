@@ -41,6 +41,17 @@ jobs:
           MAX_OPEN_CHAPTER_PRS: ${{ vars.MAX_OPEN_CHAPTER_PRS || '3' }}
         run: |
           set -euo pipefail
+          phase="$(awk -F: '/^current_phase:/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' book/project/workflows.md)"
+          if [[ "$phase" == "review" ]]; then
+            echo "Skipping autonomous writing: book/project/workflows.md declares phase review."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$phase" != "writing" ]]; then
+            echo "Unknown or missing current_phase '$phase'; refusing autonomous writing."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if ! [[ "$MAX_OPEN_EVOLUTION_PRS" =~ ^[0-9]+$ ]]; then
             echo "MAX_OPEN_EVOLUTION_PRS must be numeric; got '$MAX_OPEN_EVOLUTION_PRS'. Falling back to 3."
             MAX_OPEN_EVOLUTION_PRS=3
