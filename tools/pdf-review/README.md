@@ -98,7 +98,7 @@ Browser-backed source of truth:
 python3 scripts/browser_reliability_smoke_check.py
 ```
 
-This starts a temporary local server and headless Chromium/Chrome, loads the real viewer, calls `window.pdfReviewPoc.runReliabilitySmoke()`, prints fixture results, and exits non-zero on fixture failure, thrown browser errors, unhandled rejections, or explicit `console.error(...)` calls.
+This starts a temporary local server and headless Chromium/Chrome, loads the real viewer, calls `window.pdfReviewPoc.runReliabilitySmoke()` and `window.pdfReviewPoc.runAnnotationExportSmoke()`, prints fixture results, and exits non-zero on source-matching failures, export package/crop failures, thrown browser errors, unhandled rejections, or explicit `console.error(...)` calls. Use `--inject-export-smoke-failure` to verify the export smoke fails when a required crop field is missing.
 
 For manual debugging, open the viewer with the smoke flag:
 

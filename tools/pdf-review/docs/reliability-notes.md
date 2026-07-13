@@ -22,7 +22,7 @@ Browser-backed source of truth:
 python3 scripts/browser_reliability_smoke_check.py
 ```
 
-The command starts a temporary local server and headless Chromium/Chrome, loads the real viewer, and runs `window.pdfReviewPoc.runReliabilitySmoke()`. It fails on fixture failures, thrown browser errors, unhandled rejections, and explicit `console.error(...)` calls. For manual debugging, open `http://localhost:8765/public/index.html?reliabilitySmoke=1`.
+The command starts a temporary local server and headless Chromium/Chrome, loads the real viewer, and runs `window.pdfReviewPoc.runReliabilitySmoke()` plus `window.pdfReviewPoc.runAnnotationExportSmoke()`. It fails on source-matching fixture failures, annotation export package failures, missing visual crop/fallback fields, thrown browser errors, unhandled rejections, and explicit `console.error(...)` calls. Use `--inject-export-smoke-failure` to verify missing export fields fail the runner. For manual debugging, open `http://localhost:8765/public/index.html?reliabilitySmoke=1`.
 
 The viewer imports `public/reliability-fixtures.js` and runs those fixtures through the actual `window.pdfReviewPoc.findMatch()` and `window.pdfReviewPoc.assessMatch()` functions used by the UI.
 

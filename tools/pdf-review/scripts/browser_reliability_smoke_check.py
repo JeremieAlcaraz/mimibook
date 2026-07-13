@@ -3,8 +3,9 @@
 
 The script starts a local static server, launches Chromium/Chrome with an
 isolated temporary profile, opens the real PDF review viewer, calls
-`window.pdfReviewPoc.runReliabilitySmoke()` through the Chrome DevTools Protocol,
-prints fixture results, and exits non-zero on failure.
+`window.pdfReviewPoc.runReliabilitySmoke()` and
+`window.pdfReviewPoc.runAnnotationExportSmoke()` through the Chrome DevTools
+Protocol, prints fixture results, and exits non-zero on failure.
 
 No third-party Python packages are required.
 """
@@ -253,12 +254,20 @@ def print_report(report: dict[str, Any]) -> None:
         )
 
 
+def print_export_report(report: dict[str, Any]) -> None:
+    print(f"{'PASS' if report.get('ok') else 'FAIL'} browser annotation export smoke: {report.get('passed')}/{report.get('total')} passed")
+    for result in report.get("results", []):
+        suffix = "" if result.get("ok") else " — " + "; ".join(result.get("failures") or [])
+        print(f"{'✓' if result.get('ok') else '✗'} {result.get('name')}{suffix}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run browser-backed PDF review reliability smoke fixtures.")
     parser.add_argument("--port", type=int, default=0, help="Static server port (default: random free port).")
     parser.add_argument("--cdp-port", type=int, default=0, help="Chrome DevTools port (default: random free port).")
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common macOS paths.")
     parser.add_argument("--inject-console-error", action="store_true", help="Inject a console.error in the viewer to verify the runner fails.")
+    parser.add_argument("--inject-export-smoke-failure", action="store_true", help="Break a required annotation export smoke field to verify the runner fails.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/server running for debugging.")
     args = parser.parse_args()
 
@@ -286,6 +295,8 @@ def main() -> int:
         query = "reliabilitySmoke=1"
         if args.inject_console_error:
             query += "&injectConsoleError=1"
+        if args.inject_export_smoke_failure:
+            query += "&injectExportSmokeFailure=1"
         url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?{query}"
         cdp.call("Page.navigate", {"url": url})
 
@@ -308,18 +319,20 @@ def main() -> int:
         """
         evaluate_runtime(cdp, wait_expression, timeout=20)
         report = evaluate_runtime(cdp, "window.pdfReviewPoc.runReliabilitySmoke()", timeout=60)
+        export_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runAnnotationExportSmoke()", timeout=60)
         console_errors = evaluate_runtime(
             cdp,
             "(window.__pdfReviewConsoleErrors || []).map(String)",
             timeout=5,
         )
         print_report(report)
+        print_export_report(export_report)
         if console_errors:
             print("\nBrowser console errors:", file=sys.stderr)
             for error in console_errors:
                 print(f"- {error}", file=sys.stderr)
             return 1
-        return 0 if report and report.get("ok") else 1
+        return 0 if report and report.get("ok") and export_report and export_report.get("ok") else 1
     except (RuntimeError, urllib.error.URLError, OSError, KeyError) as exc:
         print(f"Browser-backed reliability smoke failed: {exc}", file=sys.stderr)
         return 2
