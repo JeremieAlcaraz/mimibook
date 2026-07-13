@@ -1,0 +1,76 @@
+# PDF Review Tool
+
+Integrated PDF review tool for `book-generator`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to `book/chapters/*.md`, and exports AI-ready review packages.
+
+This tool was imported from `pdf-review-poc` with history preserved under `tools/pdf-review/`.
+
+## Quick start
+
+From the repository root:
+
+```bash
+just pdf-review
+```
+
+This command builds the canonical reader PDF into `tools/pdf-review/public/book.pdf`, builds `tools/pdf-review/public/source-map.json` from `book/chapters`, starts the local server, and prints the viewer URL.
+
+To review a specific existing PDF instead, run:
+
+```bash
+python3 tools/pdf-review/scripts/launch.py --pdf dist/le-monde-va-vite-pas-nous-v1-lecture.pdf
+```
+
+## Runtime assets
+
+Generated files live under `tools/pdf-review/public/` and are ignored by git:
+
+- `book.pdf`
+- `source-map.json`
+- `build-status.json`
+
+## Rebuild behavior
+
+The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which runs the canonical reader build:
+
+```bash
+python3 scripts/build_reader_pdf.py --output tools/pdf-review/public/book.pdf
+```
+
+Then it regenerates the source map and reloads the viewer with a `pdfBust` cache-busting query.
+
+## Annotation export package
+
+Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:
+
+- `quote` and `comment`;
+- `selection` metadata with page numbers, char count, and page-relative selection rects;
+- `reliability` status and warnings;
+- `source` probable file/range/match type/score;
+- `source_context` with nearby Markdown blocks before/matched/after;
+- `pdf_context` with selected text and page text excerpts;
+- `visual_context` with bounded visual crop previews when the annotation came from rendered PDF text selection;
+- `agent_instructions.verify_before_editing` derived from reliability.
+
+## Smoke checks
+
+From the repository root:
+
+```bash
+just pdf-review-smoke
+```
+
+Or run individual checks:
+
+```bash
+python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
+python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
+python3 tools/pdf-review/scripts/reliability_smoke_check.py
+```
+
+The browser-backed smoke validates source matching, export package shape, visual crop behavior, console errors, and the rebuild/reload loop.
+
+## Current limitations
+
+- Mapping is assisted text search, not a perfect PDF source map.
+- Cross-page selections require verification; selections over two pages should be split.
+- Layout-only comments are stored but do not map reliably to source yet.
