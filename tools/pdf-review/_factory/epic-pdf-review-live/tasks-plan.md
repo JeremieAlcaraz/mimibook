@@ -88,3 +88,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Prevents future regressions in schema v2 export fields and visual crop fallback behavior from slipping past the source-matching smoke.
   Tests: Browser-backed command verifies selected-text crop availability and manual/no-rect unavailable fallback; temporary missing-helper break fails the command; browser and Python reliability smoke checks pass; `git diff --check`.
   Commit: test(annotations): cover export package smoke
+
+- [ ] T12 Add smoke coverage for rebuild dev loop
+  Depends on: T04
+  Changes: `scripts/`, maybe `public/index.html`, `README.md`, `docs/reliability-notes.md`
+  Benefits: Prevents regressions in the rebuild endpoint, status JSON, generated artifacts, and viewer reload behavior from relying on manual checks only.
+  Tests: One command starts dev server, triggers `POST /__rebuild`, checks `GET /__build-status`, verifies artifacts, optionally loads viewer with cache busting, and exits non-zero on failure; existing browser and Python reliability smoke checks pass; `git diff --check`.
+  Commit: test(dev): cover rebuild loop smoke
