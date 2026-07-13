@@ -26,12 +26,12 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Run script and inspect generated source map.
   Commit: feat(mapping): index markdown source blocks
 
-- [ ] T03 Export AI-ready annotation packages
+- [x] T03 Export AI-ready annotation packages
   Depends on: T01,T02
-  Changes: `public/index.html`, `README.md`, maybe `scripts/` if export helpers are split out
+  Changes: `public/index.html`, `README.md`, `docs/reliability-notes.md`
   Benefits: Lets an AI agent consume comments with enough visual, PDF, and source context to act even when mapping is imperfect.
-  Tests: Create annotations for single-block, multi-block, TOC/generated text, and cross-page selections; export JSON; inspect quote, source range, confidence, match type, source context, PDF/page context, and optional snapshot metadata.
-  Commit: feat(annotations): export enriched AI-ready review packages
+  Tests: Browser-backed smoke; Python mirror; create/export annotation packages for single-block, multi-block, generated TOC, and cross-page scenarios; inspect source context, PDF context, visual rect metadata, reliability, and warnings; `git diff --check`.
+  Commit: feat(annotations): export enriched review packages
 
 - [ ] T04 Add rebuild and hot-reload experiment
   Depends on: T01,T02,T03
@@ -74,3 +74,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Ensures explicit viewer `console.error(...)` calls fail the authoritative browser-backed smoke check, not only thrown errors and unhandled rejections.
   Tests: Normal browser smoke remains green; temporary/manual `console.error` injection fails; Python mirror still passes; `git diff --check`.
   Commit: test(browser): capture console error smoke failures
+
+- [ ] T10 Add visual crop snapshots to exported annotations
+  Depends on: T03
+  Changes: `public/index.html`, `README.md`, `docs/reliability-notes.md`, maybe `scripts/`
+  Benefits: Gives agents a small visual proof of the annotated PDF area in addition to source/PDF text context.
+  Tests: Selected PDF text exports bounded visual crop(s) or a clear unsupported reason; cross-page selections include per-page visual context; manual quote/no-rect annotations remain safe; browser smoke passes; `git diff --check`.
+  Commit: feat(annotations): add visual crop snapshots
