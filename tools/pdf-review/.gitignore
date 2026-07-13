@@ -1,0 +1,5 @@
+build/
+public/build-status.json
+
+__pycache__/
+scripts/__pycache__/
