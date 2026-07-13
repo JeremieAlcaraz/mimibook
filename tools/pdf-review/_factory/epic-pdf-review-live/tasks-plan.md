@@ -33,11 +33,11 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: Browser-backed smoke; Python mirror; create/export annotation packages for single-block, multi-block, generated TOC, and cross-page scenarios; inspect source context, PDF context, visual rect metadata, reliability, and warnings; `git diff --check`.
   Commit: feat(annotations): export enriched review packages
 
-- [ ] T04 Add rebuild and hot-reload experiment
+- [x] T04 Add rebuild and hot-reload experiment
   Depends on: T01,T02,T03
-  Changes: `scripts/dev_server.py`, `scripts/rebuild_pdf.py`, `README.md`
+  Changes: `scripts/dev_server.py`, `scripts/rebuild_pdf.py`, `public/index.html`, `README.md`, `.gitignore`
   Benefits: Moves toward a collaborative edit/rebuild loop.
-  Tests: Edit a chapter, rebuild PDF, refresh viewer.
+  Tests: Rebuild script regenerates PDF and source map; dev server `POST /__rebuild` returns JSON; viewer **Rebuild PDF** triggers rebuild and reloads with `pdfBust`; browser smoke passes; Python mirror passes; `git diff --check`.
   Commit: feat(dev): prototype pdf rebuild loop
 
 - [x] T05 Evaluate reliability on real manuscript annotations
@@ -88,3 +88,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Prevents future regressions in schema v2 export fields and visual crop fallback behavior from slipping past the source-matching smoke.
   Tests: Browser-backed command verifies selected-text crop availability and manual/no-rect unavailable fallback; temporary missing-helper break fails the command; browser and Python reliability smoke checks pass; `git diff --check`.
   Commit: test(annotations): cover export package smoke
+
+- [ ] T12 Add smoke coverage for rebuild dev loop
+  Depends on: T04
+  Changes: `scripts/`, maybe `public/index.html`, `README.md`, `docs/reliability-notes.md`
+  Benefits: Prevents regressions in the rebuild endpoint, status JSON, generated artifacts, and viewer reload behavior from relying on manual checks only.
+  Tests: One command starts dev server, triggers `POST /__rebuild`, checks `GET /__build-status`, verifies artifacts, optionally loads viewer with cache busting, and exits non-zero on failure; existing browser and Python reliability smoke checks pass; `git diff --check`.
+  Commit: test(dev): cover rebuild loop smoke
