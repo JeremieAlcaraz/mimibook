@@ -81,3 +81,10 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Benefits: Gives agents a small visual proof of the annotated PDF area in addition to source/PDF text context.
   Tests: Selected PDF text exports bounded visual crop(s); manual quote/no-rect annotations export `crop_status: unavailable`; browser smoke passes; Python mirror passes; `git diff --check`.
   Commit: feat(annotations): add visual crop snapshots
+
+- [ ] T11 Add browser smoke coverage for annotation export packages
+  Depends on: T03,T10
+  Changes: `public/index.html`, `scripts/browser_reliability_smoke_check.py` or a focused export smoke script, `README.md`, `docs/reliability-notes.md`
+  Benefits: Prevents future regressions in schema v2 export fields and visual crop fallback behavior from slipping past the source-matching smoke.
+  Tests: One browser-backed command verifies selected-text crop availability and manual/no-rect unavailable fallback; breaking a required field fails the command; existing browser and Python reliability smoke checks pass; `git diff --check`.
+  Commit: test(annotations): cover export package smoke
