@@ -258,6 +258,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=0, help="Static server port (default: random free port).")
     parser.add_argument("--cdp-port", type=int, default=0, help="Chrome DevTools port (default: random free port).")
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common macOS paths.")
+    parser.add_argument("--inject-console-error", action="store_true", help="Inject a console.error in the viewer to verify the runner fails.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/server running for debugging.")
     args = parser.parse_args()
 
@@ -282,7 +283,10 @@ def main() -> int:
         cdp = CDPWebSocket(page_target["webSocketDebuggerUrl"])
         cdp.call("Runtime.enable")
         cdp.call("Page.enable")
-        url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?reliabilitySmoke=1"
+        query = "reliabilitySmoke=1"
+        if args.inject_console_error:
+            query += "&injectConsoleError=1"
+        url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?{query}"
         cdp.call("Page.navigate", {"url": url})
 
         wait_expression = """

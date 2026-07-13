@@ -68,9 +68,9 @@ Ship a small local proof of concept for exact-PDF review with assisted Markdown 
   Tests: `python3 scripts/browser_reliability_smoke_check.py`; `python3 scripts/reliability_smoke_check.py`; browser console error capture; `git diff --check`.
   Commit: test(mapping): add browser-backed smoke runner
 
-- [ ] T09 Capture console.error in browser-backed smoke runner
+- [x] T09 Capture console.error in browser-backed smoke runner
   Depends on: T08
-  Changes: `public/index.html`, `scripts/browser_reliability_smoke_check.py`, maybe docs
+  Changes: `public/index.html`, `scripts/browser_reliability_smoke_check.py`, `README.md`, `docs/reliability-notes.md`
   Benefits: Ensures explicit viewer `console.error(...)` calls fail the authoritative browser-backed smoke check, not only thrown errors and unhandled rejections.
-  Tests: Normal browser smoke remains green; temporary/manual `console.error` injection fails; Python mirror still passes; `git diff --check`.
+  Tests: Normal browser smoke remains green; `--inject-console-error` fails; Python mirror still passes; `git diff --check`.
   Commit: test(browser): capture console error smoke failures
