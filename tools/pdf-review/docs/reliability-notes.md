@@ -37,6 +37,8 @@ The Python mirror remains useful for quick CLI feedback, but `browser_reliabilit
 
 Exported annotation packages include the same reliability status and warnings. Agents should treat `verify` and `unsupported` annotations as requiring source/context inspection before editing.
 
+Visual crop previews in `visual_context` are bounded convenience evidence generated from the currently rendered PDF canvas. They help a reviewer verify the visible annotation area, but the source range and reliability warnings remain the editing contract. Missing crops are valid for manual quotes, unavailable canvases, or selections without rectangle metadata.
+
 ## Validation matrix
 
 These are representative smoke tests used while implementing issue #6 and covered by both the browser-backed smoke check and `scripts/reliability_smoke_check.py`.

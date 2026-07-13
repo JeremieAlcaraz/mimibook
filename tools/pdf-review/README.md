@@ -74,8 +74,10 @@ Exports use `schema_version: 2` and are designed for an AI agent to verify befor
 - `source` probable file/range/match type/score;
 - `source_context` with nearby Markdown blocks before/matched/after;
 - `pdf_context` with selected text and page text excerpts;
-- `visual_context` with page/rect metadata and a note that image crops are not generated yet;
+- `visual_context` with page/rect metadata plus bounded visual crop previews when the annotation came from rendered PDF text selection;
 - `agent_instructions.verify_before_editing` derived from reliability.
+
+Visual crops are intentionally small, capped previews generated from the existing PDF canvas. Manual quotes or selections without rectangle metadata export safely with `crop_status: "unavailable"` and warnings instead of failing.
 
 ## Source matching behavior
 
