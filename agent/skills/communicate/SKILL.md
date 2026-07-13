@@ -9,7 +9,7 @@ origin: creator
 
 Write concise, honest updates about what changed in the book, what was learned, and what the next step should be.
 
-Journal entries belong at the top of `journals/JOURNAL.md`.
+Journal entries belong at the top of `agent/journals/JOURNAL.md`.
 
 Every autonomous session must leave a journal entry. Explain:
 

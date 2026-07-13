@@ -7,23 +7,8 @@ from pathlib import Path
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CHAPTERS = REPO_ROOT / "book" / "chapters"
+CHAPTER_MANIFEST = REPO_ROOT / "book" / "publication" / "chapters.txt"
 OUT = TOOL_ROOT / "public" / "source-map.json"
-
-CHAPTER_ORDER = [
-    "00-avant-propos-remerciements.md",
-    "00-introduction-avant-meme-de-sortir-du-lit.md",
-    "01-tout-reclame-notre-attention.md",
-    "02-la-performance-est-devenue-une-ambiance.md",
-    "03-organiser-sa-vie-puis-s-y-perdre.md",
-    "04-la-fatigue-invisible.md",
-    "05-retrouver-du-silence.md",
-    "06-le-monde-va-vite-pas-nous.md",
-    "07-une-autre-maniere-de-travailler.md",
-    "08-technologie-outil-ou-climat-mental.md",
-    "09-refaire-de-la-place-au-vivant.md",
-    "10-conclusion-habiter-a-nouveau-sa-vie.md",
-]
 
 
 def normalize(text: str) -> str:
@@ -56,7 +41,13 @@ def iter_blocks(path: Path):
 
 
 def chapter_paths() -> list[Path]:
-    paths = [CHAPTERS / name for name in CHAPTER_ORDER]
+    paths = [
+        REPO_ROOT / line.strip()
+        for line in CHAPTER_MANIFEST.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if not paths:
+        raise RuntimeError(f"Chapter manifest is empty: {CHAPTER_MANIFEST}")
     missing = [path for path in paths if not path.exists()]
     if missing:
         raise FileNotFoundError("Missing chapter(s): " + ", ".join(str(path) for path in missing))

@@ -1,4 +1,12 @@
-# Book generator local commands
+# Local commands for the book, its publication pipeline, and the PDF review tool.
+
+pdf:
+	python3 scripts/build_reader_pdf.py --output releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
+
+check:
+	cargo fmt --check
+	cargo build
+	cargo test
 
 pdf-review:
 	python3 tools/pdf-review/scripts/launch.py --build

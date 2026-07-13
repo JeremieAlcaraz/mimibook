@@ -11,9 +11,9 @@ Use this skill when producing manuscript text, not just notes or plans.
 
 ## Responsibilities
 
-Before drafting, read `VOICE.md` and `book/writing-principles.md`.
+Before drafting, read `book/project/voice.md` and `book/project/writing-principles.md`.
 
-- Draft sections in `book/drafts/` or `book/chapters/`.
+- Draft sections in `book/drafts/` or `book/manuscript/chapters/`.
 - Respect the current thesis, outline, and authorial voice.
 - Turn research notes into readable prose.
 - Add citation placeholders when needed.
@@ -29,6 +29,6 @@ Before drafting, read `VOICE.md` and `book/writing-principles.md`.
 - Keep transitions visible.
 - Do not split or isolate a paragraph only to create visual air. If the next sentence continues the same idea, keep it together or revise the paragraph rather than forcing a break.
 - If a section is exploratory, put it in `book/drafts/` first.
-- If a section is intended as manuscript, put it in `book/chapters/`.
+- If a section is intended as manuscript, put it in `book/manuscript/chapters/`.
 - At the end of any drafted section, include a short **Open Citations** block listing unresolved citation placeholders or evidence checks still needed.
 - Do not treat a section as complete until every unresolved claim is either cited, softened, or listed in **Open Citations**.

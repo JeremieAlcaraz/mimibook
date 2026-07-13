@@ -10,8 +10,8 @@ The metrics serve reader experience, not formatting compliance. Use the output t
 
 ```bash
 python3 scripts/audit_paragraph_rhythm.py
-python3 scripts/audit_paragraph_rhythm.py book/chapters/05-retrouver-du-silence.md
-python3 scripts/audit_paragraph_rhythm.py --line-width 90 book/chapters/*.md
+python3 scripts/audit_paragraph_rhythm.py book/manuscript/chapters/05-retrouver-du-silence.md
+python3 scripts/audit_paragraph_rhythm.py --line-width 90 book/manuscript/chapters/*.md
 ```
 
 ## `search_tools.py`

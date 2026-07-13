@@ -1,6 +1,6 @@
 # PDF Review Tool
 
-Integrated PDF review tool for `book-generator`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to `book/chapters/*.md`, and exports AI-ready review packages.
+Integrated PDF review tool for `book-generator`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to `book/manuscript/chapters/*.md`, and exports AI-ready review packages.
 
 This tool was imported from `pdf-review-poc` with history preserved under `tools/pdf-review/`.
 
@@ -12,12 +12,12 @@ From the repository root:
 just pdf-review
 ```
 
-This command builds the canonical reader PDF into `tools/pdf-review/public/book.pdf`, builds `tools/pdf-review/public/source-map.json` from `book/chapters`, starts the local server, and prints the viewer URL.
+This command builds the canonical reader PDF into `tools/pdf-review/public/book.pdf`, builds `tools/pdf-review/public/source-map.json` from `book/publication/chapters.txt`, starts the local server, and prints the viewer URL.
 
 To review a specific existing PDF instead, run:
 
 ```bash
-python3 tools/pdf-review/scripts/launch.py --pdf dist/le-monde-va-vite-pas-nous-v1-lecture.pdf
+python3 tools/pdf-review/scripts/launch.py --pdf releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
 ```
 
 ## Runtime assets

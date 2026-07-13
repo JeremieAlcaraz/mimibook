@@ -15,11 +15,11 @@ Use this skill when evaluating existing book material.
 - Find missing evidence and weak transitions.
 - Detect repetition and scope drift.
 - Propose concrete revisions.
-- Store review notes in `book/reviews/`.
+- Store review notes in `book/editorial/active/`.
 
 ## Review checklist
 
-Before reviewing, read `VOICE.md` and `book/writing-principles.md`.
+Before reviewing, read `book/project/voice.md` and `book/project/writing-principles.md`.
 
 - What is the section trying to do?
 - Does it serve the thesis?
@@ -31,7 +31,7 @@ Before reviewing, read `VOICE.md` and `book/writing-principles.md`.
 - Is there a clear emotional or mental experience for the reader?
 - Is there a memorable moment, image, sentence, example, or insight?
 - Is the prose clear and alive rather than merely intelligent?
-- Is the voice aligned with `VOICE.md`: soft, lucid, human, breathable, precise, and never cynical?
+- Is the voice aligned with `book/project/voice.md`: soft, lucid, human, breathable, precise, and never cynical?
 - What is the smallest useful revision?
 
 ## Required review output

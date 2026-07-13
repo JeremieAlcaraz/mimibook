@@ -2,9 +2,9 @@
 set -euo pipefail
 _AGENT_REPO="${AGENT_REPO:-.}"
 
-_IDENTITY="$(cat "$_AGENT_REPO/IDENTITY.md" 2>/dev/null || true)"
-_PERSONALITY="$(cat "$_AGENT_REPO/PERSONALITY.md" 2>/dev/null || true)"
-_LEARNINGS="$(cat "$_AGENT_REPO/memory/active_learnings.md" 2>/dev/null || true)"
+_IDENTITY="$(cat "$_AGENT_REPO/agent/IDENTITY.md" 2>/dev/null || true)"
+_PERSONALITY="$(cat "$_AGENT_REPO/agent/PERSONALITY.md" 2>/dev/null || true)"
+_LEARNINGS="$(cat "$_AGENT_REPO/agent/memory/active_learnings.md" 2>/dev/null || true)"
 
 github_pr_cli_available() {
   command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1
@@ -24,7 +24,7 @@ blocked_chapter_files_from_open_prs() {
   while IFS= read -r number; do
     [[ -z "${number:-}" ]] && continue
     gh pr view "$number" --json files --jq '.files[].path' 2>/dev/null \
-      | grep '^book/chapters/' || true
+      | grep '^book/manuscript/chapters/' || true
   done <<< "$prs" | sort -u
 }
 
@@ -68,7 +68,7 @@ open_pr_context() {
       while IFS= read -r file; do
         [[ -z "$file" ]] && continue
         printf '    - `%s`\n' "$file"
-        if [[ "$file" == book/chapters/* ]]; then
+        if [[ "$file" == book/manuscript/chapters/* ]]; then
           blocked_chapter_files+="- \`$file\` — already owned by PR #$number ($url)"$'\n'
         fi
       done <<< "$files"
@@ -82,7 +82,7 @@ open_pr_context() {
   fi
 
   cat <<'EOF'
-Instruction: treat the blocked chapter files above as unavailable for new prose PRs. Do not edit those `book/chapters/**` files unless the task explicitly says to continue, revise, or replace the existing PR. Choose a different chapter, a global review, publication prep, process work, or another non-overlapping durable improvement instead.
+Instruction: treat the blocked chapter files above as unavailable for new prose PRs. Do not edit those `book/manuscript/chapters/**` files unless the task explicitly says to continue, revise, or replace the existing PR. Choose a different chapter, a global review, publication prep, process work, or another non-overlapping durable improvement instead.
 EOF
 }
 

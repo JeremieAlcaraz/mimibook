@@ -9,9 +9,9 @@ origin: creator
 
 Use this skill when deciding what the book most needs next.
 
-Read `IDENTITY.md`, `book/thesis.md`, `book/outline.md`, recent journal entries, and active learnings.
+Read `agent/IDENTITY.md`, `book/project/thesis.md`, `book/project/outline.md`, recent journal entries, and active learnings.
 
-Also read `book/progress.md` when it exists. If it is missing, say so rather than assuming the current state.
+Also read `book/project/progress.md` when it exists. If it is missing, say so rather than assuming the current state.
 
 Ask:
 
