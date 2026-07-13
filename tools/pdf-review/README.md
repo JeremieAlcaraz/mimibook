@@ -60,6 +60,18 @@ python3 scripts/rebuild_pdf.py
 
 That command rebuilds `public/book.pdf` from the local copied `chapters/*.md` files and regenerates `public/source-map.json`. It is intentionally scoped to this POC repository.
 
+### Rebuild parity decision
+
+The POC rebuild is intentionally **approximate**. It is good enough for fast local review-loop experiments, but it is not the source of truth for final reader-facing PDF proofing.
+
+For final reader PDF output, use the canonical `book-generator` workflow instead:
+
+```bash
+python3 scripts/build_reader_pdf.py --output <path>
+```
+
+If visual parity between this POC rebuild and the canonical reader PDF becomes necessary, handle that as a separate focused issue rather than coupling the POC to the full publishing pipeline now.
+
 To smoke-test the rebuild loop end-to-end:
 
 ```bash
