@@ -60,6 +60,14 @@ python3 scripts/rebuild_pdf.py
 
 That command rebuilds `public/book.pdf` from the local copied `chapters/*.md` files and regenerates `public/source-map.json`. It is intentionally scoped to this POC repository.
 
+To smoke-test the rebuild loop end-to-end:
+
+```bash
+python3 scripts/rebuild_loop_smoke_check.py
+```
+
+The smoke starts the dev server on a free port, triggers `POST /__rebuild`, checks `GET /__build-status`, verifies generated artifacts, opens the viewer in headless Chrome with `pdfBust`, and restores tracked generated files before exiting. Use `--inject-smoke-failure` to verify the smoke exits non-zero when a required rebuild response field is missing.
+
 ## How to test V1
 
 1. Select text directly in the PDF viewer. The viewer renders each page with a PDF.js canvas layer plus a selectable text layer.
