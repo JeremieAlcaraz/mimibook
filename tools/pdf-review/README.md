@@ -59,10 +59,23 @@ http://localhost:8765/public/index.html
 3. Confirm the selected quote appears in the side panel.
 4. Write a comment.
 5. Click **Save annotation**.
-6. Click **Export JSON**.
+6. Click **Export JSON** to download `review-annotations.json`.
 7. Use **Reset annotations** to clear local test annotations between sessions.
 
 If the selected text matches copied chapter content, the annotation gets a probable source location. Short selections usually map to a single Markdown block; longer selections can map to a multi-block source range.
+
+## Annotation export package
+
+Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:
+
+- `quote` and `comment`;
+- `selection` metadata with page numbers, char count, and page-relative selection rects;
+- `reliability` status and warnings;
+- `source` probable file/range/match type/score;
+- `source_context` with nearby Markdown blocks before/matched/after;
+- `pdf_context` with selected text and page text excerpts;
+- `visual_context` with page/rect metadata and a note that image crops are not generated yet;
+- `agent_instructions.verify_before_editing` derived from reliability.
 
 ## Source matching behavior
 

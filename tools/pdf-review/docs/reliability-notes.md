@@ -35,6 +35,8 @@ python3 scripts/reliability_smoke_check.py
 
 The Python mirror remains useful for quick CLI feedback, but `browser_reliability_smoke_check.py` is the authoritative check for UI behavior.
 
+Exported annotation packages include the same reliability status and warnings. Agents should treat `verify` and `unsupported` annotations as requiring source/context inspection before editing.
+
 ## Validation matrix
 
 These are representative smoke tests used while implementing issue #6 and covered by both the browser-backed smoke check and `scripts/reliability_smoke_check.py`.
