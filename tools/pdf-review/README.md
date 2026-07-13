@@ -96,7 +96,7 @@ Browser-backed source of truth:
 python3 scripts/browser_reliability_smoke_check.py
 ```
 
-This starts a temporary local server and headless Chromium/Chrome, loads the real viewer, calls `window.pdfReviewPoc.runReliabilitySmoke()`, prints fixture results, and exits non-zero on failure.
+This starts a temporary local server and headless Chromium/Chrome, loads the real viewer, calls `window.pdfReviewPoc.runReliabilitySmoke()`, prints fixture results, and exits non-zero on fixture failure, thrown browser errors, unhandled rejections, or explicit `console.error(...)` calls.
 
 For manual debugging, open the viewer with the smoke flag:
 
