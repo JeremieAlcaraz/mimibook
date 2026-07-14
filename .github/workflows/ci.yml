@@ -19,3 +19,25 @@ jobs:
         run: cargo build
       - name: Test
         run: cargo test
+      - name: Install Pandoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pandoc
+      - name: Install Typst
+        uses: typst-community/setup-typst@v5
+      - name: Install Chrome for review smoke checks
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+      - name: Verify review workflow
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: just review-check
+      - name: Verify annotation-export smoke fails on invalid fixture
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          if python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py --inject-export-smoke-failure; then
+            echo "Expected the invalid annotation-export fixture to fail." >&2
+            exit 1
+          fi
+          echo "Invalid annotation-export fixture failed as expected."
