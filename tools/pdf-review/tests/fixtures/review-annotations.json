@@ -1,0 +1,61 @@
+{
+  "schema_version": 2,
+  "exported_at": "2026-07-13T12:00:00Z",
+  "source_pdf": "public/book.pdf",
+  "source_map": "public/source-map.json",
+  "annotation_count": 2,
+  "annotations": [
+    {
+      "id": "ann-reliable",
+      "created_at": "2026-07-13T12:00:00Z",
+      "quote": "Nous pouvons ralentir sans disparaître.",
+      "comment": "Raccourcir la phrase finale et rendre l'image plus concrète.",
+      "reliability": {
+        "status": "reliable",
+        "warnings": []
+      },
+      "source": {
+        "file": "book/manuscript/chapters/06-le-monde-va-vite-pas-nous.md",
+        "line_start": 12,
+        "line_end": 14,
+        "score": 0.98,
+        "match_type": "single_block"
+      },
+      "source_context": {
+        "text_matched": "Nous pouvons ralentir sans disparaître."
+      },
+      "agent_instructions": {
+        "verify_before_editing": false,
+        "warnings": []
+      }
+    },
+    {
+      "id": "ann-verify",
+      "created_at": "2026-07-13T12:01:00Z",
+      "quote": "Refaire de la place au vivant",
+      "comment": "Vérifier si ce titre reste cohérent avec la table des matières.",
+      "reliability": {
+        "status": "verify",
+        "warnings": [
+          "Selection looks like generated table-of-contents text; mapped to a likely heading, not body prose."
+        ]
+      },
+      "source": {
+        "file": "book/manuscript/chapters/09-refaire-de-la-place-au-vivant.md",
+        "line_start": 1,
+        "line_end": 1,
+        "score": 0.66,
+        "match_type": "generated_toc_heading"
+      },
+      "source_context": {
+        "text_matched": "# Refaire de la place au vivant"
+      },
+      "agent_instructions": {
+        "verify_before_editing": true,
+        "warnings": [
+          "Selection looks like generated table-of-contents text; mapped to a likely heading, not body prose."
+        ]
+      }
+    }
+  ]
+}

@@ -53,6 +53,22 @@ Exports use `schema_version: 2` and are designed for an AI agent to verify befor
 - `visual_context` with bounded visual crop previews when the annotation came from rendered PDF text selection;
 - `agent_instructions.verify_before_editing` derived from reliability.
 
+## AI handoff for one annotation batch
+
+The viewer only exports evidence; it never invokes an LLM or edits the manuscript. To prepare one explicitly named batch for a human-requested agent session:
+
+```bash
+# First place the exported JSON in the review inbox.
+just pdf-review-handoff book/editorial/annotation-batches/pending/2026-07-13-rythme-ch4.json
+```
+
+The command validates the schema and source paths, then writes an ignored packet under `tools/pdf-review/out/ai-handoff/<timestamp>/`:
+
+- `brief.md`: grouped files, comments, quotes, source ranges, warnings, and the rebuild checklist;
+- `annotations.normalized.json`: a compact, evidence-preserving form of the export without visual-crop data URLs.
+
+Give this packet to an agent only when you explicitly want it to apply that named batch. `verify` and `unsupported` annotations remain warnings requiring source/context or human verification before any edit. After accepted edits, move the original batch and a concise application report to `book/editorial/annotation-batches/applied/`, rebuild with `just pdf`, inspect with `just review`, then run `just review-check` before the PR.
+
 ## Smoke checks
 
 From the repository root:
@@ -67,6 +83,7 @@ Or run individual checks:
 python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
 python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
 python3 tools/pdf-review/scripts/reliability_smoke_check.py
+python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
 ```
 
 The browser-backed smoke validates source matching, export package shape, visual crop behavior, console errors, and the rebuild/reload loop.

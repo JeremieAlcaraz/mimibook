@@ -21,10 +21,11 @@ Use this only when a human explicitly names a file or correction.
 
 Use this only when a human explicitly asks to apply one named JSON lot from `book/editorial/annotation-batches/pending/`.
 
-1. Read the named lot and only the source files mapped by it.
-2. Treat `verify` and `unsupported` annotations as requiring contextual or human verification before editing.
-3. Apply only the requested, mapped corrections.
-4. Write a concise application report beside the lot in `book/editorial/annotation-batches/applied/`.
-5. Rebuild and visually verify the PDF before proposing a PR.
+1. Run `just pdf-review-handoff <named-lot.json>` to validate the lot and generate its brief under `tools/pdf-review/out/ai-handoff/`. This command does not invoke a model or edit files.
+2. Read the generated brief and only the source files mapped by it.
+3. Treat `verify` and `unsupported` annotations as requiring contextual or human verification before editing.
+4. Apply only the requested, mapped corrections.
+5. Write a concise application report beside the lot in `book/editorial/annotation-batches/applied/`.
+6. Rebuild and visually verify the PDF before proposing a PR.
 
-The automatic handoff command is implemented separately by issue #34. Do not invent an autonomous batch processor or scan pending lots without an explicit request.
+Do not invent an autonomous batch processor or scan pending lots without an explicit request.

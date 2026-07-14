@@ -18,7 +18,14 @@ pdf-review:
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py
 
+pdf-review-handoff batch:
+	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
+
+pdf-review-handoff-smoke:
+	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
+
 pdf-review-smoke:
 	python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
 	python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
 	python3 tools/pdf-review/scripts/reliability_smoke_check.py
+	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
