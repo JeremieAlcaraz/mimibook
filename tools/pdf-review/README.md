@@ -4,6 +4,8 @@ Integrated PDF review tool for `book-generator`. It renders the reader PDF with 
 
 This tool was imported from `pdf-review-poc` with history preserved under `tools/pdf-review/`.
 
+It is the viewer in the active review workflow. See [`book/project/workflows.md`](../../book/project/workflows.md) for the phase contract, annotation-batch lifecycle, and the scope of AI-assisted corrections.
+
 ## Quick start
 
 From the repository root:

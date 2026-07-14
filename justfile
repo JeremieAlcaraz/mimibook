@@ -8,6 +8,10 @@ check:
 	cargo build
 	cargo test
 
+review: pdf-review
+
+review-check: check pdf-review-smoke
+
 pdf-review:
 	python3 tools/pdf-review/scripts/launch.py --build
 

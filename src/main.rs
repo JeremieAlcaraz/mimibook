@@ -20,8 +20,10 @@ const DEFAULT_MODEL: &str = "gpt-5.3-codex";
 const DEFAULT_OPENAI_BASE_URL: &str = "https://host.tailnet.example/v1";
 const MAX_RESEARCH_REQUESTS_PER_SPRINT: usize = 3;
 const MAX_NEW_VERIFIED_SOURCES_PER_SPRINT: usize = 1;
+const WORKFLOW_CONTRACT_PATH: &str = "book/project/workflows.md";
 const CONTEXT_FILES: &[&str] = &[
     "agent/IDENTITY.md",
+    WORKFLOW_CONTRACT_PATH,
     "agent/PERSONALITY.md",
     "book/project/voice.md",
     "book/project/thesis.md",
@@ -51,10 +53,13 @@ fn main() {
         )),
         None => {
             println!(
-                "book-sprout autonomous writing agent — day {}",
+                "book-sprout workflow runner — day {}",
                 option_env!("DAY_COUNT").unwrap_or("0")
             );
-            println!("Run `book-sprout evolve` to execute one book evolution turn.");
+            println!(
+                "Current phase: {}. See `{WORKFLOW_CONTRACT_PATH}` for allowed workflows.",
+                current_project_phase().unwrap_or_else(|_| "unknown".to_string())
+            );
             Ok(())
         }
     };
@@ -70,14 +75,30 @@ fn print_help() {
     println!("book-sprout");
     println!();
     println!("Commands:");
-    println!("  evolve        Run one constrained provider-powered book evolution turn");
+    println!("  evolve        Run the writing-phase autonomous workflow (disabled during review)");
     println!("  skill-evolve  Run one constrained skill mutation turn");
     println!("  help          Show this help");
+}
+
+/// Read the project phase from the single workflow contract.
+fn current_project_phase() -> Result<String, String> {
+    let contract = read_text(WORKFLOW_CONTRACT_PATH, 12_000)
+        .ok_or_else(|| format!("missing workflow contract: {WORKFLOW_CONTRACT_PATH}"))?;
+    frontmatter_value(&contract, "current_phase")
+        .map(|phase| phase.to_ascii_lowercase())
+        .ok_or_else(|| format!("missing `current_phase` in {WORKFLOW_CONTRACT_PATH}"))
 }
 
 /// Run one autonomous book-evolution turn from prompt construction to model
 /// call, safe file writes, journal update, and terminal summary.
 fn evolve() -> Result<(), String> {
+    let phase = current_project_phase()?;
+    if phase != "writing" {
+        return Err(format!(
+            "Autonomous writing is disabled while the current phase is `{phase}`. Follow `{WORKFLOW_CONTRACT_PATH}` and use the explicit review workflow instead."
+        ));
+    }
+
     let day = read_text("agent/state/day-count", 100).unwrap_or_else(|| "0".to_string());
     let day = day.trim();
     let progress = current_progress();
@@ -158,6 +179,13 @@ fn evolve() -> Result<(), String> {
 /// Run one autonomous skill-evolution turn. Invalid or non-useful model output
 /// is treated as a clean skip so the scheduled workflow does not create noise.
 fn skill_evolve() -> Result<(), String> {
+    let phase = current_project_phase()?;
+    if phase != "writing" {
+        return Err(format!(
+            "Skill evolution is disabled while the current phase is `{phase}`. Follow `{WORKFLOW_CONTRACT_PATH}` and use the explicit review workflow instead."
+        ));
+    }
+
     let prompt = build_skill_evolve_prompt()?;
     let raw = if let Ok(mock) = env::var("SKILL_EVOLVE_MOCK_RESPONSE") {
         mock
@@ -2935,6 +2963,26 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(self.0);
         }
+    }
+
+    #[test]
+    fn workflow_contract_declares_review_phase() {
+        assert_eq!(current_project_phase().unwrap(), "review");
+        assert!(CONTEXT_FILES.contains(&WORKFLOW_CONTRACT_PATH));
+    }
+
+    #[test]
+    fn autonomous_writing_is_blocked_during_review() {
+        let error = evolve().unwrap_err();
+        assert!(error.contains("Autonomous writing is disabled"));
+        assert!(error.contains("review"));
+    }
+
+    #[test]
+    fn skill_evolution_is_blocked_during_review() {
+        let error = skill_evolve().unwrap_err();
+        assert!(error.contains("Skill evolution is disabled"));
+        assert!(error.contains("review"));
     }
 
     #[test]

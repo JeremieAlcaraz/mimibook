@@ -7,7 +7,14 @@ THRESHOLD="${SKILL_EVOLVE_THRESHOLD:-5}"
 COUNTER_FILE="agent/state/skill-evolve-counter"
 CONTRACT_FILE="agent/skills/skill-evolve/CONTRACT.md"
 TITLE_FILE="target/skill_evolve_commit_title"
+PHASE_FILE="book/project/workflows.md"
 COUNT="$(cat "$COUNTER_FILE" 2>/dev/null || echo 0)"
+
+phase="$(awk -F: '/^current_phase:/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' "$PHASE_FILE" 2>/dev/null || true)"
+if [ "$phase" != "writing" ]; then
+  echo "skill-evolve: disabled while current_phase is '${phase:-missing}'; review workflow requires an explicit human request"
+  exit 0
+fi
 
 if [ "$COUNT" -lt "$THRESHOLD" ] && [ "${FORCE_RUN:-}" != "true" ]; then
   echo "skill-evolve: counter $COUNT < threshold $THRESHOLD; skipping"
