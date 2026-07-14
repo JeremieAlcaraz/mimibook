@@ -179,6 +179,13 @@ fn evolve() -> Result<(), String> {
 /// Run one autonomous skill-evolution turn. Invalid or non-useful model output
 /// is treated as a clean skip so the scheduled workflow does not create noise.
 fn skill_evolve() -> Result<(), String> {
+    let phase = current_project_phase()?;
+    if phase != "writing" {
+        return Err(format!(
+            "Skill evolution is disabled while the current phase is `{phase}`. Follow `{WORKFLOW_CONTRACT_PATH}` and use the explicit review workflow instead."
+        ));
+    }
+
     let prompt = build_skill_evolve_prompt()?;
     let raw = if let Ok(mock) = env::var("SKILL_EVOLVE_MOCK_RESPONSE") {
         mock
@@ -2968,6 +2975,13 @@ mod tests {
     fn autonomous_writing_is_blocked_during_review() {
         let error = evolve().unwrap_err();
         assert!(error.contains("Autonomous writing is disabled"));
+        assert!(error.contains("review"));
+    }
+
+    #[test]
+    fn skill_evolution_is_blocked_during_review() {
+        let error = skill_evolve().unwrap_err();
+        assert!(error.contains("Skill evolution is disabled"));
         assert!(error.contains("review"));
     }
 
