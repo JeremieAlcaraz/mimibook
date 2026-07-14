@@ -71,6 +71,10 @@ python3 tools/pdf-review/scripts/reliability_smoke_check.py
 
 The browser-backed smoke validates source matching, export package shape, visual crop behavior, console errors, and the rebuild/reload loop.
 
+## Pull-request CI
+
+The pull-request workflow runs `just review-check` after the Rust checks. It installs Pandoc, Typst, and Chrome for Testing; the browser path is passed through `CHROME` so the same smoke scripts exercise a deterministic browser binary. CI also runs an intentionally invalid annotation-export fixture and requires it to fail, proving the export smoke is not a false positive.
+
 ## Current limitations
 
 - Mapping is assisted text search, not a perfect PDF source map.
