@@ -2426,7 +2426,7 @@ fn build_manuscript_map(progress: &str) -> String {
     let priority_file = next_session_file(progress);
     let mut out = String::new();
 
-    out.push_str("This is a synthetic map, not a full manuscript dump. Use it to avoid duplicating work, to notice non-canonical drafts, and to choose the current priority from `book/project/progress.md`.\n");
+    out.push_str("This is a synthetic map, not a full manuscript dump. Use it to avoid duplicating work and to notice non-canonical historical fragments.\n");
     if let Some(file) = &priority_file {
         out.push_str(&format!(
             "\nPriority file from Next Session Task: `{file}`.\n"
@@ -2461,8 +2461,12 @@ fn build_manuscript_map(progress: &str) -> String {
         }
     }
 
-    out.push_str("\n## Drafts and non-canonical manuscript material\n");
-    append_file_inventory(&mut out, "book/drafts", "draft");
+    out.push_str("\n## Historical non-canonical manuscript fragments\n");
+    append_file_inventory(
+        &mut out,
+        "book/archive/fragments-before-current-plan",
+        "historical manuscript fragment",
+    );
 
     out.push_str("\n## Research notes\n");
     append_file_inventory(&mut out, "book/research/notes", "note");
@@ -2986,10 +2990,11 @@ mod tests {
     }
 
     #[test]
-    fn current_progress_includes_next_session_task() {
+    fn current_progress_declares_explicit_review_intake() {
         let progress = current_progress();
-        assert!(progress.contains("**Next Session Task:**"));
-        assert!(next_session_file(&progress).is_some());
+        assert!(progress.contains("phase review"));
+        assert!(progress.contains("demande précise"));
+        assert!(next_session_file(&progress).is_none());
     }
 
     #[test]
@@ -3512,7 +3517,7 @@ mod tests {
     }
 
     #[test]
-    fn manuscript_map_lists_chapters_drafts_notes_reviews_and_priority() {
+    fn manuscript_map_lists_chapters_archives_notes_and_reviews() {
         let progress = "**Next Session Task:** écrire Ch8 | **File:** `book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md` | **Done when:** done";
         let map = build_manuscript_map(progress);
         assert!(map.contains("## Canonical chapters"));
@@ -3521,8 +3526,10 @@ mod tests {
         );
         assert!(map.contains("book/manuscript/chapters/08-technologie-outil-ou-climat-mental.md"));
         assert!(map.contains("CURRENT PRIORITY"));
-        assert!(map.contains("## Drafts and non-canonical manuscript material"));
-        assert!(map.contains("book/drafts/old-structure/old-03-l-attention-comme-refuge-menace.md"));
+        assert!(map.contains("## Historical non-canonical manuscript fragments"));
+        assert!(map.contains(
+            "book/archive/fragments-before-current-plan/attention-comme-refuge-menace.md"
+        ));
         assert!(map.contains("## Research notes"));
         assert!(map.contains("book/research/notes/"));
         assert!(map.contains("## Editorial reviews"));
