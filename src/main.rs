@@ -2986,10 +2986,11 @@ mod tests {
     }
 
     #[test]
-    fn current_progress_includes_next_session_task() {
+    fn current_progress_declares_explicit_review_intake() {
         let progress = current_progress();
-        assert!(progress.contains("**Next Session Task:**"));
-        assert!(next_session_file(&progress).is_some());
+        assert!(progress.contains("phase review"));
+        assert!(progress.contains("demande précise"));
+        assert!(next_session_file(&progress).is_none());
     }
 
     #[test]
