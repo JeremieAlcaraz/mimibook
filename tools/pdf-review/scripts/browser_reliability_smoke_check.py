@@ -188,13 +188,21 @@ class CDPWebSocket:
         msg_id = self.next_id
         self.send_json({"id": msg_id, "method": method, "params": params or {}})
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            message = self.recv_json()
-            if message.get("id") == msg_id:
-                if "error" in message:
-                    raise RuntimeError(f"CDP {method} error: {message['error']}")
-                return message.get("result", {})
-        raise RuntimeError(f"Timed out waiting for CDP method {method}")
+        previous_timeout = self.sock.gettimeout()
+        try:
+            while time.time() < deadline:
+                self.sock.settimeout(max(0.1, deadline - time.time()))
+                try:
+                    message = self.recv_json()
+                except TimeoutError:
+                    break
+                if message.get("id") == msg_id:
+                    if "error" in message:
+                        raise RuntimeError(f"CDP {method} error: {message['error']}")
+                    return message.get("result", {})
+        finally:
+            self.sock.settimeout(previous_timeout)
+        raise RuntimeError(f"Timed out waiting for CDP method {method} after {timeout:.1f}s")
 
     def close(self) -> None:
         try:
@@ -215,7 +223,7 @@ def launch_chrome(chrome_path: str, cdp_port: int, user_data_dir: Path) -> subpr
         "--disable-extensions",
     ]
     if hasattr(os, "geteuid") and os.geteuid() == 0:
-        args.append("--no-sandbox")
+        args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
     args.append("about:blank")
     return subprocess.Popen(
         args,
