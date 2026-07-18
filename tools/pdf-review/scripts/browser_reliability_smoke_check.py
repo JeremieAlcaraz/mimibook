@@ -204,18 +204,21 @@ class CDPWebSocket:
 
 
 def launch_chrome(chrome_path: str, cdp_port: int, user_data_dir: Path) -> subprocess.Popen[bytes]:
+    args = [
+        chrome_path,
+        "--headless=new",
+        f"--remote-debugging-port={cdp_port}",
+        f"--user-data-dir={user_data_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-extensions",
+    ]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        args.append("--no-sandbox")
+    args.append("about:blank")
     return subprocess.Popen(
-        [
-            chrome_path,
-            "--headless=new",
-            f"--remote-debugging-port={cdp_port}",
-            f"--user-data-dir={user_data_dir}",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-background-networking",
-            "--disable-extensions",
-            "about:blank",
-        ],
+        args,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
