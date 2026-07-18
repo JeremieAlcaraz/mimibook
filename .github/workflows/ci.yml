@@ -11,6 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
       - name: Lint evolve heredocs
         run: python3 scripts/lint_evolve_heredocs.py
       - name: Format check
