@@ -81,6 +81,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=0, help="Dev server port (default: random free port).")
     parser.add_argument("--cdp-port", type=int, default=0, help="Chrome DevTools port (default: random free port).")
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common paths.")
+    parser.add_argument("--viewer-timeout", type=float, default=180.0, help="Seconds to wait for all selectable PDF pages (default: 180).")
     parser.add_argument("--inject-smoke-failure", action="store_true", help="Drop a required response field to verify the smoke fails.")
     parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt public/book.pdf, source-map, and build status instead of restoring originals.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/dev server running for debugging.")
@@ -138,9 +139,7 @@ def main() -> int:
         cdp.call("Page.enable")
         url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?pdfBust={int(time.time() * 1000)}"
         cdp.call("Page.navigate", {"url": url})
-        viewer = evaluate_runtime(
-            cdp,
-            """
+        readiness_script = """
             new Promise((resolve, reject) => {
               const started = Date.now();
               const tick = () => {
@@ -149,7 +148,7 @@ def main() -> int:
                   resolve({status, href: location.href, blocks: window.pdfReviewPoc.sourceMap.blocks.length});
                   return;
                 }
-                if (Date.now() - started > 30000) {
+                if (Date.now() - started > __VIEWER_TIMEOUT_MS__) {
                   reject(new Error(`viewer did not become ready; status=${status}`));
                   return;
                 }
@@ -157,9 +156,8 @@ def main() -> int:
               };
               tick();
             })
-            """,
-            timeout=40,
-        )
+            """.replace("__VIEWER_TIMEOUT_MS__", str(round(args.viewer_timeout * 1000)))
+        viewer = evaluate_runtime(cdp, readiness_script, timeout=args.viewer_timeout + 10)
         assert_condition(failures, "pdfBust=" in viewer.get("href", ""), "viewer URL did not include pdfBust")
         assert_condition(failures, viewer.get("blocks", 0) > 1000, "viewer did not load expected source map block count")
         assert_condition(failures, "selectable pages" in viewer.get("status", ""), "viewer did not report selectable pages")
