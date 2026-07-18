@@ -1,0 +1,179 @@
+# PDF Review Python server contracts
+
+This document freezes the observable behavior of `scripts/dev_server.py` before the Hono gateway migration in epic #45. The executable reference is `tests/test_dev_server_contract.py`.
+
+The Python server remains the fallback until the Hono gateway passes these contracts and the full PDF Review smoke suite. This baseline records existing behavior; it does not require a replacement server to preserve accidental exposure of non-public files or prevent deliberate, reviewed improvements.
+
+## Process contract
+
+The launcher starts the server from the repository root:
+
+```bash
+python3 tools/pdf-review/scripts/dev_server.py --host 127.0.0.1 --port 8765
+```
+
+| Property | Current behavior |
+| --- | --- |
+| Server | Python `ThreadingHTTPServer` |
+| Default bind | `127.0.0.1:8765` |
+| Static root | `tools/pdf-review/` |
+| Viewer URL | `/public/index.html` |
+| Worker command | `[sys.executable, "tools/pdf-review/scripts/rebuild_pdf.py"]` |
+| Worker `cwd` | Repository root |
+| Worker I/O | Text mode, stdout and stderr captured |
+| Worker timeout | None |
+| Rebuild serialization | None; concurrent requests can start concurrent workers |
+| Request body | Ignored by `POST /__rebuild` |
+| Credentials | None accepted or exposed by the Python server |
+
+Only assets beneath `/public/` are part of the intended static compatibility contract. The Python static root currently includes the entire tool directory, but the Hono gateway should narrow static serving to public assets rather than reproduce that incidental exposure.
+
+## Common JSON response contract
+
+JSON endpoint responses are UTF-8 documents with a trailing newline and these headers:
+
+```text
+Content-Type: application/json; charset=utf-8
+Content-Length: <encoded byte length>
+```
+
+`Date` and `Server` are implementation-specific and are not parity requirements.
+
+Query strings are ignored when matching `GET /__build-status` and `POST /__rebuild`.
+
+## `GET /__build-status`
+
+The endpoint reads `tools/pdf-review/public/build-status.json` on every request.
+
+### Before any status file exists
+
+Status: `200 OK`
+
+```json
+{
+  "status": "unknown",
+  "message": "No rebuild has run yet."
+}
+```
+
+### When the status file exists
+
+Status: `200 OK`
+
+The response is the complete JSON object currently stored in `build-status.json`. The rebuild worker normally writes one of the following states:
+
+- `running`, with `updated_at` and `output`;
+- `failed`, with `updated_at`, `step`, `returncode`, and bounded `stderr`;
+- `ok`, with the successful rebuild fields described below.
+
+The server does not cache, reshape, or validate the persisted object.
+
+## `POST /__rebuild`
+
+The endpoint synchronously runs the Python rebuild worker. The HTTP connection remains open until the process exits. The request body is ignored.
+
+### Successful worker with JSON stdout
+
+Status: `200 OK`
+
+The server returns the worker's JSON object and overwrites/adds a server-measured integer `elapsed_ms`. A canonical response contains at least:
+
+```json
+{
+  "status": "ok",
+  "pdf": "public/book.pdf",
+  "source_map": "public/source-map.json",
+  "pdf_bytes": 123456,
+  "elapsed_ms": 1000,
+  "mode": "canonical-reader-build",
+  "stdout": "..."
+}
+```
+
+The executable rebuild-loop smoke additionally requires:
+
+- `pdf_bytes` to be an integer greater than 100,000;
+- the PDF and source map files to exist;
+- the source map to be greater than 100,000 bytes;
+- `GET /__build-status` to report `status: ok` and the PDF path;
+- the cache-busted viewer to reach selectable-page readiness.
+
+### Successful worker with non-JSON stdout
+
+Status: `200 OK`
+
+This compatibility fallback is returned:
+
+```json
+{
+  "status": "ok",
+  "stdout": "<complete worker stdout>",
+  "elapsed_ms": 1000
+}
+```
+
+### Failed worker
+
+Status: `500 Internal Server Error`
+
+```json
+{
+  "status": "failed",
+  "elapsed_ms": 1000,
+  "returncode": 1,
+  "stdout": "<last 4000 characters>",
+  "stderr": "<last 4000 characters>"
+}
+```
+
+Worker failures are represented as JSON and do not expose a Python traceback through this endpoint.
+
+## Static asset contract
+
+The gateway must preserve these intended behaviors:
+
+- `/public/index.html` returns the viewer HTML with `200`;
+- cache-busting query strings such as `?pdfBust=...` do not change file resolution;
+- `/public/book.pdf`, `/public/source-map.json`, and other viewer assets remain accessible;
+- missing static files return `404`;
+- normal MIME types are emitted for HTML, JavaScript, JSON, PDF, and text assets.
+
+The exact HTML body of a static `404`, directory listing behavior, stdlib `Server` header, and access to files outside `/public/` are not migration requirements.
+
+## Unknown routes and unsupported methods
+
+- An unknown `POST` returns the Python server's standard HTML `404` containing `Unknown endpoint`.
+- Unknown `GET` requests fall through to static-file handling.
+- No chat endpoint exists in the fallback server.
+- `HEAD`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS` have no custom API contract today.
+
+The Hono gateway may return a structured error for new routes, but the parity suite must explicitly distinguish intentional changes from regressions.
+
+## Executable checks
+
+Run the isolated HTTP/worker contract suite:
+
+```bash
+just pdf-review-contracts
+```
+
+Run the contract suite plus the real PDF build, browser, annotation, and handoff checks:
+
+```bash
+just review-check
+```
+
+The isolated suite uses a temporary static tree and mocks only the rebuild subprocess. It covers successful JSON output, legacy non-JSON output, worker failure, persisted build status, cache-busted static assets, missing assets, and unknown POST routes without modifying generated review artifacts.
+
+## Hono parity and rollback gate
+
+Before changing the launcher default from Python to Hono:
+
+1. Run the isolated contracts against the Python reference.
+2. Run equivalent requests against Hono and record any intentional differences.
+3. Run `just review-check` through Hono.
+4. Keep `dev_server.py` and a documented launcher switch available.
+5. If Hono fails startup, rebuild, status polling, static loading, or browser readiness, stop it and launch the Python server with the command above.
+6. Do not remove a Python worker in the initial migration; Hono orchestrates the existing scripts.
+
+The cutover and final non-regression proof belong to issues #55 and #56. This document is the baseline those issues must satisfy.

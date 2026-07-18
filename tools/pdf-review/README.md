@@ -40,6 +40,14 @@ python3 scripts/build_reader_pdf.py --output tools/pdf-review/public/book.pdf
 
 Then it regenerates the source map and reloads the viewer with a `pdfBust` cache-busting query.
 
+The frozen HTTP, static-serving, worker-process, error, and rollback baseline for the Python fallback is documented in [`docs/server-contracts.md`](docs/server-contracts.md). Run its isolated executable checks with:
+
+```bash
+just pdf-review-contracts
+```
+
+Any replacement gateway must pass equivalent contracts and the complete review smoke suite before the launcher defaults change.
+
 ## Annotation export package
 
 Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:
@@ -80,6 +88,7 @@ just pdf-review-smoke
 Or run individual checks:
 
 ```bash
+just pdf-review-contracts
 python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
 python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
 python3 tools/pdf-review/scripts/reliability_smoke_check.py
