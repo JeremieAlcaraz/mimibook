@@ -13,6 +13,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - name: Install just
+        run: cargo install just --locked --version 1.56.0
       - name: Lint evolve heredocs
         run: python3 scripts/lint_evolve_heredocs.py
       - name: Format check
