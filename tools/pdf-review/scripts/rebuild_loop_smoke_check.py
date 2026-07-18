@@ -144,8 +144,9 @@ def main() -> int:
               const started = Date.now();
               const tick = () => {
                 const status = document.getElementById('status')?.textContent || '';
-                if (window.pdfReviewPoc && status.includes('selectable pages')) {
-                  resolve({status, href: location.href, blocks: window.pdfReviewPoc.sourceMap.blocks.length});
+                const selectableTextItems = document.querySelectorAll('.textLayer span').length;
+                if (window.pdfReviewPoc && selectableTextItems > 0) {
+                  resolve({status, href: location.href, blocks: window.pdfReviewPoc.sourceMap.blocks.length, selectableTextItems});
                   return;
                 }
                 if (Date.now() - started > __VIEWER_TIMEOUT_MS__) {
@@ -160,7 +161,7 @@ def main() -> int:
         viewer = evaluate_runtime(cdp, readiness_script, timeout=args.viewer_timeout + 10)
         assert_condition(failures, "pdfBust=" in viewer.get("href", ""), "viewer URL did not include pdfBust")
         assert_condition(failures, viewer.get("blocks", 0) > 1000, "viewer did not load expected source map block count")
-        assert_condition(failures, "selectable pages" in viewer.get("status", ""), "viewer did not report selectable pages")
+        assert_condition(failures, viewer.get("selectableTextItems", 0) > 0, "viewer did not render selectable PDF text")
 
         if failures:
             print(f"FAIL rebuild loop smoke: {len(failures)} failure(s)")
@@ -170,7 +171,7 @@ def main() -> int:
         print("PASS rebuild loop smoke")
         print(f"✓ POST /__rebuild rebuilt {rebuild.get('pdf')} ({rebuild.get('pdf_bytes')} bytes)")
         print("✓ GET /__build-status returned ok")
-        print(f"✓ viewer loaded cache-busted PDF: {viewer.get('status')}")
+        print(f"✓ viewer loaded cache-busted PDF with selectable text: {viewer.get('status')}")
         return 0
     except (RuntimeError, urllib.error.URLError, OSError, KeyError, json.JSONDecodeError) as exc:
         print(f"FAIL rebuild loop smoke: {exc}", file=sys.stderr)

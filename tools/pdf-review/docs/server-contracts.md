@@ -96,7 +96,7 @@ The executable rebuild-loop smoke additionally requires:
 - the PDF and source map files to exist;
 - the source map to be greater than 100,000 bytes;
 - `GET /__build-status` to report `status: ok` and the PDF path;
-- the cache-busted viewer to reach selectable-page readiness.
+- the cache-busted viewer to render at least one page with selectable PDF text.
 
 ### Successful worker with non-JSON stdout
 
