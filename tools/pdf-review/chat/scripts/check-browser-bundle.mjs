@@ -20,6 +20,7 @@ const forbiddenBundlePatterns = [
 const failures = [];
 if (bundle.length < 1_000) failures.push("browser bundle is unexpectedly small");
 if (!bundle.includes("pdfReviewChatClient")) failures.push("browser global is missing");
+if (!bundle.includes("createPdfReviewChat")) failures.push("PDF Review chat factory is missing");
 for (const [pattern, label] of forbiddenBundlePatterns) {
   if (pattern.test(bundle)) failures.push(`bundle contains ${label}`);
 }

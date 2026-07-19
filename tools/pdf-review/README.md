@@ -68,7 +68,9 @@ The Hono gateway already provides static `/public/*`, `GET /__health`, `GET /__b
 
 ## Visible reading context
 
-The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path and does not send data over the network; the chat runtime and send action belong to later issues.
+The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path.
+
+The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that will accompany the next message, streams responses through the framework-neutral browser client, and provides Stop plus safe unavailable/error states. The ignored `public/chat-client.js` bundle is loaded only when Chat is opened; if it has not been built, Annotation remains fully usable.
 
 ## Annotation export package
 

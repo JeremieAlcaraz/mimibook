@@ -86,7 +86,7 @@ The existing Python `just review-check` remains a separate gate. CI also runs `j
 - `tools/pdf-review/chat/dist/server/`: ignored compiled server output;
 - `tools/pdf-review/chat/dist/meta/client-meta.json`: ignored esbuild dependency metadata.
 
-The client bundle currently exposes `window.pdfReviewChatClient` but is not loaded by the viewer yet. Hono serves only `/public/*`, never the Python scripts or other tool internals. `GET /__health` is the supported gateway healthcheck; the temporary scaffold endpoint was removed.
+The client bundle exposes `window.pdfReviewChatClient`, including `createPdfReviewChat()`. The viewer loads it lazily when the Chat tab is opened, so an absent generated bundle cannot regress Annotation mode. Hono serves only `/public/*`, never the Python scripts or other tool internals. `GET /__health` is the supported gateway healthcheck; the temporary scaffold endpoint was removed.
 
 ## Isolation guarantees
 

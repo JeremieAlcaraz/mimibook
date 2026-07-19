@@ -357,6 +357,7 @@ def main() -> int:
             """,
             timeout=40,
         )
+        chat_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runChatUiSmoke()", timeout=30)
         console_errors = evaluate_runtime(
             cdp,
             "(window.__pdfReviewConsoleErrors || []).map(String)",
@@ -374,12 +375,15 @@ def main() -> int:
             and "book/manuscript" not in serialized_context
         )
         print(f"{'PASS' if context_ok else 'FAIL'} visible page context smoke: page={current_context.get('pageNumber')} blocks={len(current_context.get('sourceBlockIds', []))}")
+        print(f"{'PASS' if chat_report.get('ok') else 'FAIL'} Annotation/Chat sidepanel smoke")
+        for failure in chat_report.get("failures", []):
+            print(f"✗ {failure}")
         if console_errors:
             print("\nBrowser console errors:", file=sys.stderr)
             for error in console_errors:
                 print(f"- {error}", file=sys.stderr)
             return 1
-        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok else 1
+        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok and chat_report.get("ok") else 1
     except (RuntimeError, urllib.error.URLError, OSError, KeyError) as exc:
         print(f"Browser-backed reliability smoke failed: {exc}", file=sys.stderr)
         return 2
