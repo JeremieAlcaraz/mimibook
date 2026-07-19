@@ -4,14 +4,14 @@ import test from "node:test";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 
 import { createPdfReviewChatHandler } from "../dist/server/runtime.js";
+import { createReviewRepo, TEST_SOURCE_BLOCK_ID } from "./fixtures/review-repo.mjs";
 
-const repoRoot = new URL("../../../..", import.meta.url).pathname.replace(/\/$/, "");
 const validBody = {
   resource: {
     pageNumber: 1,
     visibleText: "Le monde va vite, pas nous",
     selectedText: "Le monde va vite",
-    sourceBlockIds: ["00-avant-propos-remerciements-b0001"],
+    sourceBlockIds: [TEST_SOURCE_BLOCK_ID],
   },
   messages: [{ id: "question-1", role: "user", parts: [{ type: "text", text: "Est-ce clair ?" }] }],
 };
@@ -46,7 +46,8 @@ function request(body, signal) {
   });
 }
 
-test("chat handler streams a published Chat SDK UI response", async () => {
+test("chat handler streams a published Chat SDK UI response", async (t) => {
+  const repoRoot = await createReviewRepo(t);
   const model = streamingModel();
   const handler = createPdfReviewChatHandler({ repoRoot, model });
   const response = await handler(request(validBody));
@@ -59,7 +60,8 @@ test("chat handler streams a published Chat SDK UI response", async () => {
   assert.equal(model.doStreamCalls[0].tools, undefined);
 });
 
-test("invalid and unknown resources fail before contacting the provider", async () => {
+test("invalid and unknown resources fail before contacting the provider", async (t) => {
+  const repoRoot = await createReviewRepo(t);
   const model = streamingModel();
   const handler = createPdfReviewChatHandler({ repoRoot, model });
   const invalid = await handler(request({ ...validBody, resource: { ...validBody.resource, file: "/tmp/private.md" } }));
@@ -72,7 +74,8 @@ test("invalid and unknown resources fail before contacting the provider", async 
   assert.equal(model.doStreamCalls.length, 0);
 });
 
-test("provider startup failures are safe and request cancellation reaches the model", async () => {
+test("provider startup failures are safe and request cancellation reaches the model", async (t) => {
+  const repoRoot = await createReviewRepo(t);
   const failing = new MockLanguageModelV3({ doStream: async () => { throw new Error("secret provider diagnostic"); } });
   const originalConsoleError = console.error;
   console.error = () => {};
