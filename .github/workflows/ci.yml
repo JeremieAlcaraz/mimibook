@@ -15,8 +15,20 @@ jobs:
           components: rustfmt
       - name: Install just
         run: cargo install just --locked --version 1.56.0
+      - name: Install pnpm
+        run: |
+          npm install --global pnpm@11.5.0
+          test "$(pnpm --version)" = "11.5.0"
       - name: Lint evolve heredocs
         run: python3 scripts/lint_evolve_heredocs.py
+      - name: Verify chat workspace
+        env:
+          NPM_CONFIG_USERCONFIG: /dev/null
+        run: |
+          store_dir="${RUNNER_TEMP:-/tmp}/pdf-review-chat-pnpm-store"
+          rm -rf tools/pdf-review/chat/node_modules "$store_dir"
+          pnpm --dir tools/pdf-review/chat install --frozen-lockfile --store-dir "$store_dir"
+          pnpm --dir tools/pdf-review/chat check
       - name: Format check
         run: cargo fmt -- --check
       - name: Build

@@ -8,32 +8,24 @@ This scaffold does **not** add `/__chat`, proxy `/__rebuild`, load a provider ke
 
 - Node.js 20 or newer;
 - pnpm 11.5.0 through Corepack or a compatible local installation;
-- a Gitea package token with read access to Jérémie's npm registry.
+- network access to the public-read Gitea npm registry over Tailscale.
 
 All direct dependencies are pinned exactly. The five `@jeremie/chat-*` packages are fixed at `0.2.0`.
 
-## Registry authentication without committed secrets
+## Public registry access and credentials
 
-The committed `.npmrc` contains only the public scoped-registry URL. Never add `_authToken`, `GITEA_NPM_TOKEN`, provider keys, or credentials to that file.
-
-pnpm 11 protects credentials by expanding environment placeholders only from a trusted user-level auth file. Prepare one outside the repository:
-
-```bash
-mkdir -p ~/.config/pnpm
-cp tools/pdf-review/chat/.npmrc.example ~/.config/pnpm/pdf-review-gitea.npmrc
-chmod 600 ~/.config/pnpm/pdf-review-gitea.npmrc
-export GITEA_NPM_TOKEN='...'
-export NPM_CONFIG_USERCONFIG="$HOME/.config/pnpm/pdf-review-gitea.npmrc"
-```
-
-Then install from the workspace:
+The committed `.npmrc` contains only the scoped-registry URL. The published Chat SDK packages are readable without authentication, so installs and CI must not inject a PAT or persist a package credential:
 
 ```bash
 cd tools/pdf-review/chat
-pnpm install --frozen-lockfile
+NPM_CONFIG_USERCONFIG=/dev/null pnpm install --frozen-lockfile
 ```
 
-The example keeps `${GITEA_NPM_TOKEN}` as a placeholder. Do not replace it inside the repository. For one-off automation, generate an ephemeral user config, run pnpm with `NPM_CONFIG_USERCONFIG` pointing to it, then delete it.
+`pnpm check:registry` rejects `_authToken`, username, password, or token environment names in the project configuration. Publishing packages remains outside this repository's scope and still requires separately managed credentials.
+
+Gitea's npm metadata currently omits the `time` field used by pnpm's `minimumReleaseAge` policy. Do not disable supply-chain checks globally to hide that warning. Exact versions plus the integrity hashes in `pnpm-lock.yaml` are the current mitigation.
+
+Gitea's automatic Actions job token does not currently provide package-repository authorization. This workspace deliberately avoids a broad PAT because public read access is sufficient. If the packages become private later, provision a dedicated read-only package PAT as an Actions secret rather than reusing an administrative token.
 
 ## Commands
 
@@ -43,6 +35,7 @@ From `tools/pdf-review/chat/`:
 pnpm typecheck       # strict TypeScript check
 pnpm build           # browser bundle + compiled server
 pnpm test            # build and Node tests
+pnpm check:registry  # require public registry routing with no credentials
 pnpm check:bundle    # reject secrets, React, and Node built-ins in the bundle
 pnpm smoke           # start the compiled server and probe its health endpoint
 pnpm check           # all workspace checks
@@ -50,6 +43,12 @@ pnpm dev             # temporary isolated server on 127.0.0.1:8766
 ```
 
 Repository-level aliases are available through the root `justfile`.
+
+## Continuous integration
+
+The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an isolated pnpm store, and runs an unauthenticated frozen install followed by `pnpm check`. `NPM_CONFIG_USERCONFIG=/dev/null` proves that the build does not depend on credentials from the runner profile.
+
+The existing Python `just review-check` remains a separate gate. Both pipelines must pass on every epic commit.
 
 ## Outputs
 
