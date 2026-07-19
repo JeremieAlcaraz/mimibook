@@ -331,6 +331,32 @@ def main() -> int:
         evaluate_runtime(cdp, wait_expression, timeout=20)
         report = evaluate_runtime(cdp, "window.pdfReviewPoc.runReliabilitySmoke()", timeout=60)
         export_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runAnnotationExportSmoke()", timeout=60)
+        context_report = evaluate_runtime(
+            cdp,
+            """
+            new Promise((resolve, reject) => {
+              const started = Date.now();
+              const tick = () => {
+                const target = document.querySelector('.page-wrap[data-page-number="3"] .textLayer span');
+                if (!window.pdfReviewPoc?.getVisibleContext || !target) {
+                  if (Date.now() - started > 30000) return reject(new Error('visible context prerequisites did not become ready'));
+                  return setTimeout(tick, 100);
+                }
+                const initial = window.pdfReviewPoc.getVisibleContext();
+                target.closest('.page-wrap').scrollIntoView({block: 'center'});
+                const waitForPage = () => {
+                  const current = window.pdfReviewPoc.getVisibleContext();
+                  if (current.pageNumber === 3) return resolve({initial, current});
+                  if (Date.now() - started > 30000) return reject(new Error(`visible page did not update; page=${current.pageNumber}`));
+                  setTimeout(waitForPage, 100);
+                };
+                waitForPage();
+              };
+              tick();
+            })
+            """,
+            timeout=40,
+        )
         console_errors = evaluate_runtime(
             cdp,
             "(window.__pdfReviewConsoleErrors || []).map(String)",
@@ -338,12 +364,22 @@ def main() -> int:
         )
         print_report(report)
         print_export_report(export_report)
+        current_context = context_report.get("current", {})
+        serialized_context = json.dumps(current_context, ensure_ascii=False)
+        context_ok = (
+            current_context.get("pageNumber") == 3
+            and isinstance(current_context.get("visibleText"), str)
+            and len(current_context.get("visibleText", "")) <= 6000
+            and isinstance(current_context.get("sourceBlockIds"), list)
+            and "book/manuscript" not in serialized_context
+        )
+        print(f"{'PASS' if context_ok else 'FAIL'} visible page context smoke: page={current_context.get('pageNumber')} blocks={len(current_context.get('sourceBlockIds', []))}")
         if console_errors:
             print("\nBrowser console errors:", file=sys.stderr)
             for error in console_errors:
                 print(f"- {error}", file=sys.stderr)
             return 1
-        return 0 if report and report.get("ok") and export_report and export_report.get("ok") else 1
+        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok else 1
     except (RuntimeError, urllib.error.URLError, OSError, KeyError) as exc:
         print(f"Browser-backed reliability smoke failed: {exc}", file=sys.stderr)
         return 2

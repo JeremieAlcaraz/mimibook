@@ -66,6 +66,10 @@ just pdf-review-hono-smoke
 
 The Hono gateway already provides static `/public/*`, `GET /__health`, `GET /__build-status`, and `POST /__rebuild` on a test port. The Python launcher remains the default until the later launcher and cutover issues.
 
+## Visible reading context
+
+The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path and does not send data over the network; the chat runtime and send action belong to later issues.
+
 ## Annotation export package
 
 Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:
