@@ -157,6 +157,12 @@ Run the isolated HTTP/worker contract suite:
 just pdf-review-contracts
 ```
 
+Run the Hono/Python static, status, and real-rebuild parity smoke on test ports:
+
+```bash
+just pdf-review-hono-smoke
+```
+
 Run the contract suite plus the real PDF build, browser, annotation, and handoff checks:
 
 ```bash
@@ -164,6 +170,20 @@ just review-check
 ```
 
 The isolated suite uses a temporary static tree and mocks only the rebuild subprocess. It covers successful JSON output, legacy non-JSON output, worker failure, persisted build status, cache-busted static assets, missing assets, and unknown POST routes without modifying generated review artifacts.
+
+## Current Hono gateway behavior
+
+The test-port gateway under `chat/` now preserves the intended Python contracts for public static assets, build status, successful rebuilds, non-JSON success output, and bounded failure diagnostics. It invokes the unchanged `rebuild_pdf.py` worker from the repository root.
+
+Intentional differences are explicit:
+
+- Hono serves only `/public/*`; Python's accidental access to `scripts/` is not reproduced.
+- `GET /__health` is a supported Hono-only healthcheck; the temporary `/__workspace-health` route was removed.
+- Hono supports request/shutdown cancellation and a configurable worker timeout. The default remains no timeout for Python parity.
+- A cancelled request maps to `499`; an explicitly configured worker timeout maps to `504` with `error: worker_timeout`.
+- Unknown route bodies may differ, but their status remains `404`.
+
+The launcher still starts `dev_server.py`. Hono remains a test-port implementation until issues #55 and #56 authorize the cutover.
 
 ## Hono parity and rollback gate
 

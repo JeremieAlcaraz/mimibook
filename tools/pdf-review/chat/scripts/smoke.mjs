@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
+const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const child = spawn(process.execPath, ["dist/server/server.js"], {
   cwd: new URL("../", import.meta.url),
-  env: { ...process.env, HOST: "127.0.0.1", PORT: "0" },
+  env: { ...process.env, HOST: "127.0.0.1", PORT: "0", PDF_REVIEW_REPO_ROOT: repoRoot },
   stdio: ["ignore", "pipe", "pipe"],
 });
 
@@ -35,12 +37,12 @@ try {
   }
   if (!url) throw new Error(`server did not report its URL: ${stderr || stdout}`);
 
-  const response = await fetch(`${url}/__workspace-health`);
+  const response = await fetch(`${url}/__health`);
   const payload = await response.json();
-  if (!response.ok || payload.status !== "ok" || payload.phase !== "scaffold") {
+  if (!response.ok || payload.status !== "ok" || payload.service !== "pdf-review-gateway") {
     throw new Error(`unexpected health response ${response.status}: ${JSON.stringify(payload)}`);
   }
-  console.log(`PASS workspace server smoke: ${url}/__workspace-health`);
+  console.log(`PASS Hono gateway smoke: ${url}/__health`);
 } finally {
   if (child.exitCode === null) child.kill("SIGTERM");
   await Promise.race([once(child, "exit"), delay(5_000)]);

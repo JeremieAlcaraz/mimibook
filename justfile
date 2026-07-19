@@ -30,6 +30,10 @@ pdf-review-chat-check:
 pdf-review-chat-smoke:
 	pnpm --dir tools/pdf-review/chat smoke
 
+pdf-review-hono-smoke:
+	pnpm --dir tools/pdf-review/chat build:server
+	python3 tools/pdf-review/scripts/hono_gateway_smoke_check.py
+
 pdf-review-chat-dev:
 	pnpm --dir tools/pdf-review/chat dev
 

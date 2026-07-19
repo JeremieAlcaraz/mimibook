@@ -1,15 +1,120 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 
-export function createApp(): Hono {
-  const app = new Hono();
+import {
+  defaultRebuildCommand,
+  runWorkerProcess,
+  type WorkerRunOptions,
+  type WorkerRunResult,
+} from "./python-worker.js";
 
-  app.get("/__workspace-health", (context) =>
+export interface GatewayOptions {
+  repoRoot: string;
+  toolRoot: string;
+  workerTimeoutMs?: number;
+  shutdownSignal?: AbortSignal;
+  runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
+}
+
+function jsonResponse(payload: object, status = 200): Response {
+  return new Response(`${JSON.stringify(payload, null, 2)}\n`, {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+function combinedSignal(first: AbortSignal, second?: AbortSignal): AbortSignal {
+  return second ? AbortSignal.any([first, second]) : first;
+}
+
+export function createApp(options: GatewayOptions): Hono {
+  const app = new Hono();
+  const statusPath = join(options.toolRoot, "public", "build-status.json");
+  const runner = options.runWorker ?? runWorkerProcess;
+
+  app.get("/__health", (context) =>
     context.json({
       status: "ok",
-      workspace: "pdf-review-chat",
-      phase: "scaffold",
+      service: "pdf-review-gateway",
     }),
   );
+
+  app.get("/__build-status", async () => {
+    try {
+      const payload = JSON.parse(await readFile(statusPath, "utf8")) as object;
+      return jsonResponse(payload);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return jsonResponse({ status: "unknown", message: "No rebuild has run yet." });
+      }
+      return jsonResponse({ status: "failed", message: "Build status is unreadable." }, 500);
+    }
+  });
+
+  app.post("/__rebuild", async (context) => {
+    let result: WorkerRunResult;
+    try {
+      result = await runner({
+        command: defaultRebuildCommand(),
+        cwd: options.repoRoot,
+        signal: combinedSignal(context.req.raw.signal, options.shutdownSignal),
+        ...(options.workerTimeoutMs === undefined ? {} : { timeoutMs: options.workerTimeoutMs }),
+      });
+    } catch {
+      return jsonResponse(
+        {
+          status: "failed",
+          returncode: 1,
+          stdout: "",
+          stderr: "The rebuild worker could not be started.",
+          error: "worker_start_failed",
+        },
+        500,
+      );
+    }
+
+    if (result.aborted) {
+      return jsonResponse({ status: "cancelled", elapsed_ms: result.elapsedMs }, 499);
+    }
+    if (result.timedOut) {
+      return jsonResponse(
+        {
+          status: "failed",
+          elapsed_ms: result.elapsedMs,
+          returncode: result.returncode,
+          stdout: result.stdout.slice(-4_000),
+          stderr: result.stderr.slice(-4_000),
+          error: "worker_timeout",
+        },
+        504,
+      );
+    }
+    if (result.returncode === 0) {
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(result.stdout) as Record<string, unknown>;
+      } catch {
+        payload = { status: "ok", stdout: result.stdout };
+      }
+      payload.elapsed_ms = result.elapsedMs;
+      return jsonResponse(payload);
+    }
+    return jsonResponse(
+      {
+        status: "failed",
+        elapsed_ms: result.elapsedMs,
+        returncode: result.returncode,
+        stdout: result.stdout.slice(-4_000),
+        stderr: result.stderr.slice(-4_000),
+      },
+      500,
+    );
+  });
+
+  app.use("/public/*", serveStatic({ root: options.toolRoot }));
 
   return app;
 }

@@ -1,8 +1,8 @@
 # PDF Review chat workspace
 
-Isolated Node/TypeScript workspace for the contextual chat epic. It prepares a browser-only client bundle and a minimal Hono server build while the existing Python PDF Review server remains the default and fallback.
+Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and a Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python PDF Review server remains the default launcher and fallback.
 
-This scaffold does **not** add `/__chat`, proxy `/__rebuild`, load a provider key, or change `public/index.html`. Those integrations belong to later issues in epic #45.
+The gateway implements `/__health`, `/__build-status`, and `/__rebuild`. It does **not** add `/__chat`, load a provider key, change `public/index.html`, or replace any Python transformation.
 
 ## Requirements
 
@@ -37,9 +37,9 @@ pnpm build           # browser bundle + compiled server
 pnpm test            # build and Node tests
 pnpm check:registry  # require public registry routing with no credentials
 pnpm check:bundle    # reject secrets, React, and Node built-ins in the bundle
-pnpm smoke           # start the compiled server and probe its health endpoint
-pnpm check           # all workspace checks
-pnpm dev             # temporary isolated server on 127.0.0.1:8766
+pnpm smoke           # start the compiled gateway and probe its health endpoint
+pnpm check           # all isolated workspace checks
+pnpm dev             # Hono gateway on 127.0.0.1:8766; Python launcher remains default
 ```
 
 Repository-level aliases are available through the root `justfile`.
@@ -48,7 +48,7 @@ Repository-level aliases are available through the root `justfile`.
 
 The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an isolated pnpm store, and runs an unauthenticated frozen install followed by `pnpm check`. `NPM_CONFIG_USERCONFIG=/dev/null` proves that the build does not depend on credentials from the runner profile.
 
-The existing Python `just review-check` remains a separate gate. Both pipelines must pass on every epic commit.
+The existing Python `just review-check` remains a separate gate. CI also runs `just pdf-review-hono-smoke`, which compares static assets and build status against the Python fallback before performing one real rebuild through Hono. Both pipelines must pass on every epic commit.
 
 ## Outputs
 
@@ -56,7 +56,7 @@ The existing Python `just review-check` remains a separate gate. Both pipelines 
 - `tools/pdf-review/chat/dist/server/`: ignored compiled server output;
 - `tools/pdf-review/chat/dist/meta/client-meta.json`: ignored esbuild dependency metadata.
 
-The client bundle currently exposes `window.pdfReviewChatClient` but is not loaded by the viewer yet. The server exposes only `GET /__workspace-health`; the final unified gateway routes are deliberately deferred.
+The client bundle currently exposes `window.pdfReviewChatClient` but is not loaded by the viewer yet. Hono serves only `/public/*`, never the Python scripts or other tool internals. `GET /__health` is the supported gateway healthcheck; the temporary scaffold endpoint was removed.
 
 ## Isolation guarantees
 
@@ -65,5 +65,6 @@ The client bundle currently exposes `window.pdfReviewChatClient` but is not load
 - no replacement or mutation of Python workers;
 - no provider dependency or API key in browser code;
 - no React dependency;
-- no chat or rebuild route contract introduced by this scaffold;
+- no chat route or provider integration yet;
+- rebuild behavior delegates to the unchanged Python worker;
 - existing Python review commands continue to work without Node running.

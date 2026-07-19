@@ -49,7 +49,9 @@ jobs:
       - name: Verify review workflow
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: just review-check
+        run: |
+          just pdf-review-hono-smoke
+          just review-check
       - name: Verify annotation-export smoke fails on invalid fixture
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}

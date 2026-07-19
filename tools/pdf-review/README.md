@@ -59,9 +59,12 @@ just pdf-review-chat-install
 just pdf-review-chat-build
 just pdf-review-chat-check
 just pdf-review-chat-smoke
+just pdf-review-hono-smoke
 ```
 
 `tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials, but the viewer does not load it until the sidepanel integration issue.
+
+The Hono gateway already provides static `/public/*`, `GET /__health`, `GET /__build-status`, and `POST /__rebuild` on a test port. The Python launcher remains the default until the later launcher and cutover issues.
 
 ## Annotation export package
 
