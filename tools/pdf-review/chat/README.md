@@ -46,15 +46,20 @@ Repository-level aliases are available through the root `justfile`. For the supp
 
 ## Read-only review chat runtime
 
-Set both server-side environment variables to enable `POST /__chat`:
+The consuming application follows the repository's validated Hono example and injects the direct OpenAI provider. The supported launcher loads the root `.env` only into the Node process:
 
-```bash
-export AI_GATEWAY_API_KEY='...'
-export PDF_REVIEW_CHAT_MODEL='openai/gpt-5.4'
-pnpm --dir tools/pdf-review/chat dev
+```dotenv
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-4.1-mini
 ```
 
-Without `PDF_REVIEW_CHAT_MODEL`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle.
+Then run:
+
+```bash
+just pdf-review-hono
+```
+
+`OPENAI_MODEL` is optional and defaults to `gpt-4.1-mini`. Without `OPENAI_API_KEY`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle, HTTP errors, or launcher output. Direct `pnpm dev` usage does not load the repository `.env`; export the same variables in that shell when bypassing the launcher.
 
 Requests use the portable Chat SDK envelope:
 

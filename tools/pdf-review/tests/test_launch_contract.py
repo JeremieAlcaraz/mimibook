@@ -47,8 +47,16 @@ class LaunchContractTest(unittest.TestCase):
 
     def test_hono_workspace_reports_missing_tools_without_touching_python_fallback(self) -> None:
         with mock.patch.object(launch.shutil, "which", return_value=None):
-            with self.assertRaisesRegex(launch.LaunchError, "Node.js is required"):
+            with self.assertRaisesRegex(launch.LaunchError, "Node.js 22 or newer is required"):
                 launch.ensure_hono_workspace()
+
+    def test_hono_workspace_rejects_node_older_than_provider_requirement(self) -> None:
+        with (
+            mock.patch.object(launch.shutil, "which", return_value="/usr/bin/tool"),
+            mock.patch.object(launch, "node_major_version", return_value=20),
+            self.assertRaisesRegex(launch.LaunchError, "Node.js 22 or newer"),
+        ):
+            launch.ensure_hono_workspace()
 
     def test_hono_workspace_installs_when_needed_and_builds_expected_assets(self) -> None:
         with tempfile.TemporaryDirectory(prefix="pdf-review-launch-") as directory:
@@ -72,6 +80,7 @@ class LaunchContractTest(unittest.TestCase):
             with (
                 mock.patch.multiple(launch, CHAT_NODE_MODULES=node_modules, CHAT_BUNDLE=bundle, CHAT_SERVER=server),
                 mock.patch.object(launch.shutil, "which", return_value="/usr/bin/tool"),
+                mock.patch.object(launch, "node_major_version", return_value=22),
                 mock.patch.object(launch, "run_checked", side_effect=completed),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
@@ -94,6 +103,21 @@ class LaunchContractTest(unittest.TestCase):
         self.assertEqual(hono_command[0], "node")
         self.assertEqual(hono_env["PORT"], "9876")
         self.assertEqual(hono_env["PDF_REVIEW_REPO_ROOT"], str(launch.REPO_ROOT))
+
+    def test_only_hono_loads_the_root_env_file_without_reading_secret_values(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="pdf-review-env-") as directory:
+            root = Path(directory)
+            (root / ".env").write_text("OPENAI_API_KEY=hidden\nOPENAI_MODEL=gpt-fixture\n", encoding="utf-8")
+            server = root / "tools/pdf-review/chat/dist/server/server.js"
+            server.parent.mkdir(parents=True)
+            server.write_text("", encoding="utf-8")
+            with mock.patch.multiple(launch, REPO_ROOT=root, CHAT_SERVER=server):
+                hono_command, _ = launch.server_command("hono", "127.0.0.1", 8765)
+                python_command, _ = launch.server_command("python", "127.0.0.1", 8765)
+                self.assertTrue(launch.env_file_declares("OPENAI_API_KEY"))
+            self.assertIn("--env-file=.env", hono_command)
+            self.assertNotIn("hidden", " ".join(hono_command))
+            self.assertNotIn("--env-file=.env", python_command)
 
     def test_hono_opens_browser_only_after_healthcheck_and_stops_cleanly(self) -> None:
         process = FakeProcess()

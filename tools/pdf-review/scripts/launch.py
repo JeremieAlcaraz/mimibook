@@ -43,9 +43,19 @@ def run_checked(command: Sequence[str], label: str, env: dict[str, str] | None =
         raise LaunchError(f"{label} failed with code {result.returncode}{f': {diagnostic}' if diagnostic else '.'}")
 
 
+def node_major_version() -> int:
+    result = subprocess.run(["node", "--version"], text=True, capture_output=True, check=False)
+    try:
+        return int(result.stdout.strip().lstrip("v").split(".", 1)[0])
+    except (ValueError, IndexError) as exc:
+        raise LaunchError("Could not determine the installed Node.js version.") from exc
+
+
 def ensure_hono_workspace() -> None:
     if shutil.which("node") is None:
-        raise LaunchError("Node.js is required for the Hono launcher. Use --server python for the fallback.")
+        raise LaunchError("Node.js 22 or newer is required for the Hono launcher. Use --server python for the fallback.")
+    if node_major_version() < 22:
+        raise LaunchError("Node.js 22 or newer is required by the direct OpenAI provider. Use --server python for the fallback.")
     if shutil.which("pnpm") is None:
         raise LaunchError("pnpm is required for the Hono launcher. Use --server python for the fallback.")
     isolated_env = {**os.environ, "NPM_CONFIG_USERCONFIG": "/dev/null"}
@@ -129,11 +139,25 @@ def prepare_assets(pdf: Path | None, build: bool) -> dict[str, object]:
         raise LaunchError("PDF Review asset preparation returned invalid JSON.") from exc
 
 
+def env_file_declares(name: str) -> bool:
+    env_file = REPO_ROOT / ".env"
+    if not env_file.is_file():
+        return False
+    for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        if line and not line.startswith("#") and line.partition("=")[0].strip() == name:
+            return True
+    return False
+
+
 def server_command(server: str, host: str, port: int) -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ)
     if server == "hono":
         env.update({"HOST": host, "PORT": str(port), "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT)})
-        return ["node", str(CHAT_SERVER.relative_to(REPO_ROOT))], env
+        env_file_args = ["--env-file=.env"] if (REPO_ROOT / ".env").is_file() else []
+        return ["node", *env_file_args, str(CHAT_SERVER.relative_to(REPO_ROOT))], env
     return [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", host, "--port", str(port)], env
 
 
@@ -179,14 +203,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
         print(f"Starting {args.server.capitalize()} PDF Review at {url}")
         if args.server == "hono":
-            model = os.environ.get("PDF_REVIEW_CHAT_MODEL", "").strip()
-            has_gateway_key = bool(os.environ.get("AI_GATEWAY_API_KEY", "").strip())
-            if model and has_gateway_key:
-                print(f"Chat: enabled with {model}")
-            elif model:
-                print(f"Chat: model {model} configured; AI_GATEWAY_API_KEY is missing")
+            model = os.environ.get("OPENAI_MODEL", "").strip()
+            has_openai_key = bool(os.environ.get("OPENAI_API_KEY", "").strip()) or env_file_declares("OPENAI_API_KEY")
+            if has_openai_key:
+                model_label = model or ("OPENAI_MODEL from .env" if env_file_declares("OPENAI_MODEL") else "gpt-4.1-mini")
+                print(f"Chat: direct OpenAI enabled with {model_label}")
             else:
-                print("Chat: UI available; model not configured")
+                print("Chat: UI available; OPENAI_API_KEY is not configured")
         process = subprocess.Popen(
             command,
             cwd=REPO_ROOT,

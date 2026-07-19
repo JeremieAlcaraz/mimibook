@@ -68,7 +68,12 @@ def main() -> int:
     os.close(log_fd)
     log_path = Path(log_name)
     log = log_path.open("wb")
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    env = {
+        **os.environ,
+        "PYTHONUNBUFFERED": "1",
+        "OPENAI_API_KEY": "",
+        "OPENAI_MODEL": "",
+    }
     process = subprocess.Popen(
         [
             sys.executable,

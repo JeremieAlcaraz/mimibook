@@ -14,7 +14,7 @@ From the repository root:
 just pdf-review-hono
 ```
 
-This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, waits for `GET /__health`, and only then opens the viewer. `Ctrl-C` or `SIGTERM` stops the complete process tree.
+This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, loads the root `.env` only into Node, waits for `GET /__health`, and only then opens the viewer. It reuses `OPENAI_API_KEY` directly through `@ai-sdk/openai`; optional `OPENAI_MODEL` defaults to `gpt-4.1-mini` (see the tracked `.env.example`). `Ctrl-C` or `SIGTERM` stops the complete process tree.
 
 The stable Python fallback remains available until the cutover validation in #56:
 
