@@ -72,11 +72,10 @@ export async function runWorkerProcess(options: WorkerRunOptions): Promise<Worke
       aborted ||= reason === "abort";
       timedOut ||= reason === "timeout";
       killProcessTree(child.pid, "SIGTERM");
-      const forceKillTimer = setTimeout(
+      setTimeout(
         () => killProcessTree(child.pid, "SIGKILL"),
         options.terminateGraceMs ?? 1_000,
       );
-      forceKillTimer.unref();
     };
     const onAbort = () => terminate("abort");
     options.signal?.addEventListener("abort", onAbort, { once: true });

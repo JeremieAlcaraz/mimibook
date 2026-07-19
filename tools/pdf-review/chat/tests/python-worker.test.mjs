@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +49,7 @@ test("worker timeout terminates the process", async () => {
   assert.ok(result.elapsedMs < 2_000);
 });
 
-test("abort terminates the process tree without leaving the direct descendant", async (t) => {
+test("shutdown helper cannot exit before SIGKILL cleans a resistant descendant", async (t) => {
   if (process.platform === "win32") {
     t.skip("process-group assertion is POSIX-specific");
     return;
@@ -55,38 +57,25 @@ test("abort terminates the process tree without leaving the direct descendant", 
   const directory = await mkdtemp(join(tmpdir(), "pdf-review-worker-tree-"));
   const pidFile = join(directory, "child.pid");
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const source = `
-    const { spawn } = require("node:child_process");
-    const { writeFileSync } = require("node:fs");
-    const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: "ignore" });
-    writeFileSync(process.argv[1], String(child.pid));
-    setInterval(() => {}, 1000);
-  `;
-  const controller = new AbortController();
-  const promise = runWorkerProcess({
-    command: nodeCommand(source, [pidFile]),
-    cwd: process.cwd(),
-    signal: controller.signal,
-    terminateGraceMs: 50,
+
+  const helper = spawn(
+    process.execPath,
+    [new URL("./fixtures/worker-shutdown-helper.mjs", import.meta.url).pathname, pidFile],
+    { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let stderr = "";
+  helper.stderr.setEncoding("utf8");
+  helper.stderr.on("data", (chunk) => {
+    stderr += chunk;
   });
+  const [code] = await once(helper, "exit");
+  assert.equal(code, 0, stderr);
 
-  let childPid;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      childPid = Number.parseInt(await readFile(pidFile, "utf8"), 10);
-      break;
-    } catch {
-      await delay(10);
-    }
-  }
+  const childPid = Number.parseInt(await readFile(pidFile, "utf8"), 10);
   assert.ok(Number.isSafeInteger(childPid), "descendant PID was not reported");
-  controller.abort();
-  const result = await promise;
-  assert.equal(result.aborted, true);
-
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (!(await processIsRunning(childPid))) return;
     await delay(10);
   }
-  assert.fail(`descendant process ${childPid} remained alive`);
+  assert.fail(`descendant process ${childPid} remained alive after the shutdown helper exited`);
 });
