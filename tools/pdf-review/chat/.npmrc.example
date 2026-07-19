@@ -1,0 +1,6 @@
+# Copy this file to a trusted user-level location outside the repository, then
+# run pnpm with NPM_CONFIG_USERCONFIG pointing to that copy. Do not rename it to
+# a project-level .npmrc and never replace the placeholder in a committed file.
+@jeremie:registry=http://host.tailnet.example:3000/api/packages/jeremiealcaraz/npm/
+//host.tailnet.example:3000/api/packages/jeremiealcaraz/npm/:_authToken=${GITEA_NPM_TOKEN}
+always-auth=true

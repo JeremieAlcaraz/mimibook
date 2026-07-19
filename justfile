@@ -18,6 +18,21 @@ pdf-review:
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py
 
+pdf-review-chat-install:
+	pnpm --dir tools/pdf-review/chat install --frozen-lockfile
+
+pdf-review-chat-build:
+	pnpm --dir tools/pdf-review/chat build
+
+pdf-review-chat-check:
+	pnpm --dir tools/pdf-review/chat check
+
+pdf-review-chat-smoke:
+	pnpm --dir tools/pdf-review/chat smoke
+
+pdf-review-chat-dev:
+	pnpm --dir tools/pdf-review/chat dev
+
 pdf-review-handoff batch:
 	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
 

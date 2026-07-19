@@ -48,6 +48,21 @@ just pdf-review-contracts
 
 Any replacement gateway must pass equivalent contracts and the complete review smoke suite before the launcher defaults change.
 
+## Isolated Node chat workspace
+
+The contextual chat epic uses a standalone pnpm/TypeScript workspace under [`chat/`](chat/). It builds a framework-neutral browser bundle and a minimal Hono server without changing the Python fallback, loading chat in the viewer, or requiring Node for the existing review workflow.
+
+Registry authentication, exact dependency pins, commands, outputs, and isolation guarantees are documented in [`chat/README.md`](chat/README.md). Common commands from the repository root are:
+
+```bash
+just pdf-review-chat-install
+just pdf-review-chat-build
+just pdf-review-chat-check
+just pdf-review-chat-smoke
+```
+
+`tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials, but the viewer does not load it until the sidepanel integration issue.
+
 ## Annotation export package
 
 Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:

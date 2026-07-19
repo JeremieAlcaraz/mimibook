@@ -2,6 +2,10 @@ build/
 out/
 __pycache__/
 scripts/__pycache__/
+chat/node_modules/
+chat/dist/
+chat/.npmrc.local
 public/book.pdf
 public/source-map.json
 public/build-status.json
+public/chat-client.js
