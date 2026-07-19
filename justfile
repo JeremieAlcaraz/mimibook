@@ -12,8 +12,15 @@ review: pdf-review
 
 review-check: check pdf-review-smoke
 
+# Stable fallback remains Python until the explicit Hono cutover validation in #56.
 pdf-review:
-	python3 tools/pdf-review/scripts/launch.py --build
+	python3 tools/pdf-review/scripts/launch.py --build --server python
+
+pdf-review-python:
+	python3 tools/pdf-review/scripts/launch.py --build --server python
+
+pdf-review-hono:
+	python3 tools/pdf-review/scripts/launch.py --build --server hono
 
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py
@@ -31,8 +38,9 @@ pdf-review-chat-smoke:
 	pnpm --dir tools/pdf-review/chat smoke
 
 pdf-review-hono-smoke:
-	pnpm --dir tools/pdf-review/chat build:server
+	pnpm --dir tools/pdf-review/chat build
 	python3 tools/pdf-review/scripts/hono_gateway_smoke_check.py
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py
 
 pdf-review-chat-dev:
 	pnpm --dir tools/pdf-review/chat dev

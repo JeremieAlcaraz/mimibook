@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Smoke-test the supported Hono launcher, rebuild route, and process cleanup."""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+TOOL_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PDF = TOOL_ROOT / "public" / "book.pdf"
+SOURCE_MAP = TOOL_ROOT / "public" / "source-map.json"
+BUILD_STATUS = TOOL_ROOT / "public" / "build-status.json"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def request(url: str, method: str = "GET", timeout: float = 180.0) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=b"" if method != "GET" else None, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:  # noqa: S310 - local smoke URL
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+def wait_ready(url: str, process: subprocess.Popen[bytes], timeout: float = 120.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"launcher exited before readiness with code {process.returncode}")
+        try:
+            if request(url, timeout=1)[0] == 200:
+                return
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"timed out waiting for {url}")
+
+
+def read_bytes(path: Path) -> bytes | None:
+    return path.read_bytes() if path.exists() else None
+
+
+def restore(path: Path, content: bytes | None) -> None:
+    if content is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def main() -> int:
+    original = {path: read_bytes(path) for path in (PDF, SOURCE_MAP, BUILD_STATUS)}
+    port = free_port()
+    log_fd, log_name = tempfile.mkstemp(prefix="pdf-review-launcher-", suffix=".log")
+    os.close(log_fd)
+    log_path = Path(log_name)
+    log = log_path.open("wb")
+    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "tools/pdf-review/scripts/launch.py",
+            "--server",
+            "hono",
+            "--build",
+            "--skip-chat-build",
+            "--no-open",
+            "--port",
+            str(port),
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    base = f"http://127.0.0.1:{port}"
+    try:
+        wait_ready(f"{base}/__health", process)
+        status, html = request(f"{base}/public/index.html")
+        if status != 200 or b"Annotation" not in html or b"chatPanel" not in html:
+            raise RuntimeError("launcher did not serve the integrated Annotation/Chat viewer")
+        chat_status, chat_body = request(f"{base}/__chat", method="POST")
+        chat_payload = json.loads(chat_body)
+        if chat_status != 503 or chat_payload.get("error", {}).get("code") != "chat_unavailable":
+            raise RuntimeError(f"unconfigured launcher chat boundary is unsafe: HTTP {chat_status} {chat_payload}")
+        rebuild_status, rebuild_body = request(f"{base}/__rebuild", method="POST")
+        rebuild = json.loads(rebuild_body)
+        if rebuild_status != 200 or rebuild.get("status") != "ok":
+            raise RuntimeError(f"launcher rebuild failed: HTTP {rebuild_status} {rebuild}")
+
+        process.terminate()
+        process.wait(timeout=15)
+        if process.returncode != 0:
+            raise RuntimeError(f"launcher shutdown returned {process.returncode}")
+        try:
+            request(f"{base}/__health", timeout=1)
+            raise RuntimeError("Hono child still answered after launcher shutdown")
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
+
+        print("PASS PDF Review Hono launcher smoke")
+        print("✓ one launcher process prepared assets and served the integrated viewer")
+        print("✓ unconfigured Chat returned a safe 503")
+        print("✓ viewer rebuild succeeded through Hono")
+        print("✓ SIGTERM stopped the launcher and Hono child without an orphan")
+        return 0
+    except Exception as exc:  # noqa: BLE001 - smoke reports complete context
+        print(f"FAIL PDF Review Hono launcher smoke: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        log.close()
+        if process.returncode not in (0, None):
+            print(log_path.read_text(encoding="utf-8", errors="replace"), file=sys.stderr)
+        log_path.unlink(missing_ok=True)
+        for path, content in original.items():
+            restore(path, content)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -11,15 +11,22 @@ It is the viewer in the active review workflow. See [`book/project/workflows.md`
 From the repository root:
 
 ```bash
-just pdf-review
+just pdf-review-hono
 ```
 
-This command builds the canonical reader PDF into `tools/pdf-review/public/book.pdf`, builds `tools/pdf-review/public/source-map.json` from `book/publication/chapters.txt`, starts the local server, and prints the viewer URL.
+This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, waits for `GET /__health`, and only then opens the viewer. `Ctrl-C` or `SIGTERM` stops the complete process tree.
 
-To review a specific existing PDF instead, run:
+The stable Python fallback remains available until the cutover validation in #56:
 
 ```bash
-python3 tools/pdf-review/scripts/launch.py --pdf releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
+just pdf-review          # current stable default: Python
+just pdf-review-python   # explicit Python fallback
+```
+
+To review a specific existing PDF, choose the server explicitly:
+
+```bash
+python3 tools/pdf-review/scripts/launch.py --server hono --pdf releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
 ```
 
 ## Runtime assets
@@ -50,7 +57,7 @@ Any replacement gateway must pass equivalent contracts and the complete review s
 
 ## Isolated Node chat workspace
 
-The contextual chat epic uses a standalone pnpm/TypeScript workspace under [`chat/`](chat/). It builds a framework-neutral browser bundle and a minimal Hono server without changing the Python fallback, loading chat in the viewer, or requiring Node for the existing review workflow.
+The contextual chat epic uses a standalone pnpm/TypeScript workspace under [`chat/`](chat/). It builds a framework-neutral browser bundle and Hono server while keeping Node entirely optional for the explicit Python fallback.
 
 Registry authentication, exact dependency pins, commands, outputs, and isolation guarantees are documented in [`chat/README.md`](chat/README.md). Common commands from the repository root are:
 
@@ -62,9 +69,9 @@ just pdf-review-chat-smoke
 just pdf-review-hono-smoke
 ```
 
-`tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials, but the viewer does not load it until the sidepanel integration issue.
+`tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials and is loaded lazily when the Chat tab opens.
 
-The Hono gateway already provides static `/public/*`, `GET /__health`, `GET /__build-status`, and `POST /__rebuild` on a test port. The Python launcher remains the default until the later launcher and cutover issues.
+The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, and the separately configured `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown. Python remains the default until the explicit cutover validation in #56.
 
 ## Visible reading context
 

@@ -1,6 +1,6 @@
 # PDF Review chat workspace
 
-Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and a Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python PDF Review server remains the default launcher and fallback.
+Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and a Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The root launcher now supports Hono in one command while the existing Python server remains the default fallback until cutover validation.
 
 The gateway implements `/__health`, `/__build-status`, `/__rebuild`, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
 
@@ -42,7 +42,7 @@ pnpm check           # all isolated workspace checks
 pnpm dev             # Hono gateway on 127.0.0.1:8766; Python launcher remains default
 ```
 
-Repository-level aliases are available through the root `justfile`.
+Repository-level aliases are available through the root `justfile`. For the supported integrated launcher use `just pdf-review-hono`; it installs this workspace on first use, builds both outputs, waits for gateway health, opens the viewer, and owns process cleanup. `just pdf-review-python` bypasses Node completely.
 
 ## Read-only review chat runtime
 
