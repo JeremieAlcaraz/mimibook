@@ -28,7 +28,7 @@ pdf-review-contracts:
 	python3 -m unittest discover -s tools/pdf-review/tests -p 'test_*.py'
 
 pdf-review-smoke: pdf-review-contracts
-	python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
+	python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py --keep-artifacts
 	python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
 	python3 tools/pdf-review/scripts/reliability_smoke_check.py
 	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
