@@ -9,6 +9,20 @@ import { runWorkerProcess } from "../dist/server/python-worker.js";
 
 const nodeCommand = (source, args = []) => ({ executable: process.execPath, args: ["-e", source, ...args] });
 
+async function processIsRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    if (process.platform === "linux") {
+      const fields = (await readFile(`/proc/${pid}/stat`, "utf8")).split(" ");
+      if (fields[2] === "Z") return false;
+    }
+    return true;
+  } catch (error) {
+    if (error.code === "ESRCH" || error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 test("worker captures stdout, stderr, return code, and cwd", async () => {
   const result = await runWorkerProcess({
     command: nodeCommand('console.log(process.cwd()); console.error("warning")'),
@@ -44,7 +58,7 @@ test("abort terminates the process tree without leaving the direct descendant", 
   const source = `
     const { spawn } = require("node:child_process");
     const { writeFileSync } = require("node:fs");
-    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: "ignore" });
     writeFileSync(process.argv[1], String(child.pid));
     setInterval(() => {}, 1000);
   `;
@@ -71,13 +85,8 @@ test("abort terminates the process tree without leaving the direct descendant", 
   assert.equal(result.aborted, true);
 
   for (let attempt = 0; attempt < 100; attempt += 1) {
-    try {
-      process.kill(childPid, 0);
-      await delay(10);
-    } catch (error) {
-      if (error.code === "ESRCH") return;
-      throw error;
-    }
+    if (!(await processIsRunning(childPid))) return;
+    await delay(10);
   }
   assert.fail(`descendant process ${childPid} remained alive`);
 });

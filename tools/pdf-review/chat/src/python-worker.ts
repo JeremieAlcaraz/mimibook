@@ -56,7 +56,6 @@ export async function runWorkerProcess(options: WorkerRunOptions): Promise<Worke
     let stderr = "";
     let aborted = false;
     let timedOut = false;
-    let forceKillTimer: NodeJS.Timeout | undefined;
     let timeoutTimer: NodeJS.Timeout | undefined;
 
     child.stdout.setEncoding("utf8");
@@ -73,7 +72,10 @@ export async function runWorkerProcess(options: WorkerRunOptions): Promise<Worke
       aborted ||= reason === "abort";
       timedOut ||= reason === "timeout";
       killProcessTree(child.pid, "SIGTERM");
-      forceKillTimer = setTimeout(() => killProcessTree(child.pid, "SIGKILL"), options.terminateGraceMs ?? 1_000);
+      const forceKillTimer = setTimeout(
+        () => killProcessTree(child.pid, "SIGKILL"),
+        options.terminateGraceMs ?? 1_000,
+      );
       forceKillTimer.unref();
     };
     const onAbort = () => terminate("abort");
@@ -87,7 +89,6 @@ export async function runWorkerProcess(options: WorkerRunOptions): Promise<Worke
     child.once("close", (code, signal) => {
       options.signal?.removeEventListener("abort", onAbort);
       if (timeoutTimer) clearTimeout(timeoutTimer);
-      if (forceKillTimer) clearTimeout(forceKillTimer);
       const fallbackCode = signal === "SIGKILL" || signal === "SIGTERM" ? 143 : 1;
       resolve({
         returncode: code ?? fallbackCode,
