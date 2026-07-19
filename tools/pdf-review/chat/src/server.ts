@@ -4,8 +4,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { serve } from "@hono/node-server";
+import { gateway } from "ai";
 
 import { createApp } from "./app.js";
+import { createPdfReviewChatHandler } from "./runtime.js";
 
 function findRepoRoot(start: string): string {
   let candidate = resolve(start);
@@ -26,6 +28,10 @@ const toolRoot = join(repoRoot, "tools", "pdf-review");
 const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
   ? Number.parseInt(process.env.PDF_REVIEW_WORKER_TIMEOUT_MS, 10)
   : undefined;
+const chatModelId = process.env.PDF_REVIEW_CHAT_MODEL?.trim();
+const chatHandler = chatModelId
+  ? createPdfReviewChatHandler({ repoRoot, model: gateway(chatModelId) })
+  : undefined;
 
 if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) {
   throw new Error(`Invalid PORT: ${process.env.PORT ?? "8766"}`);
@@ -45,6 +51,7 @@ const server = serve(
       toolRoot,
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
+      ...(chatHandler === undefined ? {} : { chatHandler }),
     }).fetch,
     hostname: host,
     port,

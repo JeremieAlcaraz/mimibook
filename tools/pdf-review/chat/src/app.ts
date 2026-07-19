@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { serveStatic } from "@hono/node-server/serve-static";
+import { createHonoChatHandler } from "@jeremie/chat-hono";
+import type { ChatHttpHandler } from "@jeremie/chat-http";
 import { Hono } from "hono";
 
 import {
@@ -17,6 +19,7 @@ export interface GatewayOptions {
   workerTimeoutMs?: number;
   shutdownSignal?: AbortSignal;
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
+  chatHandler?: ChatHttpHandler;
 }
 
 function jsonResponse(payload: object, status = 200): Response {
@@ -34,6 +37,11 @@ export function createApp(options: GatewayOptions): Hono {
   const app = new Hono();
   const statusPath = join(options.toolRoot, "public", "build-status.json");
   const runner = options.runWorker ?? runWorkerProcess;
+  const chatHandler = options.chatHandler && options.shutdownSignal
+    ? (request: Request) => options.chatHandler!(new Request(request, {
+        signal: combinedSignal(request.signal, options.shutdownSignal),
+      }))
+    : options.chatHandler;
 
   app.get("/__health", (context) =>
     context.json({
@@ -53,6 +61,13 @@ export function createApp(options: GatewayOptions): Hono {
       return jsonResponse({ status: "failed", message: "Build status is unreadable." }, 500);
     }
   });
+
+  app.post(
+    "/__chat",
+    chatHandler
+      ? createHonoChatHandler(chatHandler)
+      : (context) => context.json({ error: { code: "chat_unavailable", message: "The review chat is not configured." } }, 503),
+  );
 
   app.post("/__rebuild", async (context) => {
     let result: WorkerRunResult;

@@ -36,7 +36,47 @@ test("health and unknown routes are explicit", async (t) => {
   const health = await app.request("http://localhost/__health");
   assert.deepEqual(await health.json(), { status: "ok", service: "pdf-review-gateway" });
   assert.equal((await app.request("http://localhost/__workspace-health")).status, 404);
-  assert.equal((await app.request("http://localhost/__chat", { method: "POST" })).status, 404);
+  const unavailable = await app.request("http://localhost/__chat", { method: "POST" });
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).error.code, "chat_unavailable");
+});
+
+test("chat route delegates the untouched Web request to the portable handler", async (t) => {
+  const paths = await fixture(t);
+  let received;
+  const app = createApp({
+    ...paths,
+    chatHandler: async (request) => {
+      received = request;
+      return new Response("stream", { headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const response = await app.request("http://localhost/__chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-request-id": "review-53" },
+    body: JSON.stringify({ resource: {}, messages: [] }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "stream");
+  assert.equal(received.headers.get("x-request-id"), "review-53");
+});
+
+test("gateway shutdown cancellation reaches the chat handler", async (t) => {
+  const paths = await fixture(t);
+  const shutdown = new AbortController();
+  let receivedSignal;
+  const app = createApp({
+    ...paths,
+    shutdownSignal: shutdown.signal,
+    chatHandler: async (request) => {
+      receivedSignal = request.signal;
+      return new Response("stream");
+    },
+  });
+  const response = await app.request("http://localhost/__chat", { method: "POST" });
+  assert.equal(response.status, 200);
+  shutdown.abort();
+  assert.equal(receivedSignal.aborted, true);
 });
 
 test("static serving is limited to public assets and ignores cache-busting queries", async (t) => {

@@ -2,7 +2,7 @@
 
 Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and a Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python PDF Review server remains the default launcher and fallback.
 
-The gateway implements `/__health`, `/__build-status`, and `/__rebuild`. It does **not** add `/__chat`, load a provider key, change `public/index.html`, or replace any Python transformation.
+The gateway implements `/__health`, `/__build-status`, `/__rebuild`, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
 
 ## Requirements
 
@@ -44,6 +44,36 @@ pnpm dev             # Hono gateway on 127.0.0.1:8766; Python launcher remains d
 
 Repository-level aliases are available through the root `justfile`.
 
+## Read-only review chat runtime
+
+Set both server-side environment variables to enable `POST /__chat`:
+
+```bash
+export AI_GATEWAY_API_KEY='...'
+export PDF_REVIEW_CHAT_MODEL='openai/gpt-5.4'
+pnpm --dir tools/pdf-review/chat dev
+```
+
+Without `PDF_REVIEW_CHAT_MODEL`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle.
+
+Requests use the portable Chat SDK envelope:
+
+```json
+{
+  "resource": {
+    "pageNumber": 42,
+    "visibleText": "Bounded PDF text",
+    "selectedText": "Optional bounded selection",
+    "sourceBlockIds": ["chapter-04-b0012"]
+  },
+  "messages": [
+    {"id": "question-1", "role": "user", "parts": [{"type": "text", "text": "Ce passage est-il clair ?"}]}
+  ]
+}
+```
+
+The server bounds the resource, resolves IDs through `public/source-map.json`, reloads the corresponding Markdown lines, and injects canonical review-phase and voice constraints. The adapter exposes an empty tool set: it can advise, but cannot edit, patch, rebuild, or execute commands.
+
 ## Continuous integration
 
 The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an isolated pnpm store, and runs an unauthenticated frozen install followed by `pnpm check`. `NPM_CONFIG_USERCONFIG=/dev/null` proves that the build does not depend on credentials from the runner profile.
@@ -63,8 +93,10 @@ The client bundle currently exposes `window.pdfReviewChatClient` but is not load
 - no root Node workspace;
 - no changes to the manuscript or publication pipeline;
 - no replacement or mutation of Python workers;
-- no provider dependency or API key in browser code;
+- no provider API key in browser code;
 - no React dependency;
-- no chat route or provider integration yet;
+- the chat route is read-only and unavailable until a server-side model is configured;
+- validated block IDs are resolved to canonical Markdown server-side;
+- the chat adapter exposes no tools;
 - rebuild behavior delegates to the unchanged Python worker;
 - existing Python review commands continue to work without Node running.
