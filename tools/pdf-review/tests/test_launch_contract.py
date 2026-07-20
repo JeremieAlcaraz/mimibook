@@ -39,9 +39,9 @@ class FakeProcess:
 
 
 class LaunchContractTest(unittest.TestCase):
-    def test_python_remains_default_and_hono_is_explicit(self) -> None:
-        self.assertEqual(launch.parse_args([]).server, "python")
-        self.assertEqual(launch.parse_args(["--server", "hono"]).server, "hono")
+    def test_hono_is_default_and_python_remains_explicit_rollback(self) -> None:
+        self.assertEqual(launch.parse_args([]).server, "hono")
+        self.assertEqual(launch.parse_args(["--server", "python"]).server, "python")
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             launch.parse_args(["--port", "0"])
 

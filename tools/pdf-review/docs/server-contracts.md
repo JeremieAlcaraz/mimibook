@@ -183,17 +183,25 @@ Intentional differences are explicit:
 - A cancelled request maps to `499`; an explicitly configured worker timeout maps to `504` with `error: worker_timeout`.
 - Unknown route bodies may differ, but their status remains `404`.
 
-The launcher still starts `dev_server.py`. Hono remains a test-port implementation until issues #55 and #56 authorize the cutover.
+The cutover is complete: `just pdf-review` and the launcher's default `--server` use Hono. `just pdf-review-hono` is the explicit equivalent. The canonical Python transformations remain unchanged behind Hono.
 
-## Hono parity and rollback gate
+## Hono rollback contract
 
-Before changing the launcher default from Python to Hono:
+The validated rollback is intentionally simple:
 
-1. Run the isolated contracts against the Python reference.
-2. Run equivalent requests against Hono and record any intentional differences.
-3. Run `just review-check` through Hono.
-4. Keep `dev_server.py` and a documented launcher switch available.
-5. If Hono fails startup, rebuild, status polling, static loading, or browser readiness, stop it and launch the Python server with the command above.
-6. Do not remove a Python worker in the initial migration; Hono orchestrates the existing scripts.
+```bash
+just pdf-review-python
+# or
+python3 tools/pdf-review/scripts/launch.py --build --server python
+```
 
-The cutover and final non-regression proof belong to issues #55 and #56. This document is the baseline those issues must satisfy.
+The cutover proof is reproducible:
+
+1. `just pdf-review-contracts` freezes the Python HTTP/worker reference.
+2. `just pdf-review-hono-smoke` compares Python and Hono, exercises both launcher lifecycles, and streams a canonical-context Chat response through a mock model.
+3. `just review-check` runs the Hono rebuild/viewer loop, browser reliability, annotation export, and AI handoff.
+4. CI verifies that intentionally invalid annotation and cutover fixtures fail.
+5. The Python server requires no Node installation and remains covered by an actual launcher/rebuild smoke.
+6. Hono continues to orchestrate the existing Python workers; the cutover did not replace the publication or Markdown transformation pipeline.
+
+If Hono fails startup, rebuild, status polling, static loading, Chat configuration, or browser readiness, stop it and run `just pdf-review-python`. Do not delete `dev_server.py` while this rollback contract is active.

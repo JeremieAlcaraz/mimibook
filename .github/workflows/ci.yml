@@ -49,10 +49,8 @@ jobs:
       - name: Verify review workflow
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: |
-          just pdf-review-hono-smoke
-          just review-check
-      - name: Verify annotation-export smoke fails on invalid fixture
+        run: just review-check
+      - name: Verify negative smoke fixtures fail as expected
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: |
@@ -61,3 +59,8 @@ jobs:
             exit 1
           fi
           echo "Invalid annotation-export fixture failed as expected."
+          if node tools/pdf-review/chat/scripts/cutover-smoke.mjs --inject-failure; then
+            echo "Expected the invalid Hono cutover fixture to fail." >&2
+            exit 1
+          fi
+          echo "Invalid Hono cutover fixture failed as expected."

@@ -1,6 +1,6 @@
 # PDF Review chat workspace
 
-Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and a Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The root launcher now supports Hono in one command while the existing Python server remains the default fallback until cutover validation.
+Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and the default Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python server remains available through the explicit rollback command.
 
 The gateway implements `/__health`, `/__build-status`, `/__rebuild`, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
 
@@ -39,10 +39,10 @@ pnpm check:registry  # require public registry routing with no credentials
 pnpm check:bundle    # reject secrets, React, and Node built-ins in the bundle
 pnpm smoke           # start the compiled gateway and probe its health endpoint
 pnpm check           # all isolated workspace checks
-pnpm dev             # Hono gateway on 127.0.0.1:8766; Python launcher remains default
+pnpm dev             # Hono gateway on 127.0.0.1:8766
 ```
 
-Repository-level aliases are available through the root `justfile`. For the supported integrated launcher use `just pdf-review-hono`; it installs this workspace on first use, builds both outputs, waits for gateway health, opens the viewer, and owns process cleanup. `just pdf-review-python` bypasses Node completely.
+Repository-level aliases are available through the root `justfile`. The supported integrated launcher is `just pdf-review` (`just pdf-review-hono` is the explicit equivalent); it installs this workspace on first use, builds both outputs, waits for gateway health, opens the viewer, and owns process cleanup. `just pdf-review-python` bypasses Node completely for rollback.
 
 ## Read-only review chat runtime
 
@@ -83,7 +83,7 @@ The server bounds the resource, resolves IDs through `public/source-map.json`, r
 
 The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an isolated pnpm store, and runs an unauthenticated frozen install followed by `pnpm check`. `NPM_CONFIG_USERCONFIG=/dev/null` proves that the build does not depend on credentials from the runner profile.
 
-The existing Python `just review-check` remains a separate gate. CI also runs `just pdf-review-hono-smoke`, which compares static assets and build status against the Python fallback before performing one real rebuild through Hono. Both pipelines must pass on every epic commit.
+`just review-check` now includes the Hono/Python parity smoke, both launcher paths, a contextual mock-model cutover smoke, the real rebuild/browser/annotation checks, and the handoff checks. CI also proves that intentionally corrupted annotation and cutover fixtures fail as expected.
 
 ## Outputs
 

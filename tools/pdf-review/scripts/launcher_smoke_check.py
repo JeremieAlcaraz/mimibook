@@ -2,6 +2,7 @@
 """Smoke-test the supported Hono launcher, rebuild route, and process cleanup."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import socket
@@ -62,6 +63,9 @@ def restore(path: Path, content: bytes | None) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Smoke-test a supported PDF Review launcher path.")
+    parser.add_argument("--server", choices=("hono", "python"), default="hono")
+    args = parser.parse_args()
     original = {path: read_bytes(path) for path in (PDF, SOURCE_MAP, BUILD_STATUS)}
     port = free_port()
     log_fd, log_name = tempfile.mkstemp(prefix="pdf-review-launcher-", suffix=".log")
@@ -74,18 +78,20 @@ def main() -> int:
         "OPENAI_API_KEY": "",
         "OPENAI_MODEL": "",
     }
+    launch_command = [
+        sys.executable,
+        "tools/pdf-review/scripts/launch.py",
+        "--build",
+        "--no-open",
+        "--port",
+        str(port),
+    ]
+    if args.server == "hono":
+        launch_command.append("--skip-chat-build")
+    else:
+        launch_command.extend(["--server", "python"])
     process = subprocess.Popen(
-        [
-            sys.executable,
-            "tools/pdf-review/scripts/launch.py",
-            "--server",
-            "hono",
-            "--build",
-            "--skip-chat-build",
-            "--no-open",
-            "--port",
-            str(port),
-        ],
+        launch_command,
         cwd=REPO_ROOT,
         env=env,
         stdout=log,
@@ -93,14 +99,16 @@ def main() -> int:
     )
     base = f"http://127.0.0.1:{port}"
     try:
-        wait_ready(f"{base}/__health", process)
+        readiness_url = f"{base}/__health" if args.server == "hono" else f"{base}/public/index.html"
+        wait_ready(readiness_url, process)
         status, html = request(f"{base}/public/index.html")
         if status != 200 or b"Annotation" not in html or b"chatPanel" not in html:
             raise RuntimeError("launcher did not serve the integrated Annotation/Chat viewer")
-        chat_status, chat_body = request(f"{base}/__chat", method="POST")
-        chat_payload = json.loads(chat_body)
-        if chat_status != 503 or chat_payload.get("error", {}).get("code") != "chat_unavailable":
-            raise RuntimeError(f"unconfigured launcher chat boundary is unsafe: HTTP {chat_status} {chat_payload}")
+        if args.server == "hono":
+            chat_status, chat_body = request(f"{base}/__chat", method="POST")
+            chat_payload = json.loads(chat_body)
+            if chat_status != 503 or chat_payload.get("error", {}).get("code") != "chat_unavailable":
+                raise RuntimeError(f"unconfigured launcher chat boundary is unsafe: HTTP {chat_status} {chat_payload}")
         rebuild_status, rebuild_body = request(f"{base}/__rebuild", method="POST")
         rebuild = json.loads(rebuild_body)
         if rebuild_status != 200 or rebuild.get("status") != "ok":
@@ -111,19 +119,20 @@ def main() -> int:
         if process.returncode != 0:
             raise RuntimeError(f"launcher shutdown returned {process.returncode}")
         try:
-            request(f"{base}/__health", timeout=1)
-            raise RuntimeError("Hono child still answered after launcher shutdown")
+            request(readiness_url, timeout=1)
+            raise RuntimeError(f"{args.server} child still answered after launcher shutdown")
         except (urllib.error.URLError, TimeoutError, OSError):
             pass
 
-        print("PASS PDF Review Hono launcher smoke")
+        print(f"PASS PDF Review {args.server} launcher smoke")
         print("✓ one launcher process prepared assets and served the integrated viewer")
-        print("✓ unconfigured Chat returned a safe 503")
-        print("✓ viewer rebuild succeeded through Hono")
-        print("✓ SIGTERM stopped the launcher and Hono child without an orphan")
+        if args.server == "hono":
+            print("✓ unconfigured Chat returned a safe 503")
+        print(f"✓ viewer rebuild succeeded through {args.server}")
+        print(f"✓ SIGTERM stopped the launcher and {args.server} child without an orphan")
         return 0
     except Exception as exc:  # noqa: BLE001 - smoke reports complete context
-        print(f"FAIL PDF Review Hono launcher smoke: {exc}", file=sys.stderr)
+        print(f"FAIL PDF Review {args.server} launcher smoke: {exc}", file=sys.stderr)
         return 1
     finally:
         if process.poll() is None:

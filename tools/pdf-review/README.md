@@ -11,16 +11,15 @@ It is the viewer in the active review workflow. See [`book/project/workflows.md`
 From the repository root:
 
 ```bash
-just pdf-review-hono
+just pdf-review
 ```
 
-This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, loads the root `.env` only into Node, waits for `GET /__health`, and only then opens the viewer. It reuses `OPENAI_API_KEY` directly through `@ai-sdk/openai`; optional `OPENAI_MODEL` defaults to `gpt-4.1-mini` (see the tracked `.env.example`). `Ctrl-C` or `SIGTERM` stops the complete process tree.
+Hono is the validated default. The equivalent explicit command is `just pdf-review-hono`. This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, loads the root `.env` only into Node, waits for `GET /__health`, and only then opens the viewer. It reuses `OPENAI_API_KEY` directly through `@ai-sdk/openai`; optional `OPENAI_MODEL` defaults to `gpt-4.1-mini` (see the tracked `.env.example`). `Ctrl-C` or `SIGTERM` stops the complete process tree.
 
-The stable Python fallback remains available until the cutover validation in #56:
+The Python server remains available as the documented rollback:
 
 ```bash
-just pdf-review          # current stable default: Python
-just pdf-review-python   # explicit Python fallback
+just pdf-review-python
 ```
 
 To review a specific existing PDF, choose the server explicitly:
@@ -53,7 +52,7 @@ The frozen HTTP, static-serving, worker-process, error, and rollback baseline fo
 just pdf-review-contracts
 ```
 
-Any replacement gateway must pass equivalent contracts and the complete review smoke suite before the launcher defaults change.
+Hono passed the equivalent contracts and complete review smoke suite before becoming the launcher default. The Python reference remains covered as the rollback baseline.
 
 ## Isolated Node chat workspace
 
@@ -71,7 +70,7 @@ just pdf-review-hono-smoke
 
 `tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials and is loaded lazily when the Chat tab opens.
 
-The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, and the separately configured `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown. Python remains the default until the explicit cutover validation in #56.
+The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, and the separately configured `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown. Hono is the default; `just pdf-review-python` is the rollback.
 
 ## Visible reading context
 

@@ -165,7 +165,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Launch PDF Review against the latest produced reader PDF.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--server", choices=("python", "hono"), default="python", help="Server boundary. Python remains the default fallback until cutover validation.")
+    parser.add_argument("--server", choices=("python", "hono"), default="hono", help="Server boundary. Hono is the validated default; Python remains the explicit rollback.")
     parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
     parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool before launching.")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")

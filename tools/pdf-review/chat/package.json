@@ -19,6 +19,7 @@
     "check:bundle": "node scripts/check-browser-bundle.mjs",
     "check:registry": "node scripts/check-registry-config.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "smoke:cutover": "pnpm run build:server && node scripts/cutover-smoke.mjs",
     "check": "pnpm run check:registry && pnpm run typecheck && pnpm run test && pnpm run check:bundle && pnpm run smoke"
   },
   "dependencies": {
