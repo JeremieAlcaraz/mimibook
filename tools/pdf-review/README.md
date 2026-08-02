@@ -78,6 +78,8 @@ The viewer tracks the principally visible PDF page and displays a small context 
 
 The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that will accompany the next message, streams responses through the framework-neutral browser client, and provides Stop plus safe unavailable/error states. The ignored `public/chat-client.js` bundle is loaded only when Chat is opened; if it has not been built, Annotation remains fully usable.
 
+A completed assistant answer can be turned into an annotation draft with **Transformer en annotation**. The viewer restores the selection, source match, and reliability context captured when the question was sent, even if the reviewer has since scrolled or cleared the browser selection. Existing annotation text must be explicitly replaced, and conversion only prefills the Annotation form: it never appends to local storage or the export until the reviewer clicks **Save annotation**.
+
 ## Annotation export package
 
 Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:
