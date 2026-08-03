@@ -104,7 +104,7 @@ Visual evidence uses `ast_` IDs and records its session, annotation, page, crop 
 
 Thread messages belong to one session and one annotation and identify their human, assistant, agent, or system author.
 
-Events use immutable envelopes with a timestamp, actor, event type, session, optional annotation, and bounded string metadata. SQLite persists them append-only, and the workflow service creates them atomically with each mutation.
+Events use immutable envelopes with a timestamp, actor, event type, session, optional annotation, and bounded string metadata. Session lifecycle events include `session.created`, `session.closed`, `session.resumed`, and terminal `session.archived`. SQLite persists events append-only, and the workflow service creates them atomically with each mutation.
 
 ## Portable artifacts
 
@@ -129,4 +129,4 @@ just review-check
 
 ## Compatibility boundary
 
-Schema v1 does not change the current browser annotation export or `prepare_ai_handoff.py`. A later compatibility task will map existing exports into Review Core sessions without removing the canonical Python handoff transformation.
+Schema v1 does not change the current browser annotation export or `prepare_ai_handoff.py`. Review Core can emit the historical `schema_version: 2` pending handoff explicitly, while its versioned session archive remains a separate durable format.

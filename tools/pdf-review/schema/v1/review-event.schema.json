@@ -17,6 +17,7 @@
       "enum": [
         "session.created",
         "session.closed",
+        "session.resumed",
         "session.archived",
         "annotation.created",
         "annotation.updated",

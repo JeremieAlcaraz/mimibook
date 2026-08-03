@@ -21,6 +21,8 @@ import {
   createReviewSessionBodySchema,
   releaseReviewClaimBodySchema,
   reviewAnnotationParamsSchema,
+  reviewCurrentInputsQuerySchema,
+  reviewSessionActionBodySchema,
   reviewSessionParamsSchema,
   reviewTransitionBodySchema,
 } from "./http-schema.js";
@@ -156,6 +158,11 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
     },
   }));
 
+  api.get("/inputs", async (context) => {
+    const { pageCount } = reviewCurrentInputsQuerySchema.parse(context.req.query());
+    return context.json({ data: await options.canonical.sessionAnchors(pageCount) });
+  });
+
   api.post("/sessions", async (context) => {
     const body = createReviewSessionBodySchema.parse(await readJson(context));
     const createdAt = now();
@@ -182,6 +189,12 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
     const session = options.store.getSession(sessionId);
     if (!session) throw new ReviewNotFoundError(`Review session ${sessionId} was not found.`);
     return context.json({ data: session });
+  });
+
+  api.post("/sessions/:sessionId/actions", async (context) => {
+    const { sessionId } = reviewSessionParamsSchema.parse(context.req.param());
+    const { action } = reviewSessionActionBodySchema.parse(await readJson(context));
+    return context.json({ data: options.service.transitionSession(sessionId, action, actor, now()) });
   });
 
   api.get("/sessions/:sessionId/annotations", (context) => {

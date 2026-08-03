@@ -170,12 +170,29 @@ def main() -> int:
             or len(session.get("source", {}).get("sourceMapSha256", "")) != 64
         ):
             raise RuntimeError(f"Hono Review session creation failed: HTTP {session_status} {session_payload}")
+        inputs_status, inputs_payload = json_request(f"{hono_base}/__review/inputs?pageCount=1")
+        if inputs_status != 200 or inputs_payload.get("data", {}).get("pdf", {}).get("sha256") != session["pdf"]["sha256"]:
+            raise RuntimeError(f"Hono Review current inputs failed: HTTP {inputs_status} {inputs_payload}")
+        session_id = session.get("id")
+        close_status, close_payload = post_json(
+            f"{hono_base}/__review/sessions/{session_id}/actions", {"action": "close"}
+        )
+        resume_status, resume_payload = post_json(
+            f"{hono_base}/__review/sessions/{session_id}/actions", {"action": "resume"}
+        )
+        if (
+            close_status != 200
+            or close_payload.get("data", {}).get("session", {}).get("status") != "closed"
+            or resume_status != 200
+            or resume_payload.get("data", {}).get("session", {}).get("status") != "active"
+        ):
+            raise RuntimeError(f"Hono Review session controls failed: close={close_payload} resume={resume_payload}")
 
         print("PASS Hono gateway parity smoke")
         print("✓ Python and Hono serve identical public viewer HTML")
         print("✓ Hono refuses non-public tool files")
         print("✓ typed Review Core API reported schema v1")
-        print("✓ Review Core created a server-anchored persistent session")
+        print("✓ Review Core created, closed, and resumed a server-anchored persistent session")
         print("✓ build status is shared and semantically identical")
         print(f"✓ Hono orchestrated canonical rebuild ({rebuild.get('pdf_bytes')} bytes)")
         return 0

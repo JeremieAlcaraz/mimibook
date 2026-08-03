@@ -58,6 +58,14 @@ GET /__review/capabilities
 
 Returns schema version, injected actor identity, and request-body limit.
 
+## Current inputs
+
+```http
+GET /__review/inputs?pageCount=82
+```
+
+Returns the server-derived PDF and source-map anchors for the viewer's current page count. The session controls compare the rendered PDF and source-map anchors with the selected session. The Git commit remains visible as provenance, but an unrelated commit alone does not produce a visual-staleness warning.
+
 ## Sessions
 
 ```http
@@ -78,6 +86,17 @@ GET /__review/sessions/:sessionId/events
 ```
 
 Session creation is human-only and writes `session.created` in the same SQLite transaction.
+
+Human-only close and resume actions use the same audited service boundary:
+
+```http
+POST /__review/sessions/:sessionId/actions
+Content-Type: application/json
+
+{ "action": "close" }
+```
+
+`resume` changes a closed session back to active. Repeating an already-satisfied action is an idempotent replay without another event. Archived sessions cannot be resumed or closed. Successful changes append `session.closed` or `session.resumed` atomically.
 
 ## Annotations
 
@@ -175,9 +194,9 @@ Smoke tests always use temporary database files and remove SQLite, WAL, and shar
 
 If the Review Store cannot open during gateway startup, Hono keeps Chat, rebuild, health, and static routes available. `/__review/*` returns a safe `503 review_unavailable` until persistence is repaired; the gateway does not silently create alternate review state.
 
-## Current boundary
+## Viewer integration
 
-The API is live, but `public/index.html` does not yet consume it. Existing annotation export, Chat, rebuild, static serving, and Python rollback behavior remain unchanged. Viewer session controls arrive in #71.
+The Hono viewer consumes the current-input, session, annotation-count, close, and resume routes through `public/review-sessions.js`. The selected session ID is the only Review Core value stored in browser storage; canonical session records remain in SQLite. If the API is unavailable, the controls disable safely while existing local Annotation drafts, Chat, rebuild, static serving, and the Python rollback remain usable.
 
 ## Validation
 

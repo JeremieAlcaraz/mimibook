@@ -211,6 +211,7 @@ export const reviewThreadMessageSchema = z.object({
 export const reviewEventTypeSchema = z.enum([
   "session.created",
   "session.closed",
+  "session.resumed",
   "session.archived",
   "annotation.created",
   "annotation.updated",

@@ -76,7 +76,9 @@ The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-sta
 
 The versioned session, annotation, workflow, thread, evidence, and event vocabulary is documented in [`docs/review-core-schema.md`](docs/review-core-schema.md). Zod is the runtime source of truth under `chat/src/review/`, with portable generated JSON Schema snapshots under `schema/v1/`.
 
-Active local review state is persisted through the isolated SQLite layer documented in [`docs/review-core-storage.md`](docs/review-core-storage.md). All workflow mutations, claim ownership, idempotency, and audit events pass through the service documented in [`docs/review-core-workflow.md`](docs/review-core-workflow.md). The Hono gateway exposes these capabilities under the typed local API documented in [`docs/review-core-http.md`](docs/review-core-http.md). The current viewer does not consume these routes yet, and the existing annotation export remains unchanged.
+Active local review state is persisted through the isolated SQLite layer documented in [`docs/review-core-storage.md`](docs/review-core-storage.md). All workflow mutations, claim ownership, idempotency, and audit events pass through the service documented in [`docs/review-core-workflow.md`](docs/review-core-workflow.md). The Hono gateway exposes these capabilities under the typed local API documented in [`docs/review-core-http.md`](docs/review-core-http.md).
+
+The viewer now creates, selects, closes, and resumes versioned Review Core sessions. It displays annotation counts and abbreviated PDF, source-map, and Git anchors, remembers only the selected session ID in browser storage, and warns when canonical inputs drift. Review API failures disable these controls without deleting or replacing local Annotation and Chat drafts. The existing schema v2 annotation export remains unchanged.
 
 ## Visible reading context
 
@@ -151,7 +153,7 @@ python3 tools/pdf-review/scripts/reliability_smoke_check.py
 python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
 ```
 
-The browser-backed smoke validates source matching, export package shape, visual crop behavior, console errors, and the rebuild/reload loop.
+The browser-backed smoke validates source matching, export package shape, visual crop behavior, Review Core session creation/switching/reload/close/resume behavior, draft preservation, console errors, and the rebuild/reload loop.
 
 ## Pull-request CI
 

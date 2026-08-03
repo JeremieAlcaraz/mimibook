@@ -49,11 +49,13 @@ Assistant and system actors cannot change annotation workflow state. Human-creat
 
 `human_verified` is not an alias for successful tests. It records an explicit human review of the rebuilt output.
 
-## Creation and threads
+## Session lifecycle, creation, and threads
 
-New sessions must be active, human-created, and have no `closedAt` value. New annotations must be human-created drafts inside an active session. Thread messages may be authored by any valid Review Core actor.
+New sessions must be active, human-created, and have no `closedAt` value. A human may close an active session and later resume it; each change updates the session and appends `session.closed` or `session.resumed` in one transaction. Repeating the current action is a replay without duplicate events. Archived sessions remain terminal and cannot be resumed.
 
-Session creation, annotation creation, and message insertion each write their corresponding immutable audit event in the same SQLite transaction. A failed event insertion rolls back the created record.
+New annotations must be human-created drafts inside an active session. Thread messages may be authored by any valid Review Core actor.
+
+Session creation, session lifecycle changes, annotation creation, and message insertion each write their corresponding immutable audit event in the same SQLite transaction. A failed event insertion rolls back the changed record.
 
 ## Claims
 
@@ -70,7 +72,7 @@ The service uses SQLite `BEGIN IMMEDIATE`, so claim replacement, annotation upda
 
 ## Idempotency
 
-Every mutation requires an idempotency key. The service stores:
+Every annotation workflow command requires an idempotency key. The service stores:
 
 - the key;
 - a SHA-256 fingerprint of the normalized request;
@@ -78,7 +80,7 @@ Every mutation requires an idempotency key. The service stores:
 
 Repeating the same normalized request with the same key returns the existing transition and event without adding records. Reusing the key for different content returns a conflict.
 
-Idempotency survives gateway and store restarts because it is persisted in migration `002_workflow_audit`. The same migration gives events a durable insertion sequence for deterministic audit ordering.
+Idempotency survives gateway and store restarts because it is persisted in migration `002_workflow_audit`. The same migration gives events a durable insertion sequence for deterministic audit ordering. Session close/resume operations are state-idempotent: repeating an already satisfied action returns a replay without another event.
 
 ## Audit records
 
@@ -120,9 +122,8 @@ The prefixes remain validated by the v1 schemas.
 
 ## Out of scope
 
-This service is now connected to the typed Hono `/__review/*` routes, but it is not yet connected to:
+This service is connected to the typed Hono `/__review/*` routes and the viewer's human session controls. It is not yet connected to:
 
-- viewer session controls;
 - annotation thread UI;
 - AI SDK tools;
 - MCP;

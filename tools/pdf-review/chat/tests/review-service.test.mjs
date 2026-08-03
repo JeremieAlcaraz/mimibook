@@ -142,6 +142,35 @@ function startAnnotation(service, actorValue = agent, key = "start-1") {
   return service.transitionAnnotation(annotationId, { action: "start", actor: actorValue }, key);
 }
 
+test("closes and resumes sessions through human-only audited transitions", async () => {
+  await withReviewService(({ store, service, setTime }) => {
+    setTime("2026-08-03T12:05:00Z");
+    const closed = service.transitionSession(sessionId, "close", human);
+    assert.equal(closed.session.status, "closed");
+    assert.equal(closed.session.closedAt, "2026-08-03T12:05:00Z");
+    assert.equal(closed.event.type, "session.closed");
+    assert.equal(service.transitionSession(sessionId, "close", human).replayed, true);
+
+    setTime("2026-08-03T12:10:00Z");
+    const resumed = service.transitionSession(sessionId, "resume", human);
+    assert.equal(resumed.session.status, "active");
+    assert.equal(resumed.session.closedAt, null);
+    assert.equal(resumed.event.type, "session.resumed");
+    assert.equal(service.transitionSession(sessionId, "resume", human).replayed, true);
+    assert.deepEqual(store.listEvents(sessionId).map(({ type }) => type), ["session.closed", "session.resumed"]);
+
+    assert.throws(() => service.transitionSession(sessionId, "close", agent), ReviewPermissionError);
+    assert.throws(() => service.transitionSession(sessionId, "archive", human));
+    store.updateSession({
+      ...store.getSession(sessionId),
+      status: "archived",
+      closedAt: "2026-08-03T12:15:00Z",
+      updatedAt: "2026-08-03T12:15:00Z",
+    });
+    assert.throws(() => service.transitionSession(sessionId, "resume", human), ReviewConflictError);
+  });
+});
+
 test("creates sessions, draft annotations, and thread messages through one audited service", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pdf-review-service-create-"));
   const databasePath = join(directory, "review.sqlite");

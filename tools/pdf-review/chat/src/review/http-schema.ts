@@ -18,6 +18,14 @@ export const createReviewSessionBodySchema = z.object({
   pageCount: z.number().int().positive().max(10_000),
 }).strict();
 
+export const reviewCurrentInputsQuerySchema = z.object({
+  pageCount: z.coerce.number().int().positive().max(10_000),
+}).strict();
+
+export const reviewSessionActionBodySchema = z.object({
+  action: z.enum(["close", "resume"]),
+}).strict();
+
 const textTargetBodySchema = z.object({
   type: z.literal("text"),
   quote: nonEmptyText(20_000),

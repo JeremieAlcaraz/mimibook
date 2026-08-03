@@ -36,6 +36,7 @@ import {
 } from "./sqlite-store.js";
 
 const idempotencyKeySchema = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/);
+const sessionActionSchema = z.enum(["close", "resume"]);
 const releaseRequestSchema = z.object({
   actor: reviewActorSchema,
   reason: z.string().trim().min(1).max(4_000),
@@ -64,11 +65,13 @@ export interface ReviewCreationOutcome<T> {
   event: ReviewEvent;
 }
 
-export interface ReviewSessionArchiveOutcome {
+export interface ReviewSessionMutationOutcome {
   session: ReviewSession;
   event: ReviewEvent | null;
   replayed: boolean;
 }
+
+export type ReviewSessionArchiveOutcome = ReviewSessionMutationOutcome;
 
 export class ReviewServiceError extends Error {
   override readonly name: string = "ReviewServiceError";
@@ -224,6 +227,54 @@ export class ReviewService {
       };
       this.store.appendEvent(event);
       return { record: message, event };
+    });
+  }
+
+  transitionSession(
+    sessionId: string,
+    action: "close" | "resume",
+    actorInput: ReviewActor,
+    occurredAtInput?: string,
+  ): ReviewSessionMutationOutcome {
+    const validSessionId = reviewSessionIdSchema.parse(sessionId);
+    const validAction = sessionActionSchema.parse(action);
+    const actor = reviewActorSchema.parse(actorInput);
+    requireActor(actor, "human", `session.${validAction}`);
+    return this.store.transaction(() => {
+      const session = this.store.getSession(validSessionId);
+      if (!session) throw new ReviewNotFoundError(`Review session ${validSessionId} was not found.`);
+      if (session.status === "archived") {
+        throw new ReviewConflictError(`Archived review session ${validSessionId} cannot be ${validAction}d.`);
+      }
+      const targetStatus = validAction === "close" ? "closed" : "active";
+      if (session.status === targetStatus) return { session, event: null, replayed: true };
+      if (validAction === "close" && session.status !== "active") {
+        throw new ReviewConflictError(`Review session ${validSessionId} cannot be closed from ${session.status}.`);
+      }
+      if (validAction === "resume" && session.status !== "closed") {
+        throw new ReviewConflictError(`Review session ${validSessionId} cannot be resumed from ${session.status}.`);
+      }
+      const occurredAt = occurredAtInput === undefined
+        ? this.now()
+        : z.iso.datetime({ offset: true }).parse(occurredAtInput);
+      const updated: ReviewSession = {
+        ...session,
+        status: targetStatus,
+        updatedAt: occurredAt,
+        closedAt: validAction === "close" ? occurredAt : null,
+      };
+      this.store.updateSession(updated);
+      const event: ReviewEvent = {
+        schemaVersion: REVIEW_SCHEMA_VERSION,
+        id: this.createEventId(),
+        type: validAction === "close" ? "session.closed" : "session.resumed",
+        sessionId: updated.id,
+        actor,
+        occurredAt,
+        metadata: { previousStatus: session.status, status: updated.status },
+      };
+      this.store.appendEvent(event);
+      return { session: updated, event, replayed: false };
     });
   }
 

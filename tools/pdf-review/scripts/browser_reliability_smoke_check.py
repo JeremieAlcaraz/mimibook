@@ -3,9 +3,9 @@
 
 The script starts a local static server, launches Chromium/Chrome with an
 isolated temporary profile, opens the real PDF review viewer, calls
-`window.pdfReviewPoc.runReliabilitySmoke()` and
-`window.pdfReviewPoc.runAnnotationExportSmoke()` through the Chrome DevTools
-Protocol, prints fixture results, and exits non-zero on failure.
+`window.pdfReviewPoc.runReliabilitySmoke()`,
+`window.pdfReviewPoc.runAnnotationExportSmoke()`, and the viewer UI smokes
+through the Chrome DevTools Protocol, prints fixture results, and exits non-zero on failure.
 
 No third-party Python packages are required.
 """
@@ -358,6 +358,7 @@ def main() -> int:
             timeout=40,
         )
         chat_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runChatUiSmoke()", timeout=30)
+        session_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runReviewSessionUiSmoke()", timeout=30)
         console_errors = evaluate_runtime(
             cdp,
             "(window.__pdfReviewConsoleErrors || []).map(String)",
@@ -378,12 +379,15 @@ def main() -> int:
         print(f"{'PASS' if chat_report.get('ok') else 'FAIL'} Annotation/Chat sidepanel smoke")
         for failure in chat_report.get("failures", []):
             print(f"✗ {failure}")
+        print(f"{'PASS' if session_report.get('ok') else 'FAIL'} Review session controls smoke")
+        for failure in session_report.get("failures", []):
+            print(f"✗ {failure}")
         if console_errors:
             print("\nBrowser console errors:", file=sys.stderr)
             for error in console_errors:
                 print(f"- {error}", file=sys.stderr)
             return 1
-        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok and chat_report.get("ok") else 1
+        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok and chat_report.get("ok") and session_report.get("ok") else 1
     except (RuntimeError, urllib.error.URLError, OSError, KeyError) as exc:
         print(f"Browser-backed reliability smoke failed: {exc}", file=sys.stderr)
         return 2

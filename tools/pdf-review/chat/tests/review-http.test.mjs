@@ -139,6 +139,32 @@ test("creates canonical sessions without trusting browser anchors or actors", as
   assert.equal((await spoofed.json()).error.code, "validation_error");
 });
 
+test("exposes current anchors and audited human session controls", async (t) => {
+  const { api } = await fixture(t);
+  const inputs = await api.request("http://localhost/inputs?pageCount=82");
+  assert.equal(inputs.status, 200);
+  assert.deepEqual((await inputs.json()).data, canonicalAnchors);
+  assert.equal((await api.request("http://localhost/inputs?pageCount=0")).status, 400);
+
+  await createSession(api);
+  const closed = await jsonRequest(api, `/sessions/${sessionId}/actions`, "POST", { action: "close" });
+  assert.equal(closed.status, 200);
+  assert.equal((await closed.json()).data.session.status, "closed");
+
+  const replay = await jsonRequest(api, `/sessions/${sessionId}/actions`, "POST", { action: "close" });
+  assert.equal((await replay.json()).data.replayed, true);
+
+  const resumed = await jsonRequest(api, `/sessions/${sessionId}/actions`, "POST", { action: "resume" });
+  assert.equal(resumed.status, 200);
+  assert.equal((await resumed.json()).data.session.status, "active");
+  assert.deepEqual(
+    (await (await api.request(`http://localhost/sessions/${sessionId}/events`)).json()).data.map(({ type }) => type),
+    ["session.created", "session.closed", "session.resumed"],
+  );
+
+  assert.equal((await jsonRequest(api, `/sessions/${sessionId}/actions`, "POST", { action: "archive" })).status, 400);
+});
+
 test("creates text annotations from canonical source block references", async (t) => {
   const { api } = await fixture(t);
   await createSession(api);
