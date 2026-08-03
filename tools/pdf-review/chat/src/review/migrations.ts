@@ -107,6 +107,24 @@ CREATE INDEX review_events_annotation_time_idx
   ON review_events(annotation_id, occurred_at, id);
 `;
 
+const WORKFLOW_AUDIT_SQL = `
+ALTER TABLE review_transitions ADD COLUMN action TEXT;
+ALTER TABLE review_transitions ADD COLUMN request_fingerprint TEXT;
+ALTER TABLE review_transitions ADD COLUMN event_id TEXT;
+CREATE UNIQUE INDEX review_transitions_event_id_unique_idx
+  ON review_transitions(event_id) WHERE event_id IS NOT NULL;
+
+ALTER TABLE review_events ADD COLUMN sequence INTEGER;
+UPDATE review_events SET sequence = rowid WHERE sequence IS NULL;
+CREATE UNIQUE INDEX review_events_sequence_unique_idx ON review_events(sequence);
+CREATE TRIGGER review_events_assign_sequence
+AFTER INSERT ON review_events
+WHEN NEW.sequence IS NULL
+BEGIN
+  UPDATE review_events SET sequence = NEW.rowid WHERE rowid = NEW.rowid;
+END;
+`;
+
 function checksum(sql: string): string {
   return createHash("sha256").update(sql).digest("hex");
 }
@@ -117,6 +135,7 @@ function defineMigration(version: number, name: string, sql: string): ReviewMigr
 
 export const REVIEW_MIGRATIONS: readonly ReviewMigration[] = Object.freeze([
   defineMigration(1, "initial_review_store", INITIAL_REVIEW_STORE_SQL),
+  defineMigration(2, "workflow_audit", WORKFLOW_AUDIT_SQL),
 ]);
 
 export class ReviewMigrationError extends Error {

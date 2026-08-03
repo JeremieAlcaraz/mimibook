@@ -187,7 +187,7 @@ test("validates immutable event envelopes and bounds metadata", () => {
   }).success, false);
 });
 
-test("defines transition commands without implementing transition policy", () => {
+test("defines transition commands consumed by the workflow service", () => {
   assert.equal(reviewTransitionRequestSchema.safeParse({
     action: "mark_agent_resolved",
     actor: { type: "agent", id: "pi" },

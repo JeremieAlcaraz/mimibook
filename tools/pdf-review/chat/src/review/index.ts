@@ -1,4 +1,8 @@
 export {
+  createReviewAnnotationId,
+  createReviewEventId,
+  createReviewMessageId,
+  createReviewSessionId,
   reviewAnnotationIdSchema,
   reviewEventIdSchema,
   reviewMessageIdSchema,
@@ -17,6 +21,24 @@ export {
   type AppliedReviewMigration,
   type ReviewMigration,
 } from "./migrations.js";
+
+export {
+  getRequiredWorkflowActor,
+  getWorkflowTransitionTarget,
+  type ReviewWorkflowAction,
+} from "./workflow.js";
+
+export {
+  ReviewConflictError,
+  ReviewNotFoundError,
+  ReviewPermissionError,
+  ReviewService,
+  ReviewServiceError,
+  type ReviewClaimOutcome,
+  type ReviewCreationOutcome,
+  type ReviewServiceOptions,
+  type ReviewServiceOutcome,
+} from "./service.js";
 
 export {
   ReviewStore,

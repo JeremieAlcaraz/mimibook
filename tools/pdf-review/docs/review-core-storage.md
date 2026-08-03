@@ -2,7 +2,7 @@
 
 PDF Review Core stores active local review state in SQLite. The store is implemented in `chat/src/review/sqlite-store.ts`; migrations live in `chat/src/review/migrations.ts`.
 
-This layer is operational persistence only. It does not expose HTTP routes, enforce the complete workflow transition matrix, update the manuscript, or replace the explicit JSON/Markdown archive planned for completed sessions.
+This layer is operational persistence only. It does not expose HTTP routes, update the manuscript, or replace the explicit JSON/Markdown archive planned for completed sessions. The separate [`review-core-workflow.md`](review-core-workflow.md) service enforces the transition matrix above this store.
 
 ## Runtime and location
 
@@ -55,7 +55,9 @@ Migration `001_initial_review_store` creates:
 
 Canonical Review Core objects are stored as validated JSON while frequently queried identity, status, timestamp, and anchor fields are stored in indexed relational columns. Reads parse JSON through the v1 Zod schemas and verify that relational identities still match the payload.
 
-Claims use `annotation_id` as their primary key. `INSERT ... ON CONFLICT DO NOTHING` provides the atomic storage primitive that the Review Core service will wrap with permissions and lifecycle rules.
+Claims use `annotation_id` as their primary key. A conditional `INSERT ... ON CONFLICT DO UPDATE` provides atomic first-claim and expired-claim replacement for the Review Core service.
+
+Migration `002_workflow_audit` adds the normalized action, request fingerprint, and linked audit event ID to transitions, plus a durable insertion sequence for events. This lets service retries survive process restarts without duplicating or ambiguously ordering workflow history.
 
 ## Migration rules
 
@@ -86,7 +88,6 @@ The store currently provides typed primitives for:
 
 The following remain outside this issue:
 
-- transition authorization and idempotent service behavior;
 - Hono `/__review/*` routes;
 - viewer session and workflow controls;
 - MCP access;

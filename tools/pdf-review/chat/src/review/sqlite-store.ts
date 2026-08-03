@@ -25,7 +25,12 @@ import {
   type AppliedReviewMigration,
   type ReviewMigration,
 } from "./migrations.js";
-import { reviewAnnotationIdSchema, reviewSessionIdSchema } from "./ids.js";
+import {
+  reviewAnnotationIdSchema,
+  reviewEventIdSchema,
+  reviewMessageIdSchema,
+  reviewSessionIdSchema,
+} from "./ids.js";
 
 const timestampSchema = z.iso.datetime({ offset: true });
 
@@ -37,7 +42,10 @@ export const reviewTransitionRecordSchema = z.object({
   actor: reviewActorSchema,
   reason: z.string().trim().min(1).max(4_000).optional(),
   evidence: reviewResolutionEvidenceSchema.optional(),
+  action: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/).optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/),
+  requestFingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  eventId: reviewEventIdSchema.optional(),
   createdAt: timestampSchema,
 }).strict().superRefine((transition, context) => {
   if (["needs_clarification", "dismissed"].includes(transition.nextStatus) && !transition.reason) {
@@ -352,6 +360,21 @@ export class ReviewStore {
     );
   }
 
+  getMessage(id: string): ReviewThreadMessage | null {
+    this.assertOpen();
+    const validId = reviewMessageIdSchema.parse(id);
+    const row = this.database.prepare(`
+      SELECT id, annotation_id AS annotationId, payload_json AS payloadJson
+      FROM review_messages WHERE id = ?
+    `).get(validId) as { id: string; annotationId: string; payloadJson: string } | undefined;
+    if (!row) return null;
+    const message = decodeJson(row.payloadJson, reviewThreadMessageSchema, `Review message ${validId}`);
+    if (message.id !== row.id || message.annotationId !== row.annotationId) {
+      throw new ReviewStoreCorruptionError(`Review message ${validId} identity is inconsistent.`);
+    }
+    return message;
+  }
+
   listMessages(annotationId: string): ReviewThreadMessage[] {
     this.assertOpen();
     const validId = reviewAnnotationIdSchema.parse(annotationId);
@@ -374,8 +397,9 @@ export class ReviewStore {
     const result = this.database.prepare(`
       INSERT INTO review_transitions(
         session_id, annotation_id, previous_status, next_status, actor_json,
-        reason, evidence_json, idempotency_key, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        reason, evidence_json, action, idempotency_key, request_fingerprint,
+        event_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       transition.sessionId,
       transition.annotationId,
@@ -384,7 +408,10 @@ export class ReviewStore {
       encodeJson(transition.actor),
       transition.reason ?? null,
       transition.evidence ? encodeJson(transition.evidence) : null,
+      transition.action ?? null,
       transition.idempotencyKey,
+      transition.requestFingerprint ?? null,
+      transition.eventId ?? null,
       transition.createdAt,
     );
     return Number(result.lastInsertRowid);
@@ -397,7 +424,9 @@ export class ReviewStore {
       SELECT sequence, session_id AS sessionId, annotation_id AS annotationId,
              previous_status AS previousStatus, next_status AS nextStatus,
              actor_json AS actorJson, reason, evidence_json AS evidenceJson,
-             idempotency_key AS idempotencyKey, created_at AS createdAt
+             action, idempotency_key AS idempotencyKey,
+             request_fingerprint AS requestFingerprint, event_id AS eventId,
+             created_at AS createdAt
       FROM review_transitions WHERE annotation_id = ? ORDER BY sequence
     `).all(validId) as unknown as Array<{
       sequence: number;
@@ -408,7 +437,10 @@ export class ReviewStore {
       actorJson: string;
       reason: string | null;
       evidenceJson: string | null;
+      action: string | null;
       idempotencyKey: string;
+      requestFingerprint: string | null;
+      eventId: string | null;
       createdAt: string;
     }>;
     return rows.map((row) => ({
@@ -423,10 +455,24 @@ export class ReviewStore {
         ...(row.evidenceJson === null
           ? {}
           : { evidence: decodeJson(row.evidenceJson, reviewResolutionEvidenceSchema, `Review transition ${row.sequence} evidence`) }),
+        ...(row.action === null ? {} : { action: row.action }),
         idempotencyKey: row.idempotencyKey,
+        ...(row.requestFingerprint === null ? {} : { requestFingerprint: row.requestFingerprint }),
+        ...(row.eventId === null ? {} : { eventId: row.eventId }),
         createdAt: row.createdAt,
       }),
     }));
+  }
+
+  getTransitionByIdempotencyKey(idempotencyKey: string): StoredReviewTransition | null {
+    this.assertOpen();
+    const validKey = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).parse(idempotencyKey);
+    const row = this.database.prepare(`
+      SELECT annotation_id AS annotationId FROM review_transitions WHERE idempotency_key = ?
+    `).get(validKey) as { annotationId: string } | undefined;
+    if (!row) return null;
+    return this.listTransitions(row.annotationId)
+      .find((transition) => transition.idempotencyKey === validKey) ?? null;
   }
 
   tryCreateClaim(input: ReviewClaimRecord): boolean {
@@ -435,7 +481,13 @@ export class ReviewStore {
     const result = this.database.prepare(`
       INSERT INTO review_claims(annotation_id, session_id, actor_json, claimed_at, expires_at)
       VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(annotation_id) DO NOTHING
+      ON CONFLICT(annotation_id) DO UPDATE SET
+        session_id = excluded.session_id,
+        actor_json = excluded.actor_json,
+        claimed_at = excluded.claimed_at,
+        expires_at = excluded.expires_at
+      WHERE review_claims.expires_at IS NOT NULL
+        AND review_claims.expires_at <= excluded.claimed_at
     `).run(
       claim.annotationId,
       claim.sessionId,
@@ -470,6 +522,15 @@ export class ReviewStore {
     });
   }
 
+  deleteClaim(annotationId: string): boolean {
+    this.assertOpen();
+    const validId = reviewAnnotationIdSchema.parse(annotationId);
+    const result = this.database.prepare(`
+      DELETE FROM review_claims WHERE annotation_id = ?
+    `).run(validId);
+    return Number(result.changes) === 1;
+  }
+
   releaseClaim(annotationId: string, actor: ReviewActor): boolean {
     this.assertOpen();
     const validId = reviewAnnotationIdSchema.parse(annotationId);
@@ -498,12 +559,27 @@ export class ReviewStore {
     );
   }
 
+  getEvent(id: string): ReviewEvent | null {
+    this.assertOpen();
+    const validId = reviewEventIdSchema.parse(id);
+    const row = this.database.prepare(`
+      SELECT id, session_id AS sessionId, payload_json AS payloadJson
+      FROM review_events WHERE id = ?
+    `).get(validId) as { id: string; sessionId: string; payloadJson: string } | undefined;
+    if (!row) return null;
+    const event = decodeJson(row.payloadJson, reviewEventSchema, `Review event ${validId}`);
+    if (event.id !== row.id || event.sessionId !== row.sessionId) {
+      throw new ReviewStoreCorruptionError(`Review event ${validId} identity is inconsistent.`);
+    }
+    return event;
+  }
+
   listEvents(sessionId: string): ReviewEvent[] {
     this.assertOpen();
     const validId = reviewSessionIdSchema.parse(sessionId);
     const rows = this.database.prepare(`
       SELECT id, session_id AS sessionId, payload_json AS payloadJson
-      FROM review_events WHERE session_id = ? ORDER BY occurred_at, id
+      FROM review_events WHERE session_id = ? ORDER BY sequence
     `).all(validId) as unknown as Array<{ id: string; sessionId: string; payloadJson: string }>;
     return rows.map((row) => {
       const event = decodeJson(row.payloadJson, reviewEventSchema, `Review event ${row.id}`);

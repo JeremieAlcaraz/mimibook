@@ -79,7 +79,7 @@ human_verified
 
 The two fields remain independent. An unsupported source mapping can still be manually resolved and human-verified.
 
-`agent_resolved` and `human_verified` records require resolution evidence. `dismissed` and `needs_clarification` require a reason. The transition matrix that determines which state may follow another will be implemented separately.
+`agent_resolved` and `human_verified` records require resolution evidence. `dismissed` and `needs_clarification` require a reason. The transition matrix and actor permissions are enforced by the service documented in [`review-core-workflow.md`](review-core-workflow.md).
 
 ## Resolution evidence
 
@@ -99,7 +99,7 @@ Evidence records describe work; they do not authorize applying or saving changes
 
 Thread messages belong to one session and one annotation and identify their human, assistant, agent, or system author.
 
-Events use immutable envelopes with a timestamp, actor, event type, session, optional annotation, and bounded string metadata. The schema defines event shapes only; persistence and event application will be implemented later.
+Events use immutable envelopes with a timestamp, actor, event type, session, optional annotation, and bounded string metadata. SQLite persists them append-only, and the workflow service creates them atomically with each mutation.
 
 ## Portable artifacts
 
