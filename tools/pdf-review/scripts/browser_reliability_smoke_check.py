@@ -188,13 +188,21 @@ class CDPWebSocket:
         msg_id = self.next_id
         self.send_json({"id": msg_id, "method": method, "params": params or {}})
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            message = self.recv_json()
-            if message.get("id") == msg_id:
-                if "error" in message:
-                    raise RuntimeError(f"CDP {method} error: {message['error']}")
-                return message.get("result", {})
-        raise RuntimeError(f"Timed out waiting for CDP method {method}")
+        previous_timeout = self.sock.gettimeout()
+        try:
+            while time.time() < deadline:
+                self.sock.settimeout(max(0.1, deadline - time.time()))
+                try:
+                    message = self.recv_json()
+                except TimeoutError:
+                    break
+                if message.get("id") == msg_id:
+                    if "error" in message:
+                        raise RuntimeError(f"CDP {method} error: {message['error']}")
+                    return message.get("result", {})
+        finally:
+            self.sock.settimeout(previous_timeout)
+        raise RuntimeError(f"Timed out waiting for CDP method {method} after {timeout:.1f}s")
 
     def close(self) -> None:
         try:
@@ -204,18 +212,21 @@ class CDPWebSocket:
 
 
 def launch_chrome(chrome_path: str, cdp_port: int, user_data_dir: Path) -> subprocess.Popen[bytes]:
+    args = [
+        chrome_path,
+        "--headless=new",
+        f"--remote-debugging-port={cdp_port}",
+        f"--user-data-dir={user_data_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-networking",
+        "--disable-extensions",
+    ]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+    args.append("about:blank")
     return subprocess.Popen(
-        [
-            chrome_path,
-            "--headless=new",
-            f"--remote-debugging-port={cdp_port}",
-            f"--user-data-dir={user_data_dir}",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-background-networking",
-            "--disable-extensions",
-            "about:blank",
-        ],
+        args,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -298,7 +309,7 @@ def main() -> int:
         if args.inject_export_smoke_failure:
             query += "&injectExportSmokeFailure=1"
         url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?{query}"
-        cdp.call("Page.navigate", {"url": url})
+        cdp.call("Page.navigate", {"url": url}, timeout=60)
 
         wait_expression = """
           new Promise((resolve, reject) => {
@@ -320,6 +331,33 @@ def main() -> int:
         evaluate_runtime(cdp, wait_expression, timeout=20)
         report = evaluate_runtime(cdp, "window.pdfReviewPoc.runReliabilitySmoke()", timeout=60)
         export_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runAnnotationExportSmoke()", timeout=60)
+        context_report = evaluate_runtime(
+            cdp,
+            """
+            new Promise((resolve, reject) => {
+              const started = Date.now();
+              const tick = () => {
+                const target = document.querySelector('.page-wrap[data-page-number="3"] .textLayer span');
+                if (!window.pdfReviewPoc?.getVisibleContext || !target) {
+                  if (Date.now() - started > 30000) return reject(new Error('visible context prerequisites did not become ready'));
+                  return setTimeout(tick, 100);
+                }
+                const initial = window.pdfReviewPoc.getVisibleContext();
+                target.closest('.page-wrap').scrollIntoView({block: 'center'});
+                const waitForPage = () => {
+                  const current = window.pdfReviewPoc.getVisibleContext();
+                  if (current.pageNumber === 3) return resolve({initial, current});
+                  if (Date.now() - started > 30000) return reject(new Error(`visible page did not update; page=${current.pageNumber}`));
+                  setTimeout(waitForPage, 100);
+                };
+                waitForPage();
+              };
+              tick();
+            })
+            """,
+            timeout=40,
+        )
+        chat_report = evaluate_runtime(cdp, "window.pdfReviewPoc.runChatUiSmoke()", timeout=30)
         console_errors = evaluate_runtime(
             cdp,
             "(window.__pdfReviewConsoleErrors || []).map(String)",
@@ -327,12 +365,25 @@ def main() -> int:
         )
         print_report(report)
         print_export_report(export_report)
+        current_context = context_report.get("current", {})
+        serialized_context = json.dumps(current_context, ensure_ascii=False)
+        context_ok = (
+            current_context.get("pageNumber") == 3
+            and isinstance(current_context.get("visibleText"), str)
+            and len(current_context.get("visibleText", "")) <= 6000
+            and isinstance(current_context.get("sourceBlockIds"), list)
+            and "book/manuscript" not in serialized_context
+        )
+        print(f"{'PASS' if context_ok else 'FAIL'} visible page context smoke: page={current_context.get('pageNumber')} blocks={len(current_context.get('sourceBlockIds', []))}")
+        print(f"{'PASS' if chat_report.get('ok') else 'FAIL'} Annotation/Chat sidepanel smoke")
+        for failure in chat_report.get("failures", []):
+            print(f"✗ {failure}")
         if console_errors:
             print("\nBrowser console errors:", file=sys.stderr)
             for error in console_errors:
                 print(f"- {error}", file=sys.stderr)
             return 1
-        return 0 if report and report.get("ok") and export_report and export_report.get("ok") else 1
+        return 0 if report and report.get("ok") and export_report and export_report.get("ok") and context_ok and chat_report.get("ok") else 1
     except (RuntimeError, urllib.error.URLError, OSError, KeyError) as exc:
         print(f"Browser-backed reliability smoke failed: {exc}", file=sys.stderr)
         return 2

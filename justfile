@@ -12,11 +12,40 @@ review: pdf-review
 
 review-check: check pdf-review-smoke
 
+# Hono is the validated default; Python remains the explicit rollback path.
 pdf-review:
-	python3 tools/pdf-review/scripts/launch.py --build
+	python3 tools/pdf-review/scripts/launch.py --build --server hono
+
+pdf-review-python:
+	python3 tools/pdf-review/scripts/launch.py --build --server python
+
+pdf-review-hono:
+	python3 tools/pdf-review/scripts/launch.py --build --server hono
 
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py
+
+pdf-review-chat-install:
+	pnpm --dir tools/pdf-review/chat install --frozen-lockfile
+
+pdf-review-chat-build:
+	pnpm --dir tools/pdf-review/chat build
+
+pdf-review-chat-check:
+	pnpm --dir tools/pdf-review/chat check
+
+pdf-review-chat-smoke:
+	pnpm --dir tools/pdf-review/chat smoke
+
+pdf-review-hono-smoke:
+	pnpm --dir tools/pdf-review/chat build
+	python3 tools/pdf-review/scripts/hono_gateway_smoke_check.py
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server python
+	node tools/pdf-review/chat/scripts/cutover-smoke.mjs
+
+pdf-review-chat-dev:
+	pnpm --dir tools/pdf-review/chat dev
 
 pdf-review-handoff batch:
 	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
@@ -24,8 +53,11 @@ pdf-review-handoff batch:
 pdf-review-handoff-smoke:
 	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
 
-pdf-review-smoke:
-	python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py
+pdf-review-contracts:
+	python3 -m unittest discover -s tools/pdf-review/tests -p 'test_*.py'
+
+pdf-review-smoke: pdf-review-contracts pdf-review-hono-smoke
+	python3 tools/pdf-review/scripts/rebuild_loop_smoke_check.py --keep-artifacts
 	python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py
 	python3 tools/pdf-review/scripts/reliability_smoke_check.py
 	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py

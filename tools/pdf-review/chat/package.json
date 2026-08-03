@@ -1,0 +1,43 @@
+{
+  "name": "@book-generator/pdf-review-chat",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.5.0",
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "build": "pnpm run clean && pnpm run build:client && pnpm run build:server",
+    "build:client": "node scripts/build-client.mjs",
+    "build:server": "tsc -p tsconfig.server.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server/server.js",
+    "test": "pnpm run build && node --test tests/*.test.mjs",
+    "check:bundle": "node scripts/check-browser-bundle.mjs",
+    "check:registry": "node scripts/check-registry-config.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:cutover": "pnpm run build:server && node scripts/cutover-smoke.mjs",
+    "check": "pnpm run check:registry && pnpm run typecheck && pnpm run test && pnpm run check:bundle && pnpm run smoke"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "4.0.13",
+    "@hono/node-server": "2.0.10",
+    "@jeremie/chat-ai-sdk": "0.2.0",
+    "@jeremie/chat-client": "0.2.0",
+    "@jeremie/chat-core": "0.2.0",
+    "@jeremie/chat-hono": "0.2.0",
+    "@jeremie/chat-http": "0.2.0",
+    "ai": "7.0.26",
+    "hono": "4.12.30",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.1",
+    "esbuild": "0.28.1",
+    "tsx": "4.23.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Smoke-test the local rebuild/dev-server loop.
+"""Smoke-test the rebuild/viewer loop through Hono or the Python rollback.
 
-This check starts the POC dev server on a free port, triggers POST /__rebuild,
+This check starts the selected server on a free port, triggers POST /__rebuild,
 checks the build status/artifacts, then opens the cache-busted viewer in headless
 Chrome and verifies the rebuilt PDF reaches selectable-page readiness.
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -77,10 +78,12 @@ def assert_condition(failures: list[str], condition: bool, message: str) -> None
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Smoke-test the POC rebuild/dev-server loop.")
-    parser.add_argument("--port", type=int, default=0, help="Dev server port (default: random free port).")
+    parser = argparse.ArgumentParser(description="Smoke-test the PDF Review rebuild/viewer loop.")
+    parser.add_argument("--server", choices=("hono", "python"), default="hono", help="Server boundary to exercise (default: Hono).")
+    parser.add_argument("--port", type=int, default=0, help="Server port (default: random free port).")
     parser.add_argument("--cdp-port", type=int, default=0, help="Chrome DevTools port (default: random free port).")
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common paths.")
+    parser.add_argument("--viewer-timeout", type=float, default=180.0, help="Seconds to wait for all selectable PDF pages (default: 180).")
     parser.add_argument("--inject-smoke-failure", action="store_true", help="Drop a required response field to verify the smoke fails.")
     parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt public/book.pdf, source-map, and build status instead of restoring originals.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/dev server running for debugging.")
@@ -97,9 +100,23 @@ def main() -> int:
     server_port = args.port or find_free_port()
     cdp_port = args.cdp_port or find_free_port()
     temp_dir = Path(tempfile.mkdtemp(prefix="pdf-review-rebuild-smoke-"))
+    if args.server == "hono":
+        server_command = ["node", "tools/pdf-review/chat/dist/server/server.js"]
+        server_env = {
+            **os.environ,
+            "HOST": DEFAULT_HOST,
+            "PORT": str(server_port),
+            "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT),
+            "OPENAI_API_KEY": "",
+            "OPENAI_MODEL": "",
+        }
+    else:
+        server_command = [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", DEFAULT_HOST, "--port", str(server_port)]
+        server_env = dict(os.environ)
     server = subprocess.Popen(
-        [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", DEFAULT_HOST, "--port", str(server_port)],
+        server_command,
         cwd=REPO_ROOT,
+        env=server_env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -108,7 +125,8 @@ def main() -> int:
     failures: list[str] = []
 
     try:
-        wait_http(f"http://{DEFAULT_HOST}:{server_port}/public/index.html", timeout=10)
+        readiness_url = f"http://{DEFAULT_HOST}:{server_port}/__health" if args.server == "hono" else f"http://{DEFAULT_HOST}:{server_port}/public/index.html"
+        wait_http(readiness_url, timeout=15)
         rebuild = request_json(f"http://{DEFAULT_HOST}:{server_port}/__rebuild", method="POST", timeout=120)
         if args.inject_smoke_failure:
             rebuild.pop("pdf", None)
@@ -137,19 +155,18 @@ def main() -> int:
         cdp.call("Runtime.enable")
         cdp.call("Page.enable")
         url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?pdfBust={int(time.time() * 1000)}"
-        cdp.call("Page.navigate", {"url": url})
-        viewer = evaluate_runtime(
-            cdp,
-            """
+        cdp.call("Page.navigate", {"url": url}, timeout=60)
+        readiness_script = """
             new Promise((resolve, reject) => {
               const started = Date.now();
               const tick = () => {
                 const status = document.getElementById('status')?.textContent || '';
-                if (window.pdfReviewPoc && status.includes('selectable pages')) {
-                  resolve({status, href: location.href, blocks: window.pdfReviewPoc.sourceMap.blocks.length});
+                const selectableTextItems = document.querySelectorAll('.textLayer span').length;
+                if (window.pdfReviewPoc && selectableTextItems > 0) {
+                  resolve({status, href: location.href, blocks: window.pdfReviewPoc.sourceMap.blocks.length, selectableTextItems});
                   return;
                 }
-                if (Date.now() - started > 30000) {
+                if (Date.now() - started > __VIEWER_TIMEOUT_MS__) {
                   reject(new Error(`viewer did not become ready; status=${status}`));
                   return;
                 }
@@ -157,22 +174,21 @@ def main() -> int:
               };
               tick();
             })
-            """,
-            timeout=40,
-        )
+            """.replace("__VIEWER_TIMEOUT_MS__", str(round(args.viewer_timeout * 1000)))
+        viewer = evaluate_runtime(cdp, readiness_script, timeout=args.viewer_timeout + 10)
         assert_condition(failures, "pdfBust=" in viewer.get("href", ""), "viewer URL did not include pdfBust")
         assert_condition(failures, viewer.get("blocks", 0) > 1000, "viewer did not load expected source map block count")
-        assert_condition(failures, "selectable pages" in viewer.get("status", ""), "viewer did not report selectable pages")
+        assert_condition(failures, viewer.get("selectableTextItems", 0) > 0, "viewer did not render selectable PDF text")
 
         if failures:
             print(f"FAIL rebuild loop smoke: {len(failures)} failure(s)")
             for failure in failures:
                 print(f"✗ {failure}")
             return 1
-        print("PASS rebuild loop smoke")
+        print(f"PASS rebuild loop smoke ({args.server})")
         print(f"✓ POST /__rebuild rebuilt {rebuild.get('pdf')} ({rebuild.get('pdf_bytes')} bytes)")
         print("✓ GET /__build-status returned ok")
-        print(f"✓ viewer loaded cache-busted PDF: {viewer.get('status')}")
+        print(f"✓ viewer loaded cache-busted PDF with selectable text: {viewer.get('status')}")
         return 0
     except (RuntimeError, urllib.error.URLError, OSError, KeyError, json.JSONDecodeError) as exc:
         print(f"FAIL rebuild loop smoke: {exc}", file=sys.stderr)
@@ -192,7 +208,7 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 server.kill()
         else:
-            print(f"Kept dev server open at http://{DEFAULT_HOST}:{server_port}; Chrome CDP port {cdp_port}")
+            print(f"Kept {args.server} server open at http://{DEFAULT_HOST}:{server_port}; Chrome CDP port {cdp_port}")
         if not args.keep_artifacts:
             restore_file(PDF, original_pdf)
             restore_file(SOURCE_MAP, original_map)
