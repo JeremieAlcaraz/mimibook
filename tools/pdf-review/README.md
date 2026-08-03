@@ -72,6 +72,10 @@ just pdf-review-hono-smoke
 
 The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, and the separately configured `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown. Hono is the default; `just pdf-review-python` is the rollback.
 
+## Review Core data contract
+
+The versioned session, annotation, workflow, thread, evidence, and event vocabulary is documented in [`docs/review-core-schema.md`](docs/review-core-schema.md). Zod is the runtime source of truth under `chat/src/review/`, with portable generated JSON Schema snapshots under `schema/v1/`. This contract does not yet add persistence or change the existing annotation export.
+
 ## Visible reading context
 
 The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path.

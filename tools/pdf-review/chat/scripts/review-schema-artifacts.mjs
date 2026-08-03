@@ -1,0 +1,29 @@
+import { z } from "zod";
+
+import {
+  reviewAnnotationSchema,
+  reviewEventSchema,
+  reviewResolutionEvidenceSchema,
+  reviewSessionSchema,
+  reviewThreadMessageSchema,
+} from "../dist/server/review/schema.js";
+
+export const schemaArtifacts = Object.freeze([
+  ["review-session.schema.json", "PDF Review session v1", reviewSessionSchema],
+  ["review-annotation.schema.json", "PDF Review annotation v1", reviewAnnotationSchema],
+  ["review-thread-message.schema.json", "PDF Review thread message v1", reviewThreadMessageSchema],
+  ["review-evidence.schema.json", "PDF Review resolution evidence v1", reviewResolutionEvidenceSchema],
+  ["review-event.schema.json", "PDF Review event v1", reviewEventSchema],
+]);
+
+export function renderSchemaArtifact(filename, title, schema) {
+  const document = z.toJSONSchema(schema, {
+    target: "draft-2020-12",
+    unrepresentable: "any",
+  });
+  return `${JSON.stringify({
+    $id: `https://host.tailnet.example/jeremiealcaraz/book-generator/raw/branch/main/tools/pdf-review/schema/v1/${filename}`,
+    title,
+    ...document,
+  }, null, 2)}\n`;
+}

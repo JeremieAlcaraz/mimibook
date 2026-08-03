@@ -16,11 +16,13 @@
     "dev": "tsx src/server.ts",
     "start": "node dist/server/server.js",
     "test": "pnpm run build && node --test tests/*.test.mjs",
+    "schema:generate": "pnpm run build:server && node scripts/build-review-schemas.mjs",
+    "check:schemas": "pnpm run build:server && node scripts/check-review-schemas.mjs",
     "check:bundle": "node scripts/check-browser-bundle.mjs",
     "check:registry": "node scripts/check-registry-config.mjs",
     "smoke": "node scripts/smoke.mjs",
     "smoke:cutover": "pnpm run build:server && node scripts/cutover-smoke.mjs",
-    "check": "pnpm run check:registry && pnpm run typecheck && pnpm run test && pnpm run check:bundle && pnpm run smoke"
+    "check": "pnpm run check:registry && pnpm run typecheck && pnpm run test && pnpm run check:schemas && pnpm run check:bundle && pnpm run smoke"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.13",

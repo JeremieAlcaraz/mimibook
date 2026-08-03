@@ -35,6 +35,8 @@ From `tools/pdf-review/chat/`:
 pnpm typecheck       # strict TypeScript check
 pnpm build           # browser bundle + compiled server
 pnpm test            # build and Node tests
+pnpm schema:generate # rebuild committed Review Core JSON Schema v1 artifacts
+pnpm check:schemas   # reject missing or stale Review Core schema artifacts
 pnpm check:registry  # require public registry routing with no credentials
 pnpm check:bundle    # reject secrets, React, and Node built-ins in the bundle
 pnpm smoke           # start the compiled gateway and probe its health endpoint
