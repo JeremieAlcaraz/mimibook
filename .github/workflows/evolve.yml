@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   evolve:
+    # Gitea maps this label to the persistent tulip host runner. The job must
+    # reuse tulip's existing Tailscale connection and never join or log it out.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -89,13 +91,6 @@ jobs:
             echo "Evolution may proceed: chapter PR backlog and global PR backlog are below thresholds."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Join Tailscale tailnet
-        if: steps.pr_backlog.outputs.should_run == 'true'
-        uses: tailscale/github-action@v3
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:github-actions
       - name: Debug model proxy reachability
         if: steps.pr_backlog.outputs.should_run == 'true'
         env:
@@ -120,6 +115,3 @@ jobs:
       - name: Push changes
         if: steps.pr_backlog.outputs.should_run == 'true'
         run: git push
-      - name: Leave Tailscale tailnet
-        if: always()
-        run: sudo tailscale logout || true

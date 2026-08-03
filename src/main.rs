@@ -2976,6 +2976,25 @@ mod tests {
     }
 
     #[test]
+    fn persistent_runner_workflows_do_not_reconfigure_tailscale() {
+        for path in [
+            ".github/workflows/evolve.yml",
+            ".github/workflows/skill-evolve.yml",
+        ] {
+            let workflow = fs::read_to_string(path)
+                .unwrap_or_else(|error| panic!("failed to read {path}: {error}"));
+            assert!(
+                !workflow.contains("tailscale/github-action@"),
+                "{path} must reuse tulip's persistent Tailscale connection"
+            );
+            assert!(
+                !workflow.contains("tailscale logout"),
+                "{path} must never log the persistent tulip host out of Tailscale"
+            );
+        }
+    }
+
+    #[test]
     fn autonomous_writing_is_blocked_during_review() {
         let error = evolve().unwrap_err();
         assert!(error.contains("Autonomous writing is disabled"));
