@@ -14,6 +14,34 @@ export {
 } from "./ids.js";
 
 export {
+  ReviewCanonicalError,
+  ReviewCanonicalReferenceError,
+  ReviewCanonicalUnavailableError,
+  canonicalSourceReferenceSchema,
+  createReviewCanonicalProvider,
+  type CanonicalSessionAnchors,
+  type CanonicalSourceCandidate,
+  type CanonicalSourceReference,
+  type ReviewCanonicalProvider,
+} from "./canonical.js";
+
+export {
+  createReviewHttpApi,
+  createUnavailableReviewHttpApi,
+  type ReviewHttpOptions,
+} from "./http.js";
+
+export {
+  createReviewAnnotationBodySchema,
+  createReviewMessageBodySchema,
+  createReviewSessionBodySchema,
+  releaseReviewClaimBodySchema,
+  reviewAnnotationParamsSchema,
+  reviewSessionParamsSchema,
+  reviewTransitionBodySchema,
+} from "./http-schema.js";
+
+export {
   REVIEW_MIGRATIONS,
   ReviewMigrationError,
   applyReviewMigrations,
@@ -78,6 +106,7 @@ export {
   reviewWorkflowStatusSchema,
   type ReviewActor,
   type ReviewAnnotation,
+  type ReviewAnnotationTarget,
   type ReviewEvent,
   type ReviewReliability,
   type ReviewResolutionEvidence,

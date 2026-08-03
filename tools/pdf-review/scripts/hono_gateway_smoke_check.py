@@ -55,6 +55,20 @@ def json_request(url: str, method: str = "GET", timeout: float = 180.0) -> tuple
     return status, json.loads(body.decode("utf-8"))
 
 
+def post_json(url: str, payload: dict[str, Any], timeout: float = 180.0) -> tuple[int, dict[str, Any]]:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"content-type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:  # noqa: S310 - local smoke URL
+            return response.status, json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
 def read_bytes(path: Path) -> bytes | None:
     return path.read_bytes() if path.exists() else None
 
@@ -89,7 +103,13 @@ def main() -> int:
         stdout=python_log,
         stderr=subprocess.STDOUT,
     )
-    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(hono_port), "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT)}
+    env = {
+        **os.environ,
+        "HOST": "127.0.0.1",
+        "PORT": str(hono_port),
+        "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT),
+        "PDF_REVIEW_DATABASE_PATH": str(log_dir / "review.sqlite"),
+    }
     hono_server = subprocess.Popen(
         ["node", "tools/pdf-review/chat/dist/server/server.js"],
         cwd=REPO_ROOT,
@@ -112,6 +132,9 @@ def main() -> int:
             raise RuntimeError("Viewer HTML content type changed")
         if request(f"{hono_base}/scripts/dev_server.py")[0] != 404:
             raise RuntimeError("Hono exposed a non-public Python script")
+        review_capabilities = json_request(f"{hono_base}/__review/capabilities")
+        if review_capabilities[0] != 200 or review_capabilities[1].get("data", {}).get("schemaVersion") != 1:
+            raise RuntimeError(f"Hono Review API is unavailable: {review_capabilities}")
         if request(f"{python_base}/__unknown", method="POST")[0] != request(
             f"{hono_base}/__unknown", method="POST"
         )[0]:
@@ -135,9 +158,24 @@ def main() -> int:
         if py_after != hono_after or hono_after[1].get("status") != "ok":
             raise RuntimeError(f"Persisted status differs after Hono rebuild: Python={py_after}, Hono={hono_after}")
 
+        session_status, session_payload = post_json(
+            f"{hono_base}/__review/sessions",
+            {"title": "Hono smoke review", "pageCount": 1},
+        )
+        session = session_payload.get("data", {}).get("record", {})
+        if (
+            session_status != 201
+            or session.get("createdBy", {}).get("type") != "human"
+            or len(session.get("pdf", {}).get("sha256", "")) != 64
+            or len(session.get("source", {}).get("sourceMapSha256", "")) != 64
+        ):
+            raise RuntimeError(f"Hono Review session creation failed: HTTP {session_status} {session_payload}")
+
         print("PASS Hono gateway parity smoke")
         print("✓ Python and Hono serve identical public viewer HTML")
         print("✓ Hono refuses non-public tool files")
+        print("✓ typed Review Core API reported schema v1")
+        print("✓ Review Core created a server-anchored persistent session")
         print("✓ build status is shared and semantically identical")
         print(f"✓ Hono orchestrated canonical rebuild ({rebuild.get('pdf_bytes')} bytes)")
         return 0
@@ -156,6 +194,8 @@ def main() -> int:
             BUILD_DIR.rmdir()
         for log in (log_dir / "python.log", log_dir / "hono.log"):
             log.unlink(missing_ok=True)
+        for database_file in log_dir.glob("review.sqlite*"):
+            database_file.unlink(missing_ok=True)
         log_dir.rmdir()
 
 

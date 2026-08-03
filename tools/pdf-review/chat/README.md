@@ -2,7 +2,7 @@
 
 Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and the default Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python server remains available through the explicit rollback command.
 
-The gateway implements `/__health`, `/__build-status`, `/__rebuild`, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
+The gateway implements `/__health`, `/__build-status`, `/__rebuild`, the typed local `/__review/*` API, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
 
 ## Requirements
 
@@ -63,6 +63,8 @@ just pdf-review-hono
 
 `OPENAI_MODEL` is optional and defaults to `gpt-4.1-mini`. `PDF_REVIEW_VISUAL_INPUT` defaults to `true`; set it to `false` when the configured model is text-only. Without `OPENAI_API_KEY`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle, HTTP errors, or launcher output. Direct `pnpm dev` usage does not load the repository `.env`; export the same variables in that shell when bypassing the launcher.
 
+The Review Core API uses `tools/pdf-review/data/review.sqlite` by default. `PDF_REVIEW_DATABASE_PATH` may point automation at an isolated database, and `PDF_REVIEW_HUMAN_ID` changes the server-injected local human ID without allowing the browser to choose its actor type. The complete route and error contract is documented in [`../docs/review-core-http.md`](../docs/review-core-http.md).
+
 The viewer’s visual context is opt-in per question and never enabled automatically. A visual-looking question or uncertain source match may display a suggestion, but only the checkbox can attach an image. The browser creates one WebP page preview at send time, capped at 900×1200 and 200 KB, and strips it from local chat history after the request. The server verifies the actual WebP payload and accepts files only on the latest user message when matching visual metadata and server capability are present. `GET /__chat-capabilities` exposes the current visual-input capability and limits without revealing provider credentials or configuration details.
 
 Requests use the portable Chat SDK envelope:
@@ -95,7 +97,7 @@ The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an
 - `tools/pdf-review/chat/dist/server/`: ignored compiled server output;
 - `tools/pdf-review/chat/dist/meta/client-meta.json`: ignored esbuild dependency metadata.
 
-The client bundle exposes `window.pdfReviewChatClient`, including `createPdfReviewChat()`. The viewer loads it lazily when the Chat tab is opened, so an absent generated bundle cannot regress Annotation mode. Hono serves only `/public/*`, never the Python scripts or other tool internals. `GET /__health` is the supported gateway healthcheck; the temporary scaffold endpoint was removed.
+The client bundle exposes `window.pdfReviewChatClient`, including `createPdfReviewChat()`. The viewer loads it lazily when the Chat tab is opened, so an absent generated bundle cannot regress Annotation mode. Hono serves only `/public/*`, never the Python scripts or other tool internals. `GET /__health` is the supported gateway healthcheck; `GET /__review/capabilities` reports the Review Core schema/actor boundary; the temporary scaffold endpoint was removed.
 
 ## Isolation guarantees
 

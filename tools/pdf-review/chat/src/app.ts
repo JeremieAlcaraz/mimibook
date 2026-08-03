@@ -22,6 +22,7 @@ export interface GatewayOptions {
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
   chatHandler?: ChatHttpHandler;
   chatVisualInput?: boolean;
+  reviewApi?: Hono;
 }
 
 function jsonResponse(payload: object, status = 200): Response {
@@ -84,6 +85,8 @@ export function createApp(options: GatewayOptions): Hono {
       ? createHonoChatHandler(chatHandler)
       : (context) => context.json({ error: { code: "chat_unavailable", message: "The review chat is not configured." } }, 503),
   );
+
+  if (options.reviewApi) app.route("/__review", options.reviewApi);
 
   app.post("/__rebuild", async (context) => {
     let result: WorkerRunResult;

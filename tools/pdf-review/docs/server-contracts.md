@@ -180,6 +180,7 @@ Intentional differences are explicit:
 - Hono serves only `/public/*`; Python's accidental access to `scripts/` is not reproduced.
 - `GET /__health` is a supported Hono-only healthcheck; the temporary `/__workspace-health` route was removed.
 - `GET /__chat-capabilities` reports whether Chat and its one-shot bounded WebP input are available, plus public size/dimension limits; it exposes no provider credential or private configuration.
+- `/__review/*` exposes the typed local Review Core API. It derives PDF/source anchors and manuscript source candidates server-side, injects actor identity, limits JSON bodies to 256 KiB, and maps validation, permission, conflict, busy, and unavailable states to structured errors. If persistence cannot open, only this namespace returns a safe `503`; Chat, rebuild, health, and static routes remain available. See [`review-core-http.md`](review-core-http.md).
 - Hono supports request/shutdown cancellation and a configurable worker timeout. The default remains no timeout for Python parity.
 - A cancelled request maps to `499`; an explicitly configured worker timeout maps to `504` with `error: worker_timeout`.
 - Unknown route bodies may differ, but their status remains `404`.
@@ -205,4 +206,4 @@ The cutover proof is reproducible:
 5. The Python server requires no Node installation and remains covered by an actual launcher/rebuild smoke.
 6. Hono continues to orchestrate the existing Python workers; the cutover did not replace the publication or Markdown transformation pipeline.
 
-If Hono fails startup, rebuild, status polling, static loading, Chat configuration, or browser readiness, stop it and run `just pdf-review-python`. Do not delete `dev_server.py` while this rollback contract is active.
+If Hono fails startup, rebuild, status polling, static loading, Chat configuration, Review Core persistence, or browser readiness, stop it and run `just pdf-review-python`. The Python rollback keeps PDF review/rebuild available but intentionally has no persistent `/__review/*` API. Do not delete `dev_server.py` while this rollback contract is active.

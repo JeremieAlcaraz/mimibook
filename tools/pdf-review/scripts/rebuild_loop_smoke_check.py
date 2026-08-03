@@ -107,6 +107,7 @@ def main() -> int:
             "HOST": DEFAULT_HOST,
             "PORT": str(server_port),
             "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT),
+            "PDF_REVIEW_DATABASE_PATH": str(temp_dir / "review.sqlite"),
             "OPENAI_API_KEY": "",
             "OPENAI_MODEL": "",
         }

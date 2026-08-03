@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { Hono } from "hono";
+
 import { createApp } from "../dist/server/app.js";
 
 async function fixture(t) {
@@ -39,6 +41,18 @@ test("health and unknown routes are explicit", async (t) => {
   const unavailable = await app.request("http://localhost/__chat", { method: "POST" });
   assert.equal(unavailable.status, 503);
   assert.equal((await unavailable.json()).error.code, "chat_unavailable");
+});
+
+test("review routes mount only when the typed Review API is configured", async (t) => {
+  const paths = await fixture(t);
+  assert.equal((await createApp(paths).request("http://localhost/__review/capabilities")).status, 404);
+
+  const reviewApi = new Hono();
+  reviewApi.get("/capabilities", (context) => context.json({ data: { schemaVersion: 1 } }));
+  const response = await createApp({ ...paths, reviewApi })
+    .request("http://localhost/__review/capabilities");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: { schemaVersion: 1 } });
 });
 
 test("chat capabilities keep visual input explicit and bounded", async (t) => {

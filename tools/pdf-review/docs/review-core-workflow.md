@@ -119,9 +119,8 @@ The prefixes remain validated by the v1 schemas.
 
 ## Out of scope
 
-This service is not yet connected to:
+This service is now connected to the typed Hono `/__review/*` routes, but it is not yet connected to:
 
-- Hono `/__review/*` routes;
 - viewer session controls;
 - annotation thread UI;
 - AI SDK tools;

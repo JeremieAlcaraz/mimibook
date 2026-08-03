@@ -8,7 +8,7 @@ This layer is operational persistence only. It does not expose HTTP routes, upda
 
 The adapter uses the official `node:sqlite` `DatabaseSync` API available in the CI-pinned Node.js 22.14.0 runtime. Node 22 documents this module at stability level 1, so all direct API usage remains isolated behind `ReviewStore` and the minimum runtime is pinned explicitly.
 
-The future runtime integration should open:
+The Hono runtime opens:
 
 ```text
 tools/pdf-review/data/review.sqlite

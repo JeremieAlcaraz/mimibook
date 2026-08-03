@@ -7,6 +7,14 @@ import { serve } from "@hono/node-server";
 
 import { createApp } from "./app.js";
 import { createConfiguredOpenAiModel } from "./provider.js";
+import {
+  ReviewService,
+  createReviewCanonicalProvider,
+  createReviewHttpApi,
+  createUnavailableReviewHttpApi,
+  defaultReviewDatabasePath,
+  openReviewStore,
+} from "./review/index.js";
 import { createPdfReviewChatHandler } from "./runtime.js";
 
 function findRepoRoot(start: string): string {
@@ -46,6 +54,28 @@ if (workerTimeoutMs !== undefined && (!Number.isSafeInteger(workerTimeoutMs) || 
 await access(join(toolRoot, "public", "index.html"));
 await access(join(repoRoot, "tools", "pdf-review", "scripts", "rebuild_pdf.py"));
 
+const databasePath = process.env.PDF_REVIEW_DATABASE_PATH
+  ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
+  : defaultReviewDatabasePath(repoRoot);
+let reviewStore: ReturnType<typeof openReviewStore> | undefined;
+let reviewApi: ReturnType<typeof createReviewHttpApi>;
+try {
+  reviewStore = openReviewStore({ databasePath });
+  const reviewService = new ReviewService({ store: reviewStore });
+  reviewApi = createReviewHttpApi({
+    store: reviewStore,
+    service: reviewService,
+    canonical: createReviewCanonicalProvider(repoRoot),
+    actor: {
+      type: "human",
+      id: (process.env.PDF_REVIEW_HUMAN_ID ?? "local-reviewer").trim() || "local-reviewer",
+    },
+  });
+} catch {
+  console.error("Review Core persistence is unavailable; continuing with Chat, rebuild, and static routes only.");
+  reviewApi = createUnavailableReviewHttpApi();
+}
+
 const shutdownController = new AbortController();
 const server = serve(
   {
@@ -55,6 +85,7 @@ const server = serve(
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
       ...(chatHandler === undefined ? {} : { chatHandler, chatVisualInput }),
+      reviewApi,
     }).fetch,
     hostname: host,
     port,
@@ -67,6 +98,7 @@ const server = serve(
 function shutdown(signal: string): void {
   shutdownController.abort(new Error(`Gateway stopped by ${signal}`));
   server.close((error) => {
+    reviewStore?.close();
     if (error) {
       console.error(`Failed to stop after ${signal}:`, error);
       process.exitCode = 1;

@@ -231,6 +231,7 @@ export type ReviewActor = z.infer<typeof reviewActorSchema>;
 export type ReviewReliability = z.infer<typeof reviewReliabilitySchema>;
 export type ReviewWorkflow = z.infer<typeof reviewWorkflowSchema>;
 export type ReviewResolutionEvidence = z.infer<typeof reviewResolutionEvidenceSchema>;
+export type ReviewAnnotationTarget = z.infer<typeof reviewAnnotationTargetSchema>;
 export type ReviewAnnotation = z.infer<typeof reviewAnnotationSchema>;
 export type ReviewSession = z.infer<typeof reviewSessionSchema>;
 export type ReviewThreadMessage = z.infer<typeof reviewThreadMessageSchema>;

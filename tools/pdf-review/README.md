@@ -76,7 +76,7 @@ The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-sta
 
 The versioned session, annotation, workflow, thread, evidence, and event vocabulary is documented in [`docs/review-core-schema.md`](docs/review-core-schema.md). Zod is the runtime source of truth under `chat/src/review/`, with portable generated JSON Schema snapshots under `schema/v1/`.
 
-Active local review state is persisted through the isolated SQLite layer documented in [`docs/review-core-storage.md`](docs/review-core-storage.md). All workflow mutations, claim ownership, idempotency, and audit events pass through the service documented in [`docs/review-core-workflow.md`](docs/review-core-workflow.md). These layers do not yet expose HTTP routes or change the existing annotation export.
+Active local review state is persisted through the isolated SQLite layer documented in [`docs/review-core-storage.md`](docs/review-core-storage.md). All workflow mutations, claim ownership, idempotency, and audit events pass through the service documented in [`docs/review-core-workflow.md`](docs/review-core-workflow.md). The Hono gateway exposes these capabilities under the typed local API documented in [`docs/review-core-http.md`](docs/review-core-http.md). The current viewer does not consume these routes yet, and the existing annotation export remains unchanged.
 
 ## Visible reading context
 

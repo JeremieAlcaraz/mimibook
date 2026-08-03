@@ -71,12 +71,14 @@ def main() -> int:
     log_fd, log_name = tempfile.mkstemp(prefix="pdf-review-launcher-", suffix=".log")
     os.close(log_fd)
     log_path = Path(log_name)
+    database_path = log_path.with_suffix(".sqlite")
     log = log_path.open("wb")
     env = {
         **os.environ,
         "PYTHONUNBUFFERED": "1",
         "OPENAI_API_KEY": "",
         "OPENAI_MODEL": "",
+        "PDF_REVIEW_DATABASE_PATH": str(database_path),
     }
     launch_command = [
         sys.executable,
@@ -109,6 +111,10 @@ def main() -> int:
             chat_payload = json.loads(chat_body)
             if chat_status != 503 or chat_payload.get("error", {}).get("code") != "chat_unavailable":
                 raise RuntimeError(f"unconfigured launcher chat boundary is unsafe: HTTP {chat_status} {chat_payload}")
+            review_status, review_body = request(f"{base}/__review/capabilities")
+            review_payload = json.loads(review_body)
+            if review_status != 200 or review_payload.get("data", {}).get("schemaVersion") != 1:
+                raise RuntimeError(f"Review Core API is unavailable: HTTP {review_status} {review_payload}")
         rebuild_status, rebuild_body = request(f"{base}/__rebuild", method="POST")
         rebuild = json.loads(rebuild_body)
         if rebuild_status != 200 or rebuild.get("status") != "ok":
@@ -128,6 +134,7 @@ def main() -> int:
         print("✓ one launcher process prepared assets and served the integrated viewer")
         if args.server == "hono":
             print("✓ unconfigured Chat returned a safe 503")
+            print("✓ typed Review Core API reported schema v1")
         print(f"✓ viewer rebuild succeeded through {args.server}")
         print(f"✓ SIGTERM stopped the launcher and {args.server} child without an orphan")
         return 0
@@ -146,6 +153,8 @@ def main() -> int:
         if process.returncode not in (0, None):
             print(log_path.read_text(encoding="utf-8", errors="replace"), file=sys.stderr)
         log_path.unlink(missing_ok=True)
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{database_path}{suffix}").unlink(missing_ok=True)
         for path, content in original.items():
             restore(path, content)
 
