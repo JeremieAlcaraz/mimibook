@@ -43,7 +43,7 @@ jobs:
         uses: typst-community/setup-typst@v4
       - name: Install Chrome for review smoke checks
         id: chrome
-        uses: browser-actions/setup-chrome@v2
+        uses: browser-actions/setup-chrome@v1
         with:
           install-dependencies: true
       - name: Verify review workflow
