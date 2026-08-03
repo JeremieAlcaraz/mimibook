@@ -18,6 +18,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes build-essential
           cargo install just --locked --version 1.56.0
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
       - name: Install pnpm
         run: |
           npm install --global pnpm@11.5.0
