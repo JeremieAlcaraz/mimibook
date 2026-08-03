@@ -51,8 +51,6 @@ jobs:
       - name: Install Chrome for review smoke checks
         id: chrome
         uses: browser-actions/setup-chrome@v1
-        with:
-          install-dependencies: true
       - name: Verify review workflow
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}
