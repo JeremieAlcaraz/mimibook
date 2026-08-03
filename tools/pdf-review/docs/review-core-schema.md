@@ -2,7 +2,7 @@
 
 PDF Review Core uses one versioned vocabulary for the viewer, persistence layer, integrated assistant, and future MCP surface. The runtime source of truth is the Zod module in `chat/src/review/`; portable JSON Schema snapshots are committed under `schema/v1/`.
 
-This contract defines data only. It does not save annotations, mutate the manuscript, implement workflow transitions, or replace the existing annotation export.
+This contract defines data only. The separate SQLite layer persists validated records, but the schema itself does not mutate the manuscript, implement workflow transitions, or replace the existing annotation export. See [`review-core-storage.md`](review-core-storage.md).
 
 ## Versioning
 

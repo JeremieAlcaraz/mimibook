@@ -10,6 +10,29 @@ export {
 } from "./ids.js";
 
 export {
+  REVIEW_MIGRATIONS,
+  ReviewMigrationError,
+  applyReviewMigrations,
+  getAppliedReviewMigrations,
+  type AppliedReviewMigration,
+  type ReviewMigration,
+} from "./migrations.js";
+
+export {
+  ReviewStore,
+  ReviewStoreCorruptionError,
+  ReviewStoreError,
+  defaultReviewDatabasePath,
+  openReviewStore,
+  reviewClaimRecordSchema,
+  reviewTransitionRecordSchema,
+  type OpenReviewStoreOptions,
+  type ReviewClaimRecord,
+  type ReviewTransitionRecord,
+  type StoredReviewTransition,
+} from "./sqlite-store.js";
+
+export {
   REVIEW_SCHEMA_VERSION,
   normalizedRegionSchema,
   reviewActorSchema,

@@ -43,19 +43,23 @@ def run_checked(command: Sequence[str], label: str, env: dict[str, str] | None =
         raise LaunchError(f"{label} failed with code {result.returncode}{f': {diagnostic}' if diagnostic else '.'}")
 
 
-def node_major_version() -> int:
+MINIMUM_NODE_VERSION = (22, 14, 0)
+
+
+def node_version() -> tuple[int, int, int]:
     result = subprocess.run(["node", "--version"], text=True, capture_output=True, check=False)
     try:
-        return int(result.stdout.strip().lstrip("v").split(".", 1)[0])
+        parts = result.stdout.strip().lstrip("v").split(".")
+        return int(parts[0]), int(parts[1]), int(parts[2].split("-", 1)[0])
     except (ValueError, IndexError) as exc:
         raise LaunchError("Could not determine the installed Node.js version.") from exc
 
 
 def ensure_hono_workspace() -> None:
     if shutil.which("node") is None:
-        raise LaunchError("Node.js 22 or newer is required for the Hono launcher. Use --server python for the fallback.")
-    if node_major_version() < 22:
-        raise LaunchError("Node.js 22 or newer is required by the direct OpenAI provider. Use --server python for the fallback.")
+        raise LaunchError("Node.js 22.14.0 or newer is required for the Hono launcher. Use --server python for the fallback.")
+    if node_version() < MINIMUM_NODE_VERSION:
+        raise LaunchError("Node.js 22.14.0 or newer is required by the Chat and Review Core runtime. Use --server python for the fallback.")
     if shutil.which("pnpm") is None:
         raise LaunchError("pnpm is required for the Hono launcher. Use --server python for the fallback.")
     isolated_env = {**os.environ, "NPM_CONFIG_USERCONFIG": "/dev/null"}

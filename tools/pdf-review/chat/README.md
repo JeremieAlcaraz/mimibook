@@ -6,7 +6,7 @@ The gateway implements `/__health`, `/__build-status`, `/__rebuild`, and a separ
 
 ## Requirements
 
-- Node.js 20 or newer;
+- Node.js 22.14.0 or newer (required by the built-in Review Core SQLite adapter);
 - pnpm 11.5.0 through Corepack or a compatible local installation;
 - network access to the public-read Gitea npm registry over Tailscale.
 

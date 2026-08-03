@@ -1,0 +1,209 @@
+import { createHash } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+export interface ReviewMigration {
+  version: number;
+  name: string;
+  sql: string;
+  checksum: string;
+}
+
+export interface AppliedReviewMigration {
+  version: number;
+  name: string;
+  checksum: string;
+  appliedAt: string;
+}
+
+const INITIAL_REVIEW_STORE_SQL = `
+CREATE TABLE review_sessions (
+  id TEXT PRIMARY KEY,
+  schema_version INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  pdf_sha256 TEXT NOT NULL,
+  source_git_commit TEXT NOT NULL,
+  source_map_sha256 TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE review_annotations (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  schema_version INTEGER NOT NULL,
+  target_type TEXT NOT NULL,
+  reliability_status TEXT NOT NULL,
+  workflow_status TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(id, session_id)
+) STRICT;
+
+CREATE INDEX review_annotations_session_status_idx
+  ON review_annotations(session_id, workflow_status, created_at, id);
+
+CREATE TABLE review_messages (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  annotation_id TEXT NOT NULL,
+  schema_version INTEGER NOT NULL,
+  author_type TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(annotation_id, session_id)
+    REFERENCES review_annotations(id, session_id) ON DELETE RESTRICT
+) STRICT;
+
+CREATE INDEX review_messages_annotation_created_idx
+  ON review_messages(annotation_id, created_at, id);
+
+CREATE TABLE review_transitions (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  annotation_id TEXT NOT NULL,
+  previous_status TEXT NOT NULL,
+  next_status TEXT NOT NULL,
+  actor_json TEXT NOT NULL,
+  reason TEXT,
+  evidence_json TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(annotation_id, session_id)
+    REFERENCES review_annotations(id, session_id) ON DELETE RESTRICT
+) STRICT;
+
+CREATE INDEX review_transitions_annotation_sequence_idx
+  ON review_transitions(annotation_id, sequence);
+
+CREATE TABLE review_claims (
+  annotation_id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  actor_json TEXT NOT NULL,
+  claimed_at TEXT NOT NULL,
+  expires_at TEXT,
+  FOREIGN KEY(annotation_id, session_id)
+    REFERENCES review_annotations(id, session_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX review_claims_session_idx ON review_claims(session_id, claimed_at);
+
+CREATE TABLE review_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  annotation_id TEXT,
+  schema_version INTEGER NOT NULL,
+  event_type TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  FOREIGN KEY(annotation_id, session_id)
+    REFERENCES review_annotations(id, session_id) ON DELETE RESTRICT
+) STRICT;
+
+CREATE INDEX review_events_session_time_idx
+  ON review_events(session_id, occurred_at, id);
+CREATE INDEX review_events_annotation_time_idx
+  ON review_events(annotation_id, occurred_at, id);
+`;
+
+function checksum(sql: string): string {
+  return createHash("sha256").update(sql).digest("hex");
+}
+
+function defineMigration(version: number, name: string, sql: string): ReviewMigration {
+  return Object.freeze({ version, name, sql, checksum: checksum(sql) });
+}
+
+export const REVIEW_MIGRATIONS: readonly ReviewMigration[] = Object.freeze([
+  defineMigration(1, "initial_review_store", INITIAL_REVIEW_STORE_SQL),
+]);
+
+export class ReviewMigrationError extends Error {
+  override readonly name = "ReviewMigrationError";
+}
+
+function assertMigrationSequence(migrations: readonly ReviewMigration[]): void {
+  for (const [index, migration] of migrations.entries()) {
+    const expectedVersion = index + 1;
+    if (migration.version !== expectedVersion) {
+      throw new ReviewMigrationError(
+        `Review migrations must be contiguous from version 1; expected ${expectedVersion}, received ${migration.version}.`,
+      );
+    }
+    if (!/^[a-z][a-z0-9_]*$/.test(migration.name)) {
+      throw new ReviewMigrationError(`Invalid review migration name: ${migration.name}.`);
+    }
+    if (!/^[0-9a-f]{64}$/.test(migration.checksum)) {
+      throw new ReviewMigrationError(`Invalid checksum for review migration ${migration.version}.`);
+    }
+  }
+}
+
+export function getAppliedReviewMigrations(database: DatabaseSync): AppliedReviewMigration[] {
+  return database.prepare(`
+    SELECT version, name, checksum, applied_at AS appliedAt
+    FROM review_migrations
+    ORDER BY version
+  `).all() as unknown as AppliedReviewMigration[];
+}
+
+export function applyReviewMigrations(
+  database: DatabaseSync,
+  migrations: readonly ReviewMigration[] = REVIEW_MIGRATIONS,
+  now: () => string = () => new Date().toISOString(),
+): AppliedReviewMigration[] {
+  assertMigrationSequence(migrations);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS review_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      checksum TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    ) STRICT;
+  `);
+
+  const applied = getAppliedReviewMigrations(database);
+  if (applied.length > migrations.length) {
+    throw new ReviewMigrationError(
+      `Review database version ${applied.length} is newer than supported version ${migrations.length}.`,
+    );
+  }
+
+  for (const [index, record] of applied.entries()) {
+    const expected = migrations[index];
+    if (!expected || record.version !== expected.version) {
+      throw new ReviewMigrationError(`Review database migration history has a gap at version ${index + 1}.`);
+    }
+    if (record.name !== expected.name || record.checksum !== expected.checksum) {
+      throw new ReviewMigrationError(
+        `Review migration ${record.version} does not match the committed name and checksum.`,
+      );
+    }
+  }
+
+  const insertMigration = database.prepare(`
+    INSERT INTO review_migrations(version, name, checksum, applied_at)
+    VALUES (?, ?, ?, ?)
+  `);
+
+  for (const migration of migrations.slice(applied.length)) {
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      database.exec(migration.sql);
+      insertMigration.run(migration.version, migration.name, migration.checksum, now());
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch {
+        // Preserve the migration failure when SQLite already rolled back.
+      }
+      throw new ReviewMigrationError(
+        `Failed to apply review migration ${migration.version} (${migration.name}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  return getAppliedReviewMigrations(database);
+}

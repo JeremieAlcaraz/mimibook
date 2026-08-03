@@ -47,14 +47,14 @@ class LaunchContractTest(unittest.TestCase):
 
     def test_hono_workspace_reports_missing_tools_without_touching_python_fallback(self) -> None:
         with mock.patch.object(launch.shutil, "which", return_value=None):
-            with self.assertRaisesRegex(launch.LaunchError, "Node.js 22 or newer is required"):
+            with self.assertRaisesRegex(launch.LaunchError, "Node.js 22.14.0 or newer is required"):
                 launch.ensure_hono_workspace()
 
-    def test_hono_workspace_rejects_node_older_than_provider_requirement(self) -> None:
+    def test_hono_workspace_rejects_node_older_than_review_store_requirement(self) -> None:
         with (
             mock.patch.object(launch.shutil, "which", return_value="/usr/bin/tool"),
-            mock.patch.object(launch, "node_major_version", return_value=20),
-            self.assertRaisesRegex(launch.LaunchError, "Node.js 22 or newer"),
+            mock.patch.object(launch, "node_version", return_value=(22, 13, 9)),
+            self.assertRaisesRegex(launch.LaunchError, "Node.js 22.14.0 or newer"),
         ):
             launch.ensure_hono_workspace()
 
@@ -80,7 +80,7 @@ class LaunchContractTest(unittest.TestCase):
             with (
                 mock.patch.multiple(launch, CHAT_NODE_MODULES=node_modules, CHAT_BUNDLE=bundle, CHAT_SERVER=server),
                 mock.patch.object(launch.shutil, "which", return_value="/usr/bin/tool"),
-                mock.patch.object(launch, "node_major_version", return_value=22),
+                mock.patch.object(launch, "node_version", return_value=(22, 14, 0)),
                 mock.patch.object(launch, "run_checked", side_effect=completed),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
