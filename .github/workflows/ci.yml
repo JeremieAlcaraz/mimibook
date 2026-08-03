@@ -42,22 +42,19 @@ jobs:
         run: cargo build
       - name: Test
         run: cargo test
-      - name: Install Pandoc
+      - name: Install Pandoc and Chromium
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pandoc
+          sudo apt-get install --yes pandoc chromium
       - name: Install Typst
         uses: typst-community/setup-typst@v4
-      - name: Install Chrome for review smoke checks
-        id: chrome
-        uses: browser-actions/setup-chrome@v1
       - name: Verify review workflow
         env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME: /usr/bin/chromium
         run: just review-check
       - name: Verify negative smoke fixtures fail as expected
         env:
-          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME: /usr/bin/chromium
         run: |
           if python3 tools/pdf-review/scripts/browser_reliability_smoke_check.py --inject-export-smoke-failure; then
             echo "Expected the invalid annotation-export fixture to fail." >&2
