@@ -40,7 +40,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes pandoc
       - name: Install Typst
-        uses: typst-community/setup-typst@v5
+        uses: typst-community/setup-typst@v4
       - name: Install Chrome for review smoke checks
         id: chrome
         uses: browser-actions/setup-chrome@v2
