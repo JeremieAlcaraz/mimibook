@@ -29,8 +29,11 @@ const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
   ? Number.parseInt(process.env.PDF_REVIEW_WORKER_TIMEOUT_MS, 10)
   : undefined;
 const chatModel = createConfiguredOpenAiModel();
+const chatVisualInput = chatModel !== undefined && !["0", "false", "off"].includes(
+  (process.env.PDF_REVIEW_VISUAL_INPUT ?? "true").trim().toLowerCase(),
+);
 const chatHandler = chatModel
-  ? createPdfReviewChatHandler({ repoRoot, model: chatModel })
+  ? createPdfReviewChatHandler({ repoRoot, model: chatModel, visualInputEnabled: chatVisualInput })
   : undefined;
 
 if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) {
@@ -51,7 +54,7 @@ const server = serve(
       toolRoot,
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
-      ...(chatHandler === undefined ? {} : { chatHandler }),
+      ...(chatHandler === undefined ? {} : { chatHandler, chatVisualInput }),
     }).fetch,
     hostname: host,
     port,

@@ -10,6 +10,17 @@ export type PdfReviewChatResource = {
   visibleText: string;
   selectedText: string;
   sourceBlockIds: string[];
+  visualContext: {
+    enabled: boolean;
+    pages: Array<{
+      pageNumber: number;
+      mediaType: "image/webp";
+      filename: string;
+      width: number;
+      height: number;
+      bytes: number;
+    }>;
+  };
 };
 
 export type PdfReviewChatOptions = {

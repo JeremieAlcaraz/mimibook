@@ -179,6 +179,7 @@ Intentional differences are explicit:
 
 - Hono serves only `/public/*`; Python's accidental access to `scripts/` is not reproduced.
 - `GET /__health` is a supported Hono-only healthcheck; the temporary `/__workspace-health` route was removed.
+- `GET /__chat-capabilities` reports whether Chat and its one-shot bounded WebP input are available, plus public size/dimension limits; it exposes no provider credential or private configuration.
 - Hono supports request/shutdown cancellation and a configurable worker timeout. The default remains no timeout for Python parity.
 - A cancelled request maps to `499`; an explicitly configured worker timeout maps to `504` with `error: worker_timeout`.
 - Unknown route bodies may differ, but their status remains `404`.

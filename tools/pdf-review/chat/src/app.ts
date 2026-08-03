@@ -12,6 +12,7 @@ import {
   type WorkerRunOptions,
   type WorkerRunResult,
 } from "./python-worker.js";
+import { VISUAL_INPUT_LIMITS } from "./visual-context.js";
 
 export interface GatewayOptions {
   repoRoot: string;
@@ -20,6 +21,7 @@ export interface GatewayOptions {
   shutdownSignal?: AbortSignal;
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
   chatHandler?: ChatHttpHandler;
+  chatVisualInput?: boolean;
 }
 
 function jsonResponse(payload: object, status = 200): Response {
@@ -47,6 +49,20 @@ export function createApp(options: GatewayOptions): Hono {
     context.json({
       status: "ok",
       service: "pdf-review-gateway",
+    }),
+  );
+
+  app.get("/__chat-capabilities", (context) =>
+    context.json({
+      chat: chatHandler !== undefined,
+      visual_input: chatHandler !== undefined && options.chatVisualInput === true,
+      visual_limits: {
+        max_files: VISUAL_INPUT_LIMITS.maxFiles,
+        max_bytes: VISUAL_INPUT_LIMITS.maxBytes,
+        max_width: VISUAL_INPUT_LIMITS.maxWidth,
+        max_height: VISUAL_INPUT_LIMITS.maxHeight,
+        media_type: VISUAL_INPUT_LIMITS.mediaType,
+      },
     }),
   );
 

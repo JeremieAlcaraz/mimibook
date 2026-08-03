@@ -4,12 +4,15 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { ChatContextValidationError, ChatResourceNotFoundError } from "@jeremie/chat-core";
 import { z } from "zod";
 
+import { normalizeVisualContext, visualContextSchema, type VisualContext } from "./visual-context.js";
+
 export const pdfReviewResourceSchema = z.object({
   pageNumber: z.number().int().positive().max(10_000),
   visibleText: z.string().max(6_000),
   selectedText: z.string().max(2_000).default(""),
   sourceBlockIds: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,160}$/)).max(12)
     .refine((ids) => new Set(ids).size === ids.length, "Source block IDs must be unique."),
+  visualContext: visualContextSchema.optional(),
 }).strict();
 
 export type PdfReviewResource = z.infer<typeof pdfReviewResourceSchema>;
@@ -32,6 +35,7 @@ export type PdfReviewContext = {
   pageNumber: number;
   visibleText: string;
   selectedText: string;
+  visualContext: VisualContext;
   sourceBlocks: CanonicalReviewBlock[];
   reviewWorkflow: string;
   voiceGuide: string;
@@ -123,6 +127,7 @@ export async function loadCanonicalReviewContext(
     pageNumber: resource.pageNumber,
     visibleText: resource.visibleText,
     selectedText: resource.selectedText,
+    visualContext: normalizeVisualContext(resource.visualContext),
     sourceBlocks,
     reviewWorkflow: reviewPhaseContract(reviewWorkflow),
     voiceGuide: boundedVoiceGuide(voiceGuide),

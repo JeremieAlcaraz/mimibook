@@ -10,6 +10,7 @@ import {
   type PdfReviewContext,
   type PdfReviewResource,
 } from "./resources.js";
+import { validateVisualInput, visualContextSchema } from "./visual-context.js";
 
 export type LocalReviewActor = { id: "local-reviewer" };
 
@@ -18,12 +19,14 @@ const reviewContextSchema = z.object({
   pageNumber: z.number().int().positive(),
   visibleText: z.string().max(6_000),
   selectedText: z.string().max(2_000),
+  visualContext: visualContextSchema,
   sourceBlocks: z.array(canonicalBlockSchema).max(12),
   reviewWorkflow: z.string(),
   voiceGuide: z.string(),
 }).strict();
 
 function buildReviewPrompt(context: PdfReviewContext): string {
+  const visualPage = context.visualContext.pages[0];
   const canonicalSources = context.sourceBlocks.length
     ? context.sourceBlocks.map((block) => `<source-block id="${block.id}">\n${block.text}\n</source-block>`).join("\n\n")
     : "Aucun bloc Markdown canonique n'a été identifié pour cette page.";
@@ -42,6 +45,11 @@ Page : ${context.pageNumber}
 Sélection : ${context.selectedText || "Aucune"}
 Texte visible :
 ${context.visibleText}
+
+CONTEXTE VISUEL
+${context.visualContext.enabled && visualPage
+  ? `Un aperçu WebP borné de la page ${visualPage.pageNumber} accompagne la dernière question. Utilise-le uniquement pour analyser la mise en page et signale toute incertitude visuelle.`
+  : "Aucune image n'a été jointe à cette question."}
 
 SOURCES MARKDOWN CANONIQUES
 ${canonicalSources}
@@ -77,20 +85,27 @@ export function createPdfReviewRuntime(repoRoot: string) {
 export function createPdfReviewChatHandler(options: {
   repoRoot: string;
   model: LanguageModel;
+  visualInputEnabled?: boolean;
 }): ChatHttpHandler {
   const runtime = createPdfReviewRuntime(options.repoRoot);
   return createChatHttpHandler({
     resourceSchema: pdfReviewResourceSchema,
     resolveActor: () => ({ id: "local-reviewer" as const }),
-    execute: ({ actor, resource, messages, abortSignal, metadata }) =>
-      createAiSdkUIMessageResponse({
+    execute: ({ actor, resource, messages, abortSignal, metadata }) => {
+      validateVisualInput({
+        messages,
+        visualContext: resource.visualContext ?? { enabled: false, pages: [] },
+        visualInputEnabled: options.visualInputEnabled ?? true,
+      });
+      return createAiSdkUIMessageResponse({
         runtime,
         request: { actor, resource, messages, abortSignal, metadata },
         model: options.model,
         maxSteps: 1,
-      }),
+      });
+    },
     limits: {
-      maxBodyBytes: 100_000,
+      maxBodyBytes: 400_000,
       maxMessages: 20,
       maxRequestIdLength: 96,
     },

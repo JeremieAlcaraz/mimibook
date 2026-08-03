@@ -16,6 +16,10 @@ const validBody = {
   messages: [{ id: "question-1", role: "user", parts: [{ type: "text", text: "Est-ce clair ?" }] }],
 };
 
+const WEBP_BASE64 = "UklGRiIAAABXRUJQVlA4IC4AAACwAQCdASoBAAEAAUAmJQBOgCHwAP7+5/A=";
+const WEBP_URL = `data:image/webp;base64,${WEBP_BASE64}`;
+const WEBP_BYTES = Buffer.from(WEBP_BASE64, "base64").length;
+
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 3, text: 3, reasoning: 0 },
@@ -58,6 +62,51 @@ test("chat handler streams a published Chat SDK UI response", async (t) => {
   assert.equal(response.headers.get("x-request-id"), "issue-53");
   assert.equal(model.doStreamCalls.length, 1);
   assert.equal(model.doStreamCalls[0].tools, undefined);
+});
+
+test("opt-in visual context reaches a multimodal model and remains optional", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const visualBody = {
+    resource: {
+      ...validBody.resource,
+      visualContext: {
+        enabled: true,
+        pages: [{
+          pageNumber: 1,
+          mediaType: "image/webp",
+          filename: "pdf-review-page-1.webp",
+          width: 1,
+          height: 1,
+          bytes: WEBP_BYTES,
+        }],
+      },
+    },
+    messages: [{
+      id: "question-visual",
+      role: "user",
+      parts: [
+        { type: "text", text: "La mise en page est-elle équilibrée ?" },
+        { type: "file", mediaType: "image/webp", filename: "pdf-review-page-1.webp", url: WEBP_URL },
+      ],
+    }],
+  };
+
+  const visualModel = streamingModel();
+  const visualResponse = await createPdfReviewChatHandler({ repoRoot, model: visualModel, visualInputEnabled: true })(request(visualBody));
+  assert.equal(visualResponse.status, 200);
+  await visualResponse.text();
+  assert.equal(visualModel.doStreamCalls.length, 1);
+  assert.match(JSON.stringify(visualModel.doStreamCalls[0].prompt), /image\/webp/);
+
+  const textOnlyModel = streamingModel();
+  const rejected = await createPdfReviewChatHandler({ repoRoot, model: textOnlyModel, visualInputEnabled: false })(request(visualBody));
+  assert.equal(rejected.status, 400);
+  assert.equal(textOnlyModel.doStreamCalls.length, 0);
+
+  const textResponse = await createPdfReviewChatHandler({ repoRoot, model: textOnlyModel, visualInputEnabled: false })(request(validBody));
+  assert.equal(textResponse.status, 200);
+  await textResponse.text();
+  assert.equal(textOnlyModel.doStreamCalls.length, 1);
 });
 
 test("invalid and unknown resources fail before contacting the provider", async (t) => {

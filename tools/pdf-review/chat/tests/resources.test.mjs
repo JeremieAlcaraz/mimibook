@@ -34,12 +34,19 @@ test("resource schema enforces bounded path-free browser input", () => {
   assert.throws(() => pdfReviewResourceSchema.parse({ ...resource, sourceBlockIds: ["chapter-b0001", "chapter-b0001"] }));
   assert.throws(() => pdfReviewResourceSchema.parse({ ...resource, sourceBlockIds: ["../../private.md"] }));
   assert.throws(() => pdfReviewResourceSchema.parse({ ...resource, file: "/tmp/private.md" }));
+  const visualContext = {
+    enabled: true,
+    pages: [{pageNumber: 42, mediaType: "image/webp", filename: "pdf-review-page-42.webp", width: 800, height: 1100, bytes: 150000}],
+  };
+  assert.deepEqual(pdfReviewResourceSchema.parse({...resource, visualContext}).visualContext, visualContext);
+  assert.throws(() => pdfReviewResourceSchema.parse({...resource, visualContext: {...visualContext, enabled: false}}));
 });
 
 test("canonical context reloads Markdown and review guidance from disk", async (t) => {
   const root = await fixture(t);
   const context = await loadCanonicalReviewContext(root, resource);
   assert.equal(context.pageNumber, 42);
+  assert.deepEqual(context.visualContext, {enabled: false, pages: []});
   assert.deepEqual(context.sourceBlocks, [{ id: "chapter-b0001", text: "Texte canonique.\nDernière ligne." }]);
   assert.match(context.reviewWorkflow, /current_phase: review/);
   assert.match(context.voiceGuide, /directe et tendre/);

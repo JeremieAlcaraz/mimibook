@@ -80,6 +80,8 @@ The sidepanel now has accessible Annotation and Chat tabs. Annotation remains th
 
 A completed assistant answer can be turned into an annotation draft with **Transformer en annotation**. The viewer restores the selection, source match, and reliability context captured when the question was sent, even if the reviewer has since scrolled or cleared the browser selection. Existing annotation text must be explicitly replaced, and conversion only prefills the Annotation form: it never appends to local storage or the export until the reviewer clicks **Save annotation**.
 
+Visual page context is optional and one-shot. **Inclure un aperçu visuel pour cette question** is off by default; the viewer only suggests it for likely layout questions or uncertain text mappings. When enabled, it generates at send time a single WebP preview of the visible page, capped at 900×1200 and 200 KB, displays what will be sent, and removes the file from chat history after that request so later turns cannot resend it. The server independently verifies the WebP signature, dimensions, byte size, latest-message placement, metadata, and explicit opt-in before the model is called. Set `PDF_REVIEW_VISUAL_INPUT=false` for a text-only model; Annotation and text Chat remain available.
+
 ## Annotation export package
 
 Exports use `schema_version: 2` and are designed for an AI agent to verify before editing. Each annotation includes:

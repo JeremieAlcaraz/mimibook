@@ -41,6 +41,29 @@ test("health and unknown routes are explicit", async (t) => {
   assert.equal((await unavailable.json()).error.code, "chat_unavailable");
 });
 
+test("chat capabilities keep visual input explicit and bounded", async (t) => {
+  const paths = await fixture(t);
+  const unavailable = await createApp(paths).request("http://localhost/__chat-capabilities");
+  assert.deepEqual(await unavailable.json(), {
+    chat: false,
+    visual_input: false,
+    visual_limits: {
+      max_files: 1,
+      max_bytes: 200000,
+      max_width: 900,
+      max_height: 1200,
+      media_type: "image/webp",
+    },
+  });
+
+  const enabled = await createApp({
+    ...paths,
+    chatHandler: async () => new Response("stream"),
+    chatVisualInput: true,
+  }).request("http://localhost/__chat-capabilities");
+  assert.equal((await enabled.json()).visual_input, true);
+});
+
 test("chat route delegates the untouched Web request to the portable handler", async (t) => {
   const paths = await fixture(t);
   let received;
