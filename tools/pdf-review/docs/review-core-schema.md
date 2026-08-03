@@ -22,6 +22,7 @@ Identifiers use a prefixed ULID:
 | Annotation | `ann_` |
 | Thread message | `msg_` |
 | Event | `evt_` |
+| Bounded visual asset | `ast_` |
 
 The prefixes make accidental cross-object references fail validation.
 
@@ -94,6 +95,10 @@ Resolution evidence records:
 Absolute paths, Windows paths, path traversal such as `../`, malformed hashes, and unknown result states are rejected.
 
 Evidence records describe work; they do not authorize applying or saving changes. Human verification remains a separate explicit workflow state.
+
+## Bounded visual assets
+
+Visual evidence uses `ast_` IDs and records its session, annotation, page, crop kind, WebP media type, dimensions, byte size, SHA-256, and creation time. Binary bytes remain in SQLite operational state and become generated `.webp` files in the durable archive. The schema caps assets at 900×1200 and 200 KB; signature, dimensions, size, and hash are verified separately against the bytes.
 
 ## Threads and events
 

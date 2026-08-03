@@ -50,6 +50,14 @@ pdf-review-chat-dev:
 pdf-review-handoff batch:
 	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
 
+pdf-review-export-session-handoff session output:
+	pnpm --dir tools/pdf-review/chat build:server
+	node tools/pdf-review/chat/scripts/export-review-handoff.mjs {{session}} {{output}}
+
+pdf-review-archive-session session slug:
+	pnpm --dir tools/pdf-review/chat build:server
+	node tools/pdf-review/chat/scripts/archive-review-session.mjs {{session}} --slug {{slug}}
+
 pdf-review-handoff-smoke:
 	python3 tools/pdf-review/scripts/ai_handoff_smoke_check.py
 

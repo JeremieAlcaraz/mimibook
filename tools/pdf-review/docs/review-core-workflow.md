@@ -113,6 +113,7 @@ rev_... session
 ann_... annotation
 msg_... message
 evt_... event
+ast_... bounded visual asset
 ```
 
 The prefixes remain validated by the v1 schemas.
@@ -125,8 +126,9 @@ This service is now connected to the typed Hono `/__review/*` routes, but it is 
 - annotation thread UI;
 - AI SDK tools;
 - MCP;
-- PDF rebuild or manuscript editing;
-- completed-session export.
+- PDF rebuild or manuscript editing.
+
+Completed-session export now calls the human-only `archiveSession` service transition after durable archive files have been validated. See [`review-core-archive.md`](review-core-archive.md).
 
 Those callers must use this service when they are introduced.
 

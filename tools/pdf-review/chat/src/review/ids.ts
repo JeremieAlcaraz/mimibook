@@ -17,11 +17,13 @@ export const reviewSessionIdSchema = prefixedIdSchema("rev");
 export const reviewAnnotationIdSchema = prefixedIdSchema("ann");
 export const reviewMessageIdSchema = prefixedIdSchema("msg");
 export const reviewEventIdSchema = prefixedIdSchema("evt");
+export const reviewAssetIdSchema = prefixedIdSchema("ast");
 
 export type ReviewSessionId = z.infer<typeof reviewSessionIdSchema>;
 export type ReviewAnnotationId = z.infer<typeof reviewAnnotationIdSchema>;
 export type ReviewMessageId = z.infer<typeof reviewMessageIdSchema>;
 export type ReviewEventId = z.infer<typeof reviewEventIdSchema>;
+export type ReviewAssetId = z.infer<typeof reviewAssetIdSchema>;
 
 function encodeUlid(timestamp: number, entropy: Uint8Array): string {
   if (!Number.isSafeInteger(timestamp) || timestamp < 0 || timestamp > MAX_ULID_TIMESTAMP) {
@@ -57,4 +59,8 @@ export function createReviewMessageId(timestamp?: number): ReviewMessageId {
 
 export function createReviewEventId(timestamp?: number): ReviewEventId {
   return reviewEventIdSchema.parse(createPrefixedId("evt", timestamp));
+}
+
+export function createReviewAssetId(timestamp?: number): ReviewAssetId {
+  return reviewAssetIdSchema.parse(createPrefixedId("ast", timestamp));
 }

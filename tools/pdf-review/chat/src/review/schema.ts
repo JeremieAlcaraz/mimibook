@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   reviewAnnotationIdSchema,
+  reviewAssetIdSchema,
   reviewEventIdSchema,
   reviewMessageIdSchema,
   reviewSessionIdSchema,
@@ -41,6 +42,21 @@ export const reviewBuildEvidenceSchema = z.object({
   command: z.string().trim().min(1).max(500).optional(),
   artifact: repoRelativePathSchema.optional(),
   summary: z.string().trim().max(2_000).optional(),
+}).strict();
+
+export const reviewVisualAssetSchema = z.object({
+  schemaVersion: z.literal(REVIEW_SCHEMA_VERSION),
+  id: reviewAssetIdSchema,
+  sessionId: reviewSessionIdSchema,
+  annotationId: reviewAnnotationIdSchema,
+  kind: z.enum(["selection_crop", "layout_crop"]),
+  pageNumber: z.number().int().positive().max(10_000),
+  mediaType: z.literal("image/webp"),
+  width: z.number().int().positive().max(900),
+  height: z.number().int().positive().max(1_200),
+  byteSize: z.number().int().positive().max(200_000),
+  sha256: sha256Schema,
+  createdAt: timestampSchema,
 }).strict();
 
 export const reviewResolutionEvidenceSchema = z.object({
@@ -230,6 +246,7 @@ export const reviewTransitionRequestSchema = z.discriminatedUnion("action", [
 export type ReviewActor = z.infer<typeof reviewActorSchema>;
 export type ReviewReliability = z.infer<typeof reviewReliabilitySchema>;
 export type ReviewWorkflow = z.infer<typeof reviewWorkflowSchema>;
+export type ReviewVisualAsset = z.infer<typeof reviewVisualAssetSchema>;
 export type ReviewResolutionEvidence = z.infer<typeof reviewResolutionEvidenceSchema>;
 export type ReviewAnnotationTarget = z.infer<typeof reviewAnnotationTargetSchema>;
 export type ReviewAnnotation = z.infer<typeof reviewAnnotationSchema>;

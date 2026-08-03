@@ -6,6 +6,7 @@ import {
   reviewResolutionEvidenceSchema,
   reviewSessionSchema,
   reviewThreadMessageSchema,
+  reviewVisualAssetSchema,
 } from "../dist/server/review/schema.js";
 
 export const schemaArtifacts = Object.freeze([
@@ -14,6 +15,7 @@ export const schemaArtifacts = Object.freeze([
   ["review-thread-message.schema.json", "PDF Review thread message v1", reviewThreadMessageSchema],
   ["review-evidence.schema.json", "PDF Review resolution evidence v1", reviewResolutionEvidenceSchema],
   ["review-event.schema.json", "PDF Review event v1", reviewEventSchema],
+  ["review-visual-asset.schema.json", "PDF Review visual asset v1", reviewVisualAssetSchema],
 ]);
 
 export function renderSchemaArtifact(filename, title, schema) {

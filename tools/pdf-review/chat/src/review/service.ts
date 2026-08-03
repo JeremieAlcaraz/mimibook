@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { createReviewEventId, reviewAnnotationIdSchema, type ReviewEventId } from "./ids.js";
+import {
+  createReviewEventId,
+  reviewAnnotationIdSchema,
+  reviewSessionIdSchema,
+  type ReviewEventId,
+} from "./ids.js";
 import {
   REVIEW_SCHEMA_VERSION,
   reviewActorSchema,
@@ -57,6 +62,12 @@ export interface ReviewClaimOutcome extends ReviewServiceOutcome {
 export interface ReviewCreationOutcome<T> {
   record: T;
   event: ReviewEvent;
+}
+
+export interface ReviewSessionArchiveOutcome {
+  session: ReviewSession;
+  event: ReviewEvent | null;
+  replayed: boolean;
 }
 
 export class ReviewServiceError extends Error {
@@ -213,6 +224,52 @@ export class ReviewService {
       };
       this.store.appendEvent(event);
       return { record: message, event };
+    });
+  }
+
+  archiveSession(
+    sessionId: string,
+    actorInput: ReviewActor,
+    archivedAtInput?: string,
+  ): ReviewSessionArchiveOutcome {
+    const validSessionId = reviewSessionIdSchema.parse(sessionId);
+    const actor = reviewActorSchema.parse(actorInput);
+    requireActor(actor, "human", "archiveSession");
+    return this.store.transaction(() => {
+      const session = this.store.getSession(validSessionId);
+      if (!session) throw new ReviewNotFoundError(`Review session ${validSessionId} was not found.`);
+      if (session.status === "archived") return { session, event: null, replayed: true };
+      const annotations = this.store.listAnnotations(validSessionId);
+      if (annotations.length === 0) {
+        throw new ReviewConflictError("A review session must contain at least one annotation before archival.");
+      }
+      const incomplete = annotations.filter((annotation) => !["human_verified", "dismissed"].includes(annotation.workflow.status));
+      if (incomplete.length > 0) {
+        throw new ReviewConflictError(
+          `Review session ${validSessionId} still has ${incomplete.length} non-terminal annotation(s).`,
+        );
+      }
+      const archivedAt = archivedAtInput === undefined
+        ? this.now()
+        : z.iso.datetime({ offset: true }).parse(archivedAtInput);
+      const archived: ReviewSession = {
+        ...session,
+        status: "archived",
+        updatedAt: archivedAt,
+        closedAt: session.closedAt ?? archivedAt,
+      };
+      this.store.updateSession(archived);
+      const event: ReviewEvent = {
+        schemaVersion: REVIEW_SCHEMA_VERSION,
+        id: this.createEventId(),
+        type: "session.archived",
+        sessionId: archived.id,
+        actor,
+        occurredAt: archivedAt,
+        metadata: { annotationCount: String(annotations.length) },
+      };
+      this.store.appendEvent(event);
+      return { session: archived, event, replayed: false };
     });
   }
 

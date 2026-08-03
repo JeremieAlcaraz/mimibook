@@ -143,7 +143,7 @@ function migration(version, name, sql) {
 test("creates a fresh store and round-trips all Review Core records", async () => {
   await withTemporaryDatabase((databasePath) => {
     const store = openReviewStore({ databasePath, now: () => now });
-    assert.deepEqual(store.appliedMigrations.map(({ version }) => version), [1, 2]);
+    assert.deepEqual(store.appliedMigrations.map(({ version }) => version), [1, 2, 3]);
 
     store.transaction((transactionalStore) => {
       transactionalStore.createSession(session);
@@ -259,14 +259,14 @@ test("serializes writers with bounded busy handling", async () => {
   });
 });
 
-test("upgrades a production v1 store to workflow audit migration v2", async () => {
+test("upgrades a production v1 store through workflow audit and visual assets", async () => {
   await withTemporaryDatabase((databasePath) => {
     const versionOne = openReviewStore({ databasePath, migrations: REVIEW_MIGRATIONS.slice(0, 1) });
     assert.deepEqual(versionOne.appliedMigrations.map(({ version }) => version), [1]);
     versionOne.close();
 
     const upgraded = openReviewStore({ databasePath });
-    assert.deepEqual(upgraded.appliedMigrations.map(({ version }) => version), [1, 2]);
+    assert.deepEqual(upgraded.appliedMigrations.map(({ version }) => version), [1, 2, 3]);
     upgraded.close();
 
     const database = new DatabaseSync(databasePath, { readOnly: true });
@@ -275,6 +275,8 @@ test("upgrades a production v1 store to workflow audit migration v2", async () =
     assert.equal(columns.some(({ name }) => name === "event_id"), true);
     const eventColumns = database.prepare("PRAGMA table_info(review_events)").all();
     assert.equal(eventColumns.some(({ name }) => name === "sequence"), true);
+    const assetTable = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_assets'").get();
+    assert.equal(assetTable.name, "review_assets");
     database.close();
   });
 });

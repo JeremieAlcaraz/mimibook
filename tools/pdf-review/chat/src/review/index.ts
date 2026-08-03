@@ -1,17 +1,42 @@
 export {
   createReviewAnnotationId,
+  createReviewAssetId,
   createReviewEventId,
   createReviewMessageId,
   createReviewSessionId,
   reviewAnnotationIdSchema,
+  reviewAssetIdSchema,
   reviewEventIdSchema,
   reviewMessageIdSchema,
   reviewSessionIdSchema,
   type ReviewAnnotationId,
+  type ReviewAssetId,
   type ReviewEventId,
   type ReviewMessageId,
   type ReviewSessionId,
 } from "./ids.js";
+
+export {
+  ReviewArchiveError,
+  archiveReviewSession,
+  exportLegacyReviewHandoff,
+  type ArchiveReviewSessionOptions,
+  type ArchiveReviewSessionResult,
+} from "./archive.js";
+
+export {
+  ReviewAssetValidationError,
+  validateReviewVisualAsset,
+} from "./assets.js";
+
+export {
+  ReviewExportError,
+  assertCompletedReviewSession,
+  buildLegacyAnnotationBatch,
+  buildReviewSessionSnapshot,
+  type ReviewAnnotationSnapshot,
+  type ReviewSessionSnapshot,
+} from "./export.js";
 
 export {
   ReviewCanonicalError,
@@ -65,6 +90,7 @@ export {
   type ReviewClaimOutcome,
   type ReviewCreationOutcome,
   type ReviewServiceOptions,
+  type ReviewSessionArchiveOutcome,
   type ReviewServiceOutcome,
 } from "./service.js";
 
@@ -79,6 +105,7 @@ export {
   type OpenReviewStoreOptions,
   type ReviewClaimRecord,
   type ReviewTransitionRecord,
+  type StoredReviewAsset,
   type StoredReviewTransition,
 } from "./sqlite-store.js";
 
@@ -102,6 +129,7 @@ export {
   reviewTextTargetSchema,
   reviewThreadMessageSchema,
   reviewTransitionRequestSchema,
+  reviewVisualAssetSchema,
   reviewWorkflowSchema,
   reviewWorkflowStatusSchema,
   type ReviewActor,
@@ -113,5 +141,6 @@ export {
   type ReviewSession,
   type ReviewThreadMessage,
   type ReviewTransitionRequest,
+  type ReviewVisualAsset,
   type ReviewWorkflow,
 } from "./schema.js";

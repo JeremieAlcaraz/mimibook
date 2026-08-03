@@ -59,6 +59,8 @@ Claims use `annotation_id` as their primary key. A conditional `INSERT ... ON CO
 
 Migration `002_workflow_audit` adds the normalized action, request fingerprint, and linked audit event ID to transitions, plus a durable insertion sequence for events. This lets service retries survive process restarts without duplicating or ambiguously ordering workflow history.
 
+Migration `003_visual_assets` stores validated bounded WebP evidence as SQLite BLOBs with versioned metadata, hashes, dimensions, and annotation/session foreign keys. Assets remain capped at 200 KB and are copied into the durable archive when a session completes.
+
 ## Migration rules
 
 Migrations are contiguous from version 1 and contain a SHA-256 checksum of their SQL.
@@ -91,7 +93,7 @@ The following remain outside this issue:
 - Hono `/__review/*` routes;
 - viewer session and workflow controls;
 - MCP access;
-- completed-session export and durable Git archive.
+Completed-session export and the durable Git archive are documented in [`review-core-archive.md`](review-core-archive.md).
 
 ## Human-control boundary
 

@@ -4,11 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
+import { validateReviewVisualAsset } from "./assets.js";
 import {
   reviewActorSchema,
   reviewAnnotationSchema,
   reviewEventSchema,
   reviewResolutionEvidenceSchema,
+  reviewVisualAssetSchema,
   reviewSessionSchema,
   reviewThreadMessageSchema,
   reviewWorkflowStatusSchema,
@@ -17,6 +19,7 @@ import {
   type ReviewEvent,
   type ReviewSession,
   type ReviewThreadMessage,
+  type ReviewVisualAsset,
 } from "./schema.js";
 import {
   REVIEW_MIGRATIONS,
@@ -27,6 +30,7 @@ import {
 } from "./migrations.js";
 import {
   reviewAnnotationIdSchema,
+  reviewAssetIdSchema,
   reviewEventIdSchema,
   reviewMessageIdSchema,
   reviewSessionIdSchema,
@@ -71,6 +75,10 @@ export const reviewClaimRecordSchema = z.object({
 export type ReviewTransitionRecord = z.infer<typeof reviewTransitionRecordSchema>;
 export type ReviewClaimRecord = z.infer<typeof reviewClaimRecordSchema>;
 export type StoredReviewTransition = ReviewTransitionRecord & { sequence: number };
+export interface StoredReviewAsset {
+  metadata: ReviewVisualAsset;
+  content: Buffer;
+}
 
 export interface OpenReviewStoreOptions {
   databasePath: string;
@@ -389,6 +397,69 @@ export class ReviewStore {
       }
       return message;
     });
+  }
+
+  createVisualAsset(metadataInput: ReviewVisualAsset, contentInput: Uint8Array): void {
+    this.assertOpen();
+    const metadata = reviewVisualAssetSchema.parse(metadataInput);
+    const content = validateReviewVisualAsset(metadata, contentInput);
+    this.database.prepare(`
+      INSERT INTO review_assets(
+        id, session_id, annotation_id, metadata_json, content, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      metadata.id,
+      metadata.sessionId,
+      metadata.annotationId,
+      encodeJson(metadata),
+      content,
+      metadata.createdAt,
+    );
+  }
+
+  listVisualAssets(sessionId: string): StoredReviewAsset[] {
+    this.assertOpen();
+    const validSessionId = reviewSessionIdSchema.parse(sessionId);
+    const rows = this.database.prepare(`
+      SELECT id, session_id AS sessionId, annotation_id AS annotationId,
+             metadata_json AS metadataJson, content
+      FROM review_assets WHERE session_id = ? ORDER BY created_at, id
+    `).all(validSessionId) as unknown as Array<{
+      id: string;
+      sessionId: string;
+      annotationId: string;
+      metadataJson: string;
+      content: Uint8Array;
+    }>;
+    return rows.map((row) => {
+      const metadata = decodeJson(row.metadataJson, reviewVisualAssetSchema, `Review asset ${row.id}`);
+      if (metadata.id !== row.id || metadata.sessionId !== row.sessionId || metadata.annotationId !== row.annotationId) {
+        throw new ReviewStoreCorruptionError(`Review asset ${row.id} identity is inconsistent.`);
+      }
+      return { metadata, content: validateReviewVisualAsset(metadata, row.content) };
+    });
+  }
+
+  getVisualAsset(id: string): StoredReviewAsset | null {
+    this.assertOpen();
+    const validId = reviewAssetIdSchema.parse(id);
+    const row = this.database.prepare(`
+      SELECT id, session_id AS sessionId, annotation_id AS annotationId,
+             metadata_json AS metadataJson, content
+      FROM review_assets WHERE id = ?
+    `).get(validId) as {
+      id: string;
+      sessionId: string;
+      annotationId: string;
+      metadataJson: string;
+      content: Uint8Array;
+    } | undefined;
+    if (!row) return null;
+    const metadata = decodeJson(row.metadataJson, reviewVisualAssetSchema, `Review asset ${row.id}`);
+    if (metadata.id !== row.id || metadata.sessionId !== row.sessionId || metadata.annotationId !== row.annotationId) {
+      throw new ReviewStoreCorruptionError(`Review asset ${row.id} identity is inconsistent.`);
+    }
+    return { metadata, content: validateReviewVisualAsset(metadata, row.content) };
   }
 
   appendTransition(input: ReviewTransitionRecord): number {

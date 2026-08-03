@@ -117,6 +117,22 @@ The command validates the schema and source paths, then writes an ignored packet
 
 Give this packet to an agent only when you explicitly want it to apply that named batch. `verify` and `unsupported` annotations remain warnings requiring source/context or human verification before any edit. After accepted edits, move the original batch and a concise application report to `book/editorial/annotation-batches/applied/`, rebuild with `just pdf`, inspect with `just review`, then run `just review-check` before the PR.
 
+Review Core sessions can generate the same schema v2 inbox format without changing `prepare_ai_handoff.py`:
+
+```bash
+just pdf-review-export-session-handoff \
+  <session-id> \
+  book/editorial/annotation-batches/pending/<name>.json
+```
+
+When every annotation is `human_verified` or `dismissed`, archive the complete session explicitly:
+
+```bash
+just pdf-review-archive-session <session-id> <slug>
+```
+
+The durable JSON, Markdown report, and bounded WebP assets are written under `book/editorial/review-sessions/`. SQLite remains operational state. See [`docs/review-core-archive.md`](docs/review-core-archive.md).
+
 ## Smoke checks
 
 From the repository root:

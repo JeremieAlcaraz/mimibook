@@ -125,6 +125,22 @@ BEGIN
 END;
 `;
 
+const VISUAL_ASSETS_SQL = `
+CREATE TABLE review_assets (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES review_sessions(id) ON DELETE RESTRICT,
+  annotation_id TEXT NOT NULL,
+  metadata_json TEXT NOT NULL,
+  content BLOB NOT NULL CHECK(length(content) > 0 AND length(content) <= 200000),
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(annotation_id, session_id)
+    REFERENCES review_annotations(id, session_id) ON DELETE RESTRICT
+) STRICT;
+
+CREATE INDEX review_assets_session_annotation_idx
+  ON review_assets(session_id, annotation_id, created_at, id);
+`;
+
 function checksum(sql: string): string {
   return createHash("sha256").update(sql).digest("hex");
 }
@@ -136,6 +152,7 @@ function defineMigration(version: number, name: string, sql: string): ReviewMigr
 export const REVIEW_MIGRATIONS: readonly ReviewMigration[] = Object.freeze([
   defineMigration(1, "initial_review_store", INITIAL_REVIEW_STORE_SQL),
   defineMigration(2, "workflow_audit", WORKFLOW_AUDIT_SQL),
+  defineMigration(3, "visual_assets", VISUAL_ASSETS_SQL),
 ]);
 
 export class ReviewMigrationError extends Error {

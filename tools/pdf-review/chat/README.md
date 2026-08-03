@@ -39,7 +39,7 @@ pnpm schema:generate # rebuild committed Review Core JSON Schema v1 artifacts
 pnpm check:schemas   # reject missing or stale Review Core schema artifacts
 pnpm check:registry  # require public registry routing with no credentials
 pnpm check:bundle    # reject secrets, React, and Node built-ins in the bundle
-pnpm smoke           # start the compiled gateway and probe its health endpoint
+pnpm smoke           # start the compiled gateway and probe health + Review API
 pnpm check           # all isolated workspace checks
 pnpm dev             # Hono gateway on 127.0.0.1:8766
 ```
@@ -64,6 +64,8 @@ just pdf-review-hono
 `OPENAI_MODEL` is optional and defaults to `gpt-4.1-mini`. `PDF_REVIEW_VISUAL_INPUT` defaults to `true`; set it to `false` when the configured model is text-only. Without `OPENAI_API_KEY`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle, HTTP errors, or launcher output. Direct `pnpm dev` usage does not load the repository `.env`; export the same variables in that shell when bypassing the launcher.
 
 The Review Core API uses `tools/pdf-review/data/review.sqlite` by default. `PDF_REVIEW_DATABASE_PATH` may point automation at an isolated database, and `PDF_REVIEW_HUMAN_ID` changes the server-injected local human ID without allowing the browser to choose its actor type. The complete route and error contract is documented in [`../docs/review-core-http.md`](../docs/review-core-http.md).
+
+After `pnpm build:server`, the explicit `scripts/export-review-handoff.mjs` and `scripts/archive-review-session.mjs` commands can export ready annotations to the historical schema v2 inbox or archive a fully terminal session. Root `just` recipes provide the supported invocation; see [`../docs/review-core-archive.md`](../docs/review-core-archive.md).
 
 The viewer’s visual context is opt-in per question and never enabled automatically. A visual-looking question or uncertain source match may display a suggestion, but only the checkbox can attach an image. The browser creates one WebP page preview at send time, capped at 900×1200 and 200 KB, and strips it from local chat history after the request. The server verifies the actual WebP payload and accepts files only on the latest user message when matching visual metadata and server capability are present. `GET /__chat-capabilities` exposes the current visual-input capability and limits without revealing provider credentials or configuration details.
 
