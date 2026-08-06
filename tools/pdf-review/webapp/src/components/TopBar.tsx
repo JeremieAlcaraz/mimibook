@@ -24,7 +24,7 @@
  * Presentational only — every action is an optional callback. Wiring Rebuild
  * to `POST /__rebuild` and Options to a real menu belongs to later issues.
  */
-import { RefreshCw, Menu } from "lucide-react";
+import { RefreshCw, Menu, Files } from "lucide-react";
 
 import { Button } from "./ui/button";
 import { SparklesIcon } from "./ui/sparkles-icon";
@@ -53,6 +53,14 @@ export interface TopBarProps {
   onAIChatToggle?: (() => void) | undefined;
   /** Shows an unread dot when the chat has messages and isn't currently open. */
   aiHasMessages?: boolean;
+  /**
+   * Left sidebar toggle for the source markdown files (T18) — no
+   * Plannotator equivalent in the top bar (Plannotator's left sidebar
+   * opens via edge tab flags, `packages/ui/components/sidebar/SidebarTabs.tsx`,
+   * not a header button); placed here instead as a deliberate simplification.
+   */
+  isSourceSidebarOpen?: boolean;
+  onToggleSourceSidebar?: (() => void) | undefined;
 }
 
 const STATUS_TONE: Record<BuildState, string> = {
@@ -75,6 +83,8 @@ export function TopBar({
   isAIChatOpen = false,
   onAIChatToggle,
   aiHasMessages = false,
+  isSourceSidebarOpen = false,
+  onToggleSourceSidebar,
 }: TopBarProps) {
   const isRebuilding = buildState === "running";
 
@@ -84,6 +94,23 @@ export function TopBar({
       className="sticky top-0 z-50 flex h-12 items-center justify-between border-b border-border/50 bg-card/50 px-2 backdrop-blur-xl md:px-4"
     >
       <div className="flex min-w-0 items-center gap-2 md:gap-3">
+        {onToggleSourceSidebar ? (
+          <button
+            type="button"
+            onClick={onToggleSourceSidebar}
+            className={cn(
+              "rounded-md p-1.5 text-xs font-medium transition-colors",
+              isSourceSidebarOpen
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+            title={isSourceSidebarOpen ? "Hide source files" : "Show source files"}
+            aria-label={isSourceSidebarOpen ? "Hide source files" : "Show source files"}
+            aria-pressed={isSourceSidebarOpen}
+          >
+            <Files className="size-4" />
+          </button>
+        ) : null}
         <span className="text-sm font-semibold tracking-tight">PDF Review</span>
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-border/50 md:block" />
         <span className="truncate text-xs text-muted-foreground" title={documentTitle}>

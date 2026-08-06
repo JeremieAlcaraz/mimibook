@@ -10,7 +10,11 @@ import {
 import { SparklesIcon } from "./components/ui/sparkles-icon";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
+import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
+import { useSourceMap } from "./hooks/useSourceMap";
+import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
+import { orderedFiles } from "./lib/sourceMap";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -56,6 +60,10 @@ export default function App() {
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
   const [pdfStatus, setPdfStatus] = useState("not loaded yet");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
+  const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
+  const { blocks: sourceBlocks } = useSourceMap();
+  const sourceFiles = orderedFiles(sourceBlocks);
+  const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
 
   // Ported verbatim from Plannotator's App.tsx:606-639 (handleAnnotationPanelToggle /
   // handleAIChatToggle, minus the wide-mode/goal-setup branches PDF Review has no
@@ -97,8 +105,16 @@ export default function App() {
           annotationCount={3}
           isAIChatOpen={isPanelOpen && rightSidebarTab === "ai"}
           onAIChatToggle={handleAIChatToggle}
+          isSourceSidebarOpen={isSourceSidebarOpen}
+          onToggleSourceSidebar={() => setIsSourceSidebarOpen((v) => !v)}
         />
         <div className="flex min-h-0 flex-1">
+          <SourceSidebar
+            isOpen={isSourceSidebarOpen}
+            onClose={() => setIsSourceSidebarOpen(false)}
+            files={sourceFiles}
+            highlightedFiles={visibleSourceFiles}
+          />
           <OverlayScrollArea element="main" className="bg-grid flex-1 p-8">
           <div className="mx-auto max-w-3xl space-y-8">
           <div className="space-y-2">

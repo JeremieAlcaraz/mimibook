@@ -105,7 +105,6 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
         wrap.appendChild(textLayerEl);
 
         containerEl.appendChild(wrap);
-        observer.observe(wrap);
 
         const canvasContext = canvas.getContext("2d");
         if (canvasContext) {
@@ -119,6 +118,12 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
         });
         await textLayer.render();
         if (cancelled) return;
+        // Observed only once its text layer has real content: consumers of
+        // `onVisiblePageChange` (T18's source-file matching) read the
+        // rendered `.textLayer`'s textContent, which would otherwise race an
+        // IntersectionObserver callback firing before `textLayer.render()`
+        // resolves.
+        observer.observe(wrap);
         onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
       if (!cancelled) onStatus?.(`${pdf.numPages} selectable pages`);

@@ -61,7 +61,7 @@ describe("App component gallery", () => {
 
     // Plannotator leaves no rail behind: the panel and its handle are gone.
     expect(screen.queryByRole("complementary", { name: "Review panel" })).not.toBeInTheDocument();
-    expect(document.querySelector("[data-resize-grab]")).toBeNull();
+    expect(document.querySelector('[data-resize-grab="right"]')).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Show annotations" }));
     expect(screen.getByRole("complementary", { name: "Review panel" })).toBeInTheDocument();
