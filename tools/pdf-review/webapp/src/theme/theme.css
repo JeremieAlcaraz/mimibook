@@ -4,15 +4,16 @@
  * licensed MIT OR Apache-2.0. See ../../NOTICE.md.
  *
  * This is a trimmed reappropriation, not a full port: only the single
- * "plannotator" palette, the Tailwind token bridge, base layer resets,
- * and the shared primitives PDF Review actually uses (scrollbars, focus
- * rings, selection color, AI chat markdown, annotation highlights) are
- * kept. Plannotator's other 50+ alternate palettes, Vim HUD, goal-setup
- * interview, and plan-diff styling are intentionally not carried over —
- * out of scope for a review-only viewer (see epic #87 spec, "Non-objectifs").
+ * "catppuccin" palette (the one the reviewer actually runs Plannotator
+ * with), the Tailwind token bridge, base layer resets, and the shared
+ * primitives PDF Review actually uses (scrollbars, focus rings, selection
+ * color, AI chat markdown, annotation highlights) are kept. Plannotator's
+ * other 50+ alternate palettes, Vim HUD, goal-setup interview, and
+ * plan-diff styling are intentionally not carried over — out of scope for
+ * a review-only viewer (see epic #87 spec, "Non-objectifs").
  */
 
-@import "./themes/plannotator.css";
+@import "./themes/catppuccin.css";
 
 /* Tailwind bridge — maps CSS vars to utility classes. */
 @theme inline {

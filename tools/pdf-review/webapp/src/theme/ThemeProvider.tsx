@@ -3,10 +3,12 @@
  * packages/ui/components/ThemeProvider.tsx, licensed MIT OR Apache-2.0.
  * See ../../NOTICE.md.
  *
- * Trimmed to a single "plannotator" palette with dark/light/system mode —
+ * Trimmed to a single "catppuccin" palette with dark/light/system mode —
  * PDF Review does not need Plannotator's full multi-palette theme picker
- * (see epic #87 spec, "Non-objectifs"). The mode-resolution, class-sync,
- * and flash-of-unstyled-content prevention logic is preserved as-is.
+ * (see epic #87 spec, "Non-objectifs"). Catppuccin was picked because it's
+ * the palette the reviewer actually runs Plannotator with, not the "plannotator"
+ * default palette that was ported and used through T06. The mode-resolution,
+ * class-sync, and flash-of-unstyled-content prevention logic is preserved as-is.
  */
 import {
   createContext,
@@ -28,7 +30,7 @@ type ThemeProviderState = {
 };
 
 const STORAGE_KEY = "pdf-review-theme-mode";
-const THEME_ID = "plannotator";
+const THEME_ID = "catppuccin";
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
   mode: "dark",

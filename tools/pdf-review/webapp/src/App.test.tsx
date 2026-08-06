@@ -74,7 +74,7 @@ describe("App component gallery", () => {
         <App />
       </ThemeProvider>,
     );
-    expect(document.documentElement.classList.contains("theme-plannotator")).toBe(true);
+    expect(document.documentElement.classList.contains("theme-catppuccin")).toBe(true);
     expect(document.documentElement.classList.contains("light")).toBe(false);
 
     await user.click(getByRole("button", { name: "light" }));
