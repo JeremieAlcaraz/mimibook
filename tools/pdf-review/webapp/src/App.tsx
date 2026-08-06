@@ -49,7 +49,7 @@ export default function App() {
   const [scrollReport, setScrollReport] = useState("not measured yet");
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
-  const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
 
   // Stand-in for the real POST /__rebuild call, which lands with the PDF
   // viewport (T08+). It exists so the top bar's running/ok states are
@@ -72,8 +72,8 @@ export default function App() {
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
           onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
-          isPanelOpen={!panelCollapsed}
-          onTogglePanel={() => setPanelCollapsed((v) => !v)}
+          isPanelOpen={panelOpen}
+            onTogglePanel={() => setPanelOpen((v) => !v)}
         />
         <div className="flex min-h-0 flex-1">
           <OverlayScrollArea element="main" className="flex-1 p-8">
@@ -218,14 +218,16 @@ export default function App() {
           </Section>
         </div>
           </OverlayScrollArea>
-          <SidePanel collapsed={panelCollapsed} onCollapsedChange={setPanelCollapsed}>
+          <SidePanel
+            isOpen={panelOpen}
+            onClose={() => setPanelOpen(false)}
+            title="Annotations"
+            count={3}
+          >
             <div className="space-y-3 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Side panel shell
-              </p>
               <p className="text-sm text-muted-foreground">
-                Drag the left edge to resize; the width is remembered. Double-click the edge to
-                reset it, or drag well past the minimum to snap the panel shut.
+                Drag the left edge to resize; the width is remembered. Click the edge to close,
+                double-click it to reset the width, or drag well past the minimum to snap it shut.
               </p>
               <p className="text-sm text-muted-foreground">
                 The Annotation/Chat tabs land in T07, their content in T09-T13.

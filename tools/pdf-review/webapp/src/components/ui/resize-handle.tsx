@@ -4,7 +4,8 @@
  * See ../../../NOTICE.md.
  *
  * The drag affordance for a resizable panel: a zero-width layout box holding a
- * 4px track that reveals on hover, plus a wider invisible grab zone.
+ * 4px track that reveals on hover, a wider invisible grab zone, a
+ * cursor-following hint, and a hover-reveal collapse button.
  *
  * NOTE (carried over from the source): the grab zone is absolutely positioned
  * inside a `w-0` parent, so its real width is `-left - right`. Any combination
@@ -12,15 +13,26 @@
  * undraggable. For a right-hand panel the zone must not extend leftward, since
  * the content area's scrollbar lives there — `left-0 -right-3` gives 12px
  * entirely to the right of the boundary. Do NOT make `left` positive.
- *
- * Plannotator's cursor-following tooltip is dropped: PDF Review has a real
- * Tooltip primitive from T04, and the hint added nothing on a single panel.
  */
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
 import { cn } from "../../lib/utils";
 import type { ResizeHandleProps as BaseProps } from "../../hooks/useResizablePanel";
 
 interface ResizeHandleProps extends BaseProps {
   className?: string;
+  /**
+   * Extra classes for the inner visible track (the 4px bar that reveals on
+   * hover). `className` only reaches the outer wrapper, so this is the seam for
+   * restyling or suppressing the hover affordance. The track also carries a
+   * `[data-resize-track]` attribute so a host can target it from plain CSS.
+   */
+  trackClassName?: string;
+  /** Suppress the hover color-change on the track entirely (no pop-in). */
+  hideHoverTrack?: boolean;
+  /** Cursor-following hint shown while hovering the handle (hidden mid-drag). */
+  tooltip?: ReactNode;
   /** Which panel this handle resizes, not which side of the boundary it sits on. */
   side?: "left" | "right";
   /** Renders a hover-reveal collapse button centered on the handle. */
@@ -35,10 +47,16 @@ export function ResizeHandle({
   onDoubleClick,
   style,
   className,
+  trackClassName,
+  hideHoverTrack,
+  tooltip,
   side = "right",
   onCollapse,
   collapseLabel = "Collapse panel",
 }: ResizeHandleProps) {
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const showTip = tooltip != null && tip != null && !isDragging;
+
   return (
     <div
       className={cn("group relative w-0 flex-shrink-0 cursor-col-resize", className)}
@@ -50,7 +68,8 @@ export function ResizeHandle({
         data-resize-track={side}
         className={cn(
           "absolute inset-y-0 -left-0.5 -right-0.5 transition-colors",
-          isDragging ? "bg-border" : "group-hover:bg-border",
+          isDragging || hideHoverTrack ? "bg-transparent" : "group-hover:bg-border",
+          trackClassName,
         )}
       />
       {/* Wider grab/touch zone — must never have zero width (see note above).
@@ -60,14 +79,30 @@ export function ResizeHandle({
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize panel"
-        className={cn(
-          "absolute inset-y-0",
-          side === "left" ? "-left-1 -right-2" : "left-0 -right-3",
-        )}
+        className={cn("absolute inset-y-0", side === "left" ? "-left-1 -right-2" : "left-0 -right-3")}
         style={style}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}
+        onPointerMove={
+          tooltip != null && !isDragging
+            ? (e) => setTip({ x: e.clientX, y: e.clientY })
+            : undefined
+        }
+        onPointerLeave={tooltip != null ? () => setTip(null) : undefined}
       />
+      {/* Cursor-following hint. pointer-events-none so it never blocks the drag;
+          portaled to body so the zero-width parent doesn't clip it. */}
+      {showTip && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              style={{ position: "fixed", left: tip.x + 14, top: tip.y + 16, zIndex: 100 }}
+              className="pointer-events-none whitespace-nowrap rounded-md bg-surface-1 px-2 py-1 text-xs text-foreground shadow-md ring-1 ring-border/60"
+            >
+              {tooltip}
+            </div>,
+            document.body,
+          )
+        : null}
       {/* Hover-reveal collapse button, centered on the handle. stopPropagation on
           pointerdown so clicking it never starts a drag. Hidden mid-drag. */}
       {onCollapse && !isDragging ? (

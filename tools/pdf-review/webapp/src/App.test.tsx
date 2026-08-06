@@ -47,7 +47,7 @@ describe("App component gallery", () => {
     expect(screen.getByRole("button", { name: /Rebuilding/ })).toBeDisabled();
   });
 
-  it("mounts the side panel and collapses it from the top bar toggle", async () => {
+  it("mounts the side panel and removes it entirely from the top bar toggle", async () => {
     const user = userEvent.setup();
     render(
       <ThemeProvider>
@@ -55,17 +55,16 @@ describe("App component gallery", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveAttribute(
-      "data-collapsed",
-      "false",
-    );
+    expect(screen.getByRole("complementary", { name: "Review panel" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Hide review panel" }));
 
-    expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveAttribute(
-      "data-collapsed",
-      "true",
-    );
+    // Plannotator leaves no rail behind: the panel and its handle are gone.
+    expect(screen.queryByRole("complementary", { name: "Review panel" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-resize-grab]")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show review panel" }));
+    expect(screen.getByRole("complementary", { name: "Review panel" })).toBeInTheDocument();
   });
 
   it("switches the resolved mode class on <html> when a mode button is clicked", async () => {

@@ -23,14 +23,16 @@ function pointerEvent(type: string, clientX: number) {
   return new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
 }
 
-async function drag(from: number, to: number) {
+function grabZone() {
   const grab = document.querySelector("[data-resize-grab]");
   if (!grab) throw new Error("resize grab zone not found");
+  return grab;
+}
 
-  fireEvent(grab, pointerEvent("pointerdown", from));
+async function drag(from: number, to: number) {
+  fireEvent(grabZone(), pointerEvent("pointerdown", from));
   await act(async () => {
     window.dispatchEvent(pointerEvent("pointermove", to));
-    // Let the rAF tick that applies the width run.
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
   });
   await act(async () => {
@@ -38,8 +40,24 @@ async function drag(from: number, to: number) {
   });
 }
 
+/** A press that never travels — the handle's "Click to close" gesture. */
+async function clickHandle(at = 800) {
+  fireEvent(grabZone(), pointerEvent("pointerdown", at));
+  await act(async () => {
+    window.dispatchEvent(pointerEvent("pointerup", at));
+  });
+}
+
 function panel() {
   return screen.getByRole("complementary", { name: "Review panel" });
+}
+
+function renderPanel(props: Partial<React.ComponentProps<typeof SidePanel>> = {}) {
+  return render(
+    <SidePanel isOpen title="Annotations" {...props}>
+      {props.children ?? "panel body"}
+    </SidePanel>,
+  );
 }
 
 describe("SidePanel", () => {
@@ -47,29 +65,54 @@ describe("SidePanel", () => {
     window.localStorage.removeItem(SIDE_PANEL_STORAGE_KEY);
   });
 
-  it("renders its children at the legacy default width", () => {
-    render(<SidePanel>panel body</SidePanel>);
+  it("renders its header and children at the legacy default width", () => {
+    renderPanel();
 
+    expect(screen.getByRole("heading", { name: "Annotations" })).toBeInTheDocument();
     expect(panel()).toHaveTextContent("panel body");
     expect(panel().style.width).toBe(`${SIDE_PANEL_DEFAULT_WIDTH}px`);
   });
 
+  it("shows a count pill only when there is something to count", () => {
+    const { rerender } = renderPanel({ count: 0 });
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+
+    rerender(
+      <SidePanel isOpen title="Annotations" count={7}>
+        panel body
+      </SidePanel>,
+    );
+    expect(screen.getByText("7")).toBeInTheDocument();
+  });
+
+  it("renders nothing at all when closed — no rail, no stub", () => {
+    const { container } = render(
+      <SidePanel isOpen={false} title="Annotations">
+        panel body
+      </SidePanel>,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-resize-grab]")).toBeNull();
+  });
+
   it("restores a previously persisted width", () => {
     window.localStorage.setItem(SIDE_PANEL_STORAGE_KEY, "512");
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
 
     expect(panel().style.width).toBe("512px");
   });
 
   it("ignores a persisted width outside the allowed range", () => {
     window.localStorage.setItem(SIDE_PANEL_STORAGE_KEY, "5000");
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
 
     expect(panel().style.width).toBe(`${SIDE_PANEL_DEFAULT_WIDTH}px`);
   });
 
   it("widens when the handle is dragged left, and persists the new width", async () => {
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
 
     // Right-hand panel: dragging leftward (decreasing clientX) makes it wider.
     await drag(800, 700);
@@ -81,7 +124,7 @@ describe("SidePanel", () => {
   });
 
   it("narrows when dragged right and clamps at the minimum width", async () => {
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
 
     await drag(800, 800 + (SIDE_PANEL_DEFAULT_WIDTH - SIDE_PANEL_MIN_WIDTH) + 50);
 
@@ -89,7 +132,7 @@ describe("SidePanel", () => {
   });
 
   it("clamps at the maximum width", async () => {
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
 
     await drag(800, 800 - (SIDE_PANEL_MAX_WIDTH - SIDE_PANEL_DEFAULT_WIDTH) - 50);
 
@@ -98,12 +141,11 @@ describe("SidePanel", () => {
 
   it("resets to the default width on double-click", async () => {
     window.localStorage.setItem(SIDE_PANEL_STORAGE_KEY, "600");
-    render(<SidePanel>panel body</SidePanel>);
+    renderPanel();
     expect(panel().style.width).toBe("600px");
 
-    const grab = document.querySelector("[data-resize-grab]")!;
     await act(async () => {
-      fireEvent.doubleClick(grab);
+      fireEvent.doubleClick(grabZone());
     });
 
     expect(panel().style.width).toBe(`${SIDE_PANEL_DEFAULT_WIDTH}px`);
@@ -112,46 +154,63 @@ describe("SidePanel", () => {
     );
   });
 
+  it("closes on a click that never travels, leaving the width untouched", async () => {
+    window.localStorage.setItem(SIDE_PANEL_STORAGE_KEY, "512");
+    const onClose = vi.fn();
+    renderPanel({ onClose });
+
+    await clickHandle();
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(SIDE_PANEL_STORAGE_KEY)).toBe("512");
+  });
+
   it("snaps shut when dragged well past the minimum, keeping the previous width", async () => {
-    const onCollapsedChange = vi.fn();
-    render(<SidePanel onCollapsedChange={onCollapsedChange}>panel body</SidePanel>);
+    const onClose = vi.fn();
+    renderPanel({ onClose });
 
     // Far enough right that the raw width falls below minWidth * 0.6.
     await drag(800, 1400);
 
-    expect(onCollapsedChange).toHaveBeenCalledWith(true);
-    // The width the panel had before the snap is what gets remembered.
+    expect(onClose).toHaveBeenCalledWith();
     expect(window.localStorage.getItem(SIDE_PANEL_STORAGE_KEY)).toBe(
       String(SIDE_PANEL_DEFAULT_WIDTH),
     );
   });
 
-  it("does not offer collapse affordances when the host cannot take them", () => {
-    render(<SidePanel>panel body</SidePanel>);
+  it("hints that the handle both closes and resizes, on hover only", async () => {
+    renderPanel({ onClose: vi.fn() });
+    expect(screen.queryByText("Click to close · Drag to resize")).not.toBeInTheDocument();
 
-    expect(screen.queryByRole("button", { name: "Collapse panel" })).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent(grabZone(), pointerEvent("pointermove", 800));
+    });
+    expect(screen.getByText("Click to close · Drag to resize")).toBeInTheDocument();
+
+    // React synthesises onPointerLeave from the native `pointerout` event, so
+    // dispatching `pointerleave` directly would never reach the handler.
+    await act(async () => {
+      fireEvent(
+        grabZone(),
+        new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
+      );
+    });
+    expect(screen.queryByText("Click to close · Drag to resize")).not.toBeInTheDocument();
   });
 
-  it("collapses to a rail that can be expanded again", async () => {
+  it("offers the hover-reveal collapse button when the host can close", async () => {
     const user = userEvent.setup();
-    const onCollapsedChange = vi.fn();
-    const { rerender } = render(
-      <SidePanel onCollapsedChange={onCollapsedChange}>panel body</SidePanel>,
-    );
+    const onClose = vi.fn();
+    renderPanel({ onClose });
 
-    await user.click(screen.getByRole("button", { name: "Collapse panel" }));
-    expect(onCollapsedChange).toHaveBeenCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "Close panel" }));
 
-    rerender(
-      <SidePanel collapsed onCollapsedChange={onCollapsedChange}>
-        panel body
-      </SidePanel>,
-    );
+    expect(onClose).toHaveBeenCalled();
+  });
 
-    expect(panel()).toHaveAttribute("data-collapsed", "true");
-    expect(panel()).not.toHaveTextContent("panel body");
+  it("offers no collapse affordances when the host cannot take them", () => {
+    renderPanel();
 
-    await user.click(screen.getByRole("button", { name: "Expand panel" }));
-    expect(onCollapsedChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole("button", { name: "Close panel" })).not.toBeInTheDocument();
   });
 });
