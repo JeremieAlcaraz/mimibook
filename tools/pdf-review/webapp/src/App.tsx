@@ -87,7 +87,10 @@ export default function App() {
             files={sourceFiles}
             highlightedFiles={visibleSourceFiles}
           />
-          <OverlayScrollArea element="main" className="bg-grid flex-1 py-10">
+          <OverlayScrollArea
+            element="main"
+            className="bg-grid flex-1 px-5 py-5 md:px-8 md:py-8 lg:px-10 lg:py-10 xl:px-12 xl:py-12"
+          >
             <PdfViewer
               src="/test-fixtures/sample.pdf"
               onVisiblePageChange={setVisiblePage}

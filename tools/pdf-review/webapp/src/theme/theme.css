@@ -207,13 +207,22 @@ html:not(.transitions-ready) * {
 /* PDF page + text layer — migrated from tools/pdf-review/public/index.html's
    pdf.js setup (T08). Pages stay literal white "paper" regardless of theme
    (like any PDF/document viewer); only the selection tint and elevation
-   shadow are theme-driven, replacing the legacy viewer's hardcoded values. */
+   shadow are theme-driven, replacing the legacy viewer's hardcoded values.
+   Rounded corners + border (T-scene) mirror Plannotator's own floating
+   content card on the grid background (Viewer.tsx: "rounded-xl ... shadow-xl
+   border border-border/50") — a deliberate softening of the page's edges,
+   not a literal paper attribute, per reviewer feedback that a hard-edged
+   rectangle read as too harsh against the grid. `overflow: hidden` clips
+   the canvas/text layer to the rounded shape. */
 .page-wrap {
   position: relative;
   width: fit-content;
   margin: 0 auto 22px;
   background: white;
+  border-radius: 0.75rem;
+  border: 1px solid oklch(from var(--border) l c h / 0.5);
   box-shadow: var(--card-shadow);
+  overflow: hidden;
 }
 
 .textLayer {
