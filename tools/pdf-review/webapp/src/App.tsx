@@ -4,12 +4,22 @@ import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
 import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
+import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
+import { useTextSelection } from "./hooks/useTextSelection";
 import { orderedFiles } from "./lib/sourceMap";
+import type { SelectionMeta } from "./lib/textSelection";
 
 type RightSidebarTab = "annotation" | "ai";
+
+interface AnnotationDraft {
+  id: string;
+  quote: string;
+  comment: string;
+  meta: SelectionMeta;
+}
 
 /**
  * The real PDF Review scene (epic #87): top bar, left source-files sidebar,
@@ -37,6 +47,24 @@ export default function App() {
   const { blocks: sourceBlocks } = useSourceMap();
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
+  const { selection, clear: clearSelection } = useTextSelection();
+  const [drafts, setDrafts] = useState<AnnotationDraft[]>([]);
+
+  // T09 scope: capture the draft (quote + comment + selection metadata) and
+  // hand it off. Saving it into a real, persisted annotation (schema v2,
+  // match/reliability against source-map.json) is T10/T11's job — this just
+  // proves the selection → draft wiring end to end.
+  const handleDraftSubmit = useCallback(
+    (comment: string) => {
+      if (!selection) return;
+      setDrafts((prev) => [
+        ...prev,
+        { id: `draft-${prev.length + 1}`, quote: selection.contextText, comment, meta: selection.meta },
+      ]);
+      clearSelection();
+    },
+    [selection, clearSelection],
+  );
 
   // Ported verbatim from Plannotator's App.tsx:606-639 (handleAnnotationPanelToggle /
   // handleAIChatToggle, minus the wide-mode/goal-setup branches PDF Review has no
@@ -110,14 +138,30 @@ export default function App() {
             {rightSidebarTab === "annotation" ? (
               <div className="space-y-3 p-4">
                 <p className="text-sm text-muted-foreground">
-                  Drag the left edge to resize; the width is remembered. Click the edge to close,
-                  double-click it to reset the width, or drag well past the minimum to snap it
-                  shut.
+                  Select text in the PDF to open a comment popover (T09) — the real card list and
+                  styling (ported from Plannotator's AnnotationPanel.tsx) arrive in T10.
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  Annotation panel placeholder — the real list (ported from Plannotator's
-                  AnnotationPanel.tsx) arrives in T09/T10.
-                </p>
+                {drafts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No draft annotations yet.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {drafts.map((draft) => (
+                      <li
+                        key={draft.id}
+                        className="rounded-lg border border-border/50 bg-card p-2.5 text-sm"
+                      >
+                        <p className="text-muted-foreground italic">"{draft.quote}"</p>
+                        <p className="mt-1">{draft.comment}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          page {draft.meta.page_start}
+                          {draft.meta.page_end !== draft.meta.page_start
+                            ? `–${draft.meta.page_end}`
+                            : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ) : (
               <div className="space-y-3 p-4">
@@ -130,6 +174,14 @@ export default function App() {
           </SidePanel>
         </div>
       </div>
+      {selection ? (
+        <AnnotationDraftForm
+          anchorRect={selection.anchorRect}
+          contextText={selection.contextText}
+          onSubmit={handleDraftSubmit}
+          onClose={clearSelection}
+        />
+      ) : null}
     </TooltipProvider>
   );
 }
