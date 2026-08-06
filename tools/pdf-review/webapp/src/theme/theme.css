@@ -264,8 +264,10 @@ html:not(.transitions-ready) * {
    its own default-palette color there; ported using --border instead so it
    stays correct under the catppuccin palette this app actually uses (T03). */
 .bg-grid {
+  /* Alpha lowered from Plannotator's 0.5 to 0.2 (~60% less opaque) per
+     reviewer feedback — too crisp/high-contrast against the page. */
   background-image:
-    linear-gradient(to right, oklch(from var(--border) l c h / 0.5) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(from var(--border) l c h / 0.5) 1px, transparent 1px);
+    linear-gradient(to right, oklch(from var(--border) l c h / 0.2) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(from var(--border) l c h / 0.2) 1px, transparent 1px);
   background-size: 24px 24px;
 }
