@@ -245,3 +245,14 @@ html:not(.transitions-ready) * {
   background-color: oklch(from var(--accent) l c h / 0.18);
   border-radius: 4px;
 }
+
+/* Subtle grid background for the main canvas (T17) — adapted from
+   ~/code/plannotator/packages/ui/theme.css:718 (.bg-grid). Plannotator hardcodes
+   its own default-palette color there; ported using --border instead so it
+   stays correct under the catppuccin palette this app actually uses (T03). */
+.bg-grid {
+  background-image:
+    linear-gradient(to right, oklch(from var(--border) l c h / 0.5) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(from var(--border) l c h / 0.5) 1px, transparent 1px);
+  background-size: 24px 24px;
+}

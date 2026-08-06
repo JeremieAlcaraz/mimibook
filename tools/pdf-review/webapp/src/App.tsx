@@ -99,7 +99,7 @@ export default function App() {
           onAIChatToggle={handleAIChatToggle}
         />
         <div className="flex min-h-0 flex-1">
-          <OverlayScrollArea element="main" className="flex-1 p-8">
+          <OverlayScrollArea element="main" className="bg-grid flex-1 p-8">
           <div className="mx-auto max-w-3xl space-y-8">
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -209,11 +209,17 @@ export default function App() {
               real book.pdf comes from the backend in T14.{" "}
               {visiblePage ? `Most visible: page ${visiblePage}.` : null}
             </p>
+            {/*
+              No border/fill box around the viewer: the grid (T17, applied to
+              the <main> region) is the page's own background, same as
+              Plannotator — the PDF page itself provides the only visible
+              edge, via .page-wrap's white background + shadow.
+            */}
             <PdfViewer
               src="/test-fixtures/sample.pdf"
               onStatus={setPdfStatus}
               onVisiblePageChange={setVisiblePage}
-              className="h-64 rounded-lg border border-border bg-muted/30"
+              className="h-96"
             />
             <p className="text-xs text-muted-foreground">{pdfStatus}</p>
           </Section>
