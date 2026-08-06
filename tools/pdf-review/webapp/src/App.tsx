@@ -1,25 +1,21 @@
 import { useCallback, useState } from "react";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { Button } from "./components/ui/button";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
 import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
+import { AnnotationPanel } from "./components/AnnotationPanel";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
 import { useTextSelection } from "./hooks/useTextSelection";
+import { useAnnotations } from "./hooks/useAnnotations";
 import { orderedFiles } from "./lib/sourceMap";
-import type { SelectionMeta } from "./lib/textSelection";
+import { buildAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
 
 type RightSidebarTab = "annotation" | "ai";
-
-interface AnnotationDraft {
-  id: string;
-  quote: string;
-  comment: string;
-  meta: SelectionMeta;
-}
 
 /**
  * The real PDF Review scene (epic #87): top bar, left source-files sidebar,
@@ -48,22 +44,29 @@ export default function App() {
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
-  const [drafts, setDrafts] = useState<AnnotationDraft[]>([]);
+  const { annotations, add: addAnnotation, edit: editAnnotation, remove: removeAnnotation } =
+    useAnnotations();
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
-  // T09 scope: capture the draft (quote + comment + selection metadata) and
-  // hand it off. Saving it into a real, persisted annotation (schema v2,
-  // match/reliability against source-map.json) is T10/T11's job — this just
-  // proves the selection → draft wiring end to end.
+  // T09's draft popover submits straight into a real, persisted annotation
+  // now: schema v2 assembly (buildAnnotationRecord, T10) matches the quote
+  // against source-map.json (T18's blocks, reused) and assesses reliability
+  // the same way the legacy viewer's assessMatch does.
   const handleDraftSubmit = useCallback(
     (comment: string) => {
       if (!selection) return;
-      setDrafts((prev) => [
-        ...prev,
-        { id: `draft-${prev.length + 1}`, quote: selection.contextText, comment, meta: selection.meta },
-      ]);
+      addAnnotation(
+        buildAnnotationRecord({
+          id: `ann-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+          quote: selection.contextText,
+          comment,
+          meta: selection.meta,
+          blocks: sourceBlocks,
+        }),
+      );
       clearSelection();
     },
-    [selection, clearSelection],
+    [selection, clearSelection, addAnnotation, sourceBlocks],
   );
 
   // Ported verbatim from Plannotator's App.tsx:606-639 (handleAnnotationPanelToggle /
@@ -102,7 +105,7 @@ export default function App() {
           onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
           isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
           onAnnotationPanelToggle={handleAnnotationPanelToggle}
-          annotationCount={3}
+          annotationCount={annotations.length}
           isAIChatOpen={isPanelOpen && rightSidebarTab === "ai"}
           onAIChatToggle={handleAIChatToggle}
           isSourceSidebarOpen={isSourceSidebarOpen}
@@ -133,35 +136,27 @@ export default function App() {
             isOpen={isPanelOpen}
             onClose={() => setIsPanelOpen(false)}
             title={rightSidebarTab === "annotation" ? "Annotation" : "Chat"}
-            count={rightSidebarTab === "annotation" ? 3 : undefined}
+            count={rightSidebarTab === "annotation" ? annotations.length : undefined}
           >
             {rightSidebarTab === "annotation" ? (
-              <div className="space-y-3 p-4">
-                <p className="text-sm text-muted-foreground">
-                  Select text in the PDF to open a comment popover (T09) — the real card list and
-                  styling (ported from Plannotator's AnnotationPanel.tsx) arrive in T10.
-                </p>
-                {drafts.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No draft annotations yet.</p>
-                ) : (
-                  <ul className="space-y-2">
-                    {drafts.map((draft) => (
-                      <li
-                        key={draft.id}
-                        className="rounded-lg border border-border/50 bg-card p-2.5 text-sm"
-                      >
-                        <p className="text-muted-foreground italic">"{draft.quote}"</p>
-                        <p className="mt-1">{draft.comment}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          page {draft.meta.page_start}
-                          {draft.meta.page_end !== draft.meta.page_start
-                            ? `–${draft.meta.page_end}`
-                            : ""}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <div className="flex h-full min-h-0 flex-col">
+                <AnnotationPanel
+                  annotations={annotations}
+                  selectedId={selectedAnnotationId}
+                  onSelect={setSelectedAnnotationId}
+                  onDelete={(id) => {
+                    removeAnnotation(id);
+                    if (selectedAnnotationId === id) setSelectedAnnotationId(null);
+                  }}
+                  onEdit={editAnnotation}
+                />
+                {annotations.length > 0 ? (
+                  <div className="flex justify-end border-t border-border/50 px-3 py-2">
+                    <Button variant="outline" size="xs" onClick={() => downloadExport(annotations)}>
+                      Export JSON
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-3 p-4">

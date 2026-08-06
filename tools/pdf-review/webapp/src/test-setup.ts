@@ -64,6 +64,12 @@ if (typeof window !== "undefined") {
     window.ResizeObserver = ResizeObserverStub;
   }
 
+  // jsdom does not implement Element.scrollIntoView (used by AnnotationPanel,
+  // T10, to scroll a selected card into view).
+  if (typeof window.Element.prototype.scrollIntoView !== "function") {
+    window.Element.prototype.scrollIntoView = () => undefined;
+  }
+
   if (typeof window.matchMedia !== "function") {
     window.matchMedia = (query: string) => ({
       matches: false,
