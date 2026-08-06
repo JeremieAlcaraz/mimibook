@@ -1,51 +1,195 @@
+import { useRef, useState, type ReactNode } from "react";
 import { useTheme } from "./theme/ThemeProvider";
+import { Button, buttonVariants } from "./components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
+import { Tooltip, TooltipProvider } from "./components/ui/tooltip";
+import {
+  OverlayScrollArea,
+  type OverlayScrollAreaHandle,
+} from "./components/ui/overlay-scroll-area";
+import { SparklesIcon } from "./components/ui/sparkles-icon";
 
 /**
- * Scaffold control page for the isolated PDF Review webapp workspace (epic #87).
+ * Component gallery for the isolated PDF Review webapp workspace (epic #87).
  *
- * Not the real viewer yet: it exists to prove the toolchain (React/Vite/
- * Tailwind) and the adapted Plannotator theme tokens (T03) work together in
- * isolation from the legacy `tools/pdf-review/public/index.html` viewer.
- * The Plannotator-style chrome and panels are added by later issues
- * (T04-T13).
+ * Not the real viewer yet: it renders every primitive ported from Plannotator
+ * (T04) against the adapted theme tokens (T03), so the port can be compared
+ * side-by-side with Plannotator before the chrome and panels are assembled
+ * (T05-T13).
  */
+
+const BUTTON_VARIANTS = [
+  "default",
+  "outline",
+  "ghost",
+  "secondary",
+  "success",
+  "destructive",
+  "link",
+] as const;
+
+const BUTTON_SIZES = ["xxs", "xs", "sm", "default", "lg"] as const;
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 export default function App() {
   const { mode, setMode, resolvedMode } = useTheme();
+  const scrollAreaRef = useRef<OverlayScrollAreaHandle>(null);
+  const [scrollReport, setScrollReport] = useState("not measured yet");
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-8 text-foreground">
-      <div className="max-w-md space-y-4 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          PDF Review — webapp scaffold
-        </p>
-        <h1 className="text-2xl font-semibold">Theme tokens wired up</h1>
-        <p className="text-sm text-muted-foreground">
-          Colors, radius, and type scale come from the adapted Plannotator
-          "plannotator" palette ({resolvedMode} mode). The real chrome, side
-          panel, and Annotation/Chat tabs land in later issues of epic #87.
-        </p>
-        <div className="flex items-center justify-center gap-2 pt-2">
-          {(["dark", "light", "system"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              className={`rounded-md border border-border px-3 py-1.5 text-sm font-medium transition-colors ${
-                mode === m
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-card text-card-foreground hover:bg-muted"
-              }`}
+    <TooltipProvider delayDuration={300}>
+      <main className="min-h-screen bg-background p-8 text-foreground">
+        <div className="mx-auto max-w-3xl space-y-8">
+          <header className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              PDF Review — UI primitives
+            </p>
+            <h1 className="text-2xl font-semibold">Ported from Plannotator</h1>
+            <p className="text-sm text-muted-foreground">
+              Button, Tabs, Tooltip, OverlayScrollArea and the Ask AI sparkle, rendered against the
+              adapted theme tokens ({resolvedMode} mode). The real chrome, side panel, and
+              Annotation/Chat tabs land in later issues of epic #87.
+            </p>
+          </header>
+
+          <Section title="Theme mode">
+            <div className="flex flex-wrap gap-2">
+              {(["dark", "light", "system"] as const).map((m) => (
+                <Button
+                  key={m}
+                  size="sm"
+                  variant={mode === m ? "default" : "outline"}
+                  onClick={() => setMode(m)}
+                >
+                  {m}
+                </Button>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="Button — variants">
+            <div className="flex flex-wrap items-center gap-2">
+              {BUTTON_VARIANTS.map((variant) => (
+                <Button key={variant} variant={variant}>
+                  {variant}
+                </Button>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="Button — sizes, icons, states">
+            <div className="flex flex-wrap items-center gap-2">
+              {BUTTON_SIZES.map((size) => (
+                <Button key={size} size={size} variant="outline">
+                  {size}
+                </Button>
+              ))}
+              <Button size="icon" variant="ghost" aria-label="Ask AI (icon only)">
+                <SparklesIcon className="size-4" />
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button iconLeft={<SparklesIcon className="size-3.5" animated />}>Ask AI</Button>
+              <Button variant="outline" iconRight={<SparklesIcon className="size-3.5" />}>
+                Icon right
+              </Button>
+              <Button disabled>Disabled</Button>
+              <a href="#gallery" className={buttonVariants({ variant: "link" })}>
+                Link styling
+              </a>
+            </div>
+          </Section>
+
+          <Section title="Tooltip">
+            <div className="flex flex-wrap items-center gap-2">
+              <Tooltip content="Rebuild the PDF from source">
+                <Button variant="outline" size="sm">
+                  Hover me
+                </Button>
+              </Tooltip>
+              <Tooltip content="Appears below the trigger" side="bottom">
+                <Button variant="outline" size="sm">
+                  Bottom
+                </Button>
+              </Tooltip>
+              <Tooltip
+                wide
+                content="A longer explanation that wraps onto several lines instead of stretching the popup across the viewport."
+              >
+                <Button variant="outline" size="sm">
+                  Wide
+                </Button>
+              </Tooltip>
+            </div>
+          </Section>
+
+          <Section title="Tabs">
+            <Tabs defaultValue="annotation" className="rounded-lg border border-border bg-card p-2">
+              <TabsList className="gap-1 border-b border-border pb-2">
+                <TabsTrigger value="annotation">Annotation</TabsTrigger>
+                <TabsTrigger value="chat" className="gap-1.5">
+                  <SparklesIcon className="size-3.5" />
+                  Chat
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="annotation" className="p-3 text-sm text-muted-foreground">
+                Annotation panel placeholder — the real list arrives in T09.
+              </TabsContent>
+              <TabsContent value="chat" className="p-3 text-sm text-muted-foreground">
+                Chat panel placeholder — the real conversation arrives in T12.
+              </TabsContent>
+            </Tabs>
+          </Section>
+
+          <Section title="OverlayScrollArea">
+            <OverlayScrollArea
+              ref={scrollAreaRef}
+              className="h-32 rounded-lg border border-border bg-card p-3 text-sm"
             >
-              {m}
-            </button>
-          ))}
+              {Array.from({ length: 12 }, (_, i) => (
+                <p key={i} className="py-1 text-muted-foreground">
+                  Scrollable line {i + 1} — native, themed scrollbars.
+                </p>
+              ))}
+            </OverlayScrollArea>
+            <div className="flex items-center gap-3">
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  const viewport = scrollAreaRef.current?.getViewport();
+                  setScrollReport(
+                    viewport
+                      ? `scrollHeight ${viewport.scrollHeight}px, clientHeight ${viewport.clientHeight}px`
+                      : "no viewport",
+                  );
+                }}
+              >
+                Measure via ref
+              </Button>
+              <span className="text-xs text-muted-foreground">{scrollReport}</span>
+            </div>
+          </Section>
+
+          <Section title="SparklesIcon">
+            <div className="flex items-center gap-4 text-primary">
+              <SparklesIcon className="size-4" />
+              <SparklesIcon className="size-6" animated />
+              <SparklesIcon className="size-8 text-accent" />
+            </div>
+          </Section>
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-          <span className="rounded-md bg-card px-2 py-1.5 text-card-foreground">card</span>
-          <span className="rounded-md bg-muted px-2 py-1.5 text-muted-foreground">muted</span>
-          <span className="rounded-md bg-accent px-2 py-1.5 text-accent-foreground">accent</span>
-        </div>
-      </div>
-    </main>
+      </main>
+    </TooltipProvider>
   );
 }
