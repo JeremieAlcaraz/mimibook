@@ -14,6 +14,11 @@
  *   Drag to resize", clicking closes, dragging resizes, dragging well past the
  *   minimum snaps shut, double-clicking resets. The hover track is suppressed
  *   (`hideHoverTrack`) exactly as Plannotator's call sites do.
+ *
+ * One deliberate divergence: `glow` on the handle (see resize-handle.tsx) — a
+ * real luminous line on the track on hover/drag. Plannotator has no such
+ * effect; the reviewer asked for it explicitly as a new PDF Review-only
+ * addition, not a fidelity gap.
  * - On mobile the panel becomes a fixed overlay below the 48px top bar
  *   (`top-12 bottom-0 right-0 z-[60] w-full max-w-sm shadow-2xl`) and the
  *   handle is hidden, rather than shrinking the inline column.
@@ -88,6 +93,7 @@ export function SidePanel({
         className="z-[55] hidden md:block"
         side="right"
         hideHoverTrack
+        glow
         tooltip={RESIZE_HANDLE_TOOLTIP}
         onCollapse={onClose}
         collapseLabel="Close panel"

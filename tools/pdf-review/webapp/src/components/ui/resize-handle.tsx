@@ -31,6 +31,15 @@ interface ResizeHandleProps extends BaseProps {
   trackClassName?: string;
   /** Suppress the hover color-change on the track entirely (no pop-in). */
   hideHoverTrack?: boolean;
+  /**
+   * Deliberate PDF Review-only divergence from Plannotator: a real luminous
+   * line on the track itself on hover/drag (a `--primary` box-shadow glow),
+   * instead of (or alongside) the flat `hideHoverTrack`-suppressed reveal.
+   * Plannotator's own ResizeHandle has no such effect — none of its call
+   * sites use anything like it (see packages/editor/App.tsx). Requested by
+   * the reviewer explicitly as a new addition, not a fidelity gap.
+   */
+  glow?: boolean;
   /** Cursor-following hint shown while hovering the handle (hidden mid-drag). */
   tooltip?: ReactNode;
   /** Which panel this handle resizes, not which side of the boundary it sits on. */
@@ -49,6 +58,7 @@ export function ResizeHandle({
   className,
   trackClassName,
   hideHoverTrack,
+  glow,
   tooltip,
   side = "right",
   onCollapse,
@@ -67,8 +77,10 @@ export function ResizeHandle({
       <div
         data-resize-track={side}
         className={cn(
-          "absolute inset-y-0 -left-0.5 -right-0.5 transition-colors",
-          isDragging || hideHoverTrack ? "bg-transparent" : "group-hover:bg-border",
+          "absolute inset-y-0 -left-0.5 -right-0.5 bg-transparent transition-[background-color,box-shadow] duration-150",
+          !hideHoverTrack && !isDragging && "group-hover:bg-border",
+          glow && "group-hover:bg-primary group-hover:shadow-[0_0_8px_2px_var(--primary)]",
+          glow && isDragging && "bg-primary shadow-[0_0_10px_3px_var(--primary)]",
           trackClassName,
         )}
       />
