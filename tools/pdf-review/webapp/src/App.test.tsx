@@ -47,6 +47,27 @@ describe("App component gallery", () => {
     expect(screen.getByRole("button", { name: /Rebuilding/ })).toBeDisabled();
   });
 
+  it("mounts the side panel and collapses it from the top bar toggle", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveAttribute(
+      "data-collapsed",
+      "false",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Hide review panel" }));
+
+    expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveAttribute(
+      "data-collapsed",
+      "true",
+    );
+  });
+
   it("switches the resolved mode class on <html> when a mode button is clicked", async () => {
     const user = userEvent.setup();
     const { getByRole } = render(

@@ -9,6 +9,7 @@ import {
 } from "./components/ui/overlay-scroll-area";
 import { SparklesIcon } from "./components/ui/sparkles-icon";
 import { TopBar, type BuildState } from "./components/TopBar";
+import { SidePanel } from "./components/SidePanel";
 
 /**
  * Component gallery for the isolated PDF Review webapp workspace (epic #87).
@@ -48,6 +49,7 @@ export default function App() {
   const [scrollReport, setScrollReport] = useState("not measured yet");
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
 
   // Stand-in for the real POST /__rebuild call, which lands with the PDF
   // viewport (T08+). It exists so the top bar's running/ok states are
@@ -63,15 +65,18 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="min-h-screen bg-background text-foreground">
+      <div className="flex h-screen flex-col bg-background text-foreground">
         <TopBar
           documentTitle="mon-livre.pdf"
           buildState={buildState}
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
           onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
+          isPanelOpen={!panelCollapsed}
+          onTogglePanel={() => setPanelCollapsed((v) => !v)}
         />
-        <main className="p-8">
+        <div className="flex min-h-0 flex-1">
+          <OverlayScrollArea element="main" className="flex-1 p-8">
           <div className="mx-auto max-w-3xl space-y-8">
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -212,7 +217,22 @@ export default function App() {
             </div>
           </Section>
         </div>
-        </main>
+          </OverlayScrollArea>
+          <SidePanel collapsed={panelCollapsed} onCollapsedChange={setPanelCollapsed}>
+            <div className="space-y-3 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Side panel shell
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Drag the left edge to resize; the width is remembered. Double-click the edge to
+                reset it, or drag well past the minimum to snap the panel shut.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                The Annotation/Chat tabs land in T07, their content in T09-T13.
+              </p>
+            </div>
+          </SidePanel>
+        </div>
       </div>
     </TooltipProvider>
   );

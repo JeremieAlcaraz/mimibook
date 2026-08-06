@@ -14,11 +14,10 @@
  * an Options entry point.
  *
  * Presentational only — every action is an optional callback. Wiring Rebuild
- * to `POST /__rebuild` and Options to a real menu belongs to later issues;
- * the annotation/chat panel toggles land with the side panel (T06) and its
- * tabs (T07), since there is nothing to toggle yet.
+ * to `POST /__rebuild` and Options to a real menu belongs to later issues.
+ * The panel toggle appeared in T06, alongside the side panel it controls.
  */
-import { RefreshCw, Menu } from "lucide-react";
+import { RefreshCw, Menu, PanelRight } from "lucide-react";
 
 import { Button } from "./ui/button";
 import { cn } from "../lib/utils";
@@ -34,6 +33,10 @@ export interface TopBarProps {
   statusMessage?: string;
   onRebuild?: (() => void) | undefined;
   onOptions?: (() => void) | undefined;
+  /** Whether the review side panel is currently expanded. */
+  isPanelOpen?: boolean;
+  /** When provided, renders the panel toggle (Plannotator's header affordance). */
+  onTogglePanel?: (() => void) | undefined;
 }
 
 const STATUS_TONE: Record<BuildState, string> = {
@@ -49,6 +52,8 @@ export function TopBar({
   statusMessage,
   onRebuild,
   onOptions,
+  isPanelOpen = true,
+  onTogglePanel,
 }: TopBarProps) {
   const isRebuilding = buildState === "running";
 
@@ -88,6 +93,24 @@ export function TopBar({
         </Button>
 
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-border/50 md:block" />
+
+        {onTogglePanel ? (
+          <button
+            type="button"
+            onClick={onTogglePanel}
+            className={cn(
+              "rounded-md p-1.5 text-xs font-medium transition-colors",
+              isPanelOpen
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+            title={isPanelOpen ? "Hide review panel" : "Show review panel"}
+            aria-label={isPanelOpen ? "Hide review panel" : "Show review panel"}
+            aria-pressed={isPanelOpen}
+          >
+            <PanelRight className="size-4" />
+          </button>
+        ) : null}
 
         <button
           type="button"

@@ -71,4 +71,30 @@ describe("TopBar", () => {
 
     expect(onOptions).toHaveBeenCalledTimes(1);
   });
+
+  it("omits the panel toggle until a handler is provided", () => {
+    render(<TopBar documentTitle="doc.pdf" />);
+
+    expect(screen.queryByRole("button", { name: /review panel/i })).not.toBeInTheDocument();
+  });
+
+  it("reflects and toggles the side panel state", async () => {
+    const user = userEvent.setup();
+    const onTogglePanel = vi.fn();
+    const { rerender } = render(
+      <TopBar documentTitle="doc.pdf" isPanelOpen onTogglePanel={onTogglePanel} />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Hide review panel" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(toggle);
+    expect(onTogglePanel).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TopBar documentTitle="doc.pdf" isPanelOpen={false} onTogglePanel={onTogglePanel} />,
+    );
+    const collapsed = screen.getByRole("button", { name: "Show review panel" });
+    expect(collapsed).toHaveAttribute("aria-pressed", "false");
+  });
 });
