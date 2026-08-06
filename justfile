@@ -47,6 +47,20 @@ pdf-review-hono-smoke:
 pdf-review-chat-dev:
 	pnpm --dir tools/pdf-review/chat dev
 
+# Isolated Plannotator-style webapp workspace (epic #87). Not yet wired into
+# the launcher; use pdf-review-webapp-dev to preview it standalone.
+pdf-review-webapp-install:
+	pnpm --dir tools/pdf-review/webapp install --frozen-lockfile
+
+pdf-review-webapp-build:
+	pnpm --dir tools/pdf-review/webapp build
+
+pdf-review-webapp-check:
+	pnpm --dir tools/pdf-review/webapp check
+
+pdf-review-webapp-dev:
+	pnpm --dir tools/pdf-review/webapp dev
+
 pdf-review-handoff batch:
 	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
 

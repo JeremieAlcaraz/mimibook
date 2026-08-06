@@ -5,6 +5,8 @@ scripts/__pycache__/
 chat/node_modules/
 chat/dist/
 chat/.npmrc.local
+webapp/node_modules/
+public-webapp/
 data/
 public/book.pdf
 public/source-map.json
