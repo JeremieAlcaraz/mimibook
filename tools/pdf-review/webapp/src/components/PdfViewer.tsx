@@ -6,9 +6,6 @@
  * legacy viewer's own behavior.
  *
  * Kept identical to the legacy viewer on purpose:
- * - Fixed render scale (`PDF_RENDER_SCALE`, 1.35) — the legacy viewer has no
- *   zoom control, so none is added here. Do not invent one; if zoom is
- *   wanted later it's a new feature, not a fidelity gap.
  * - One `.page-wrap` per page holding a `<canvas>` (the rendered bitmap) and
  *   a `.textLayer` (invisible, selectable text positioned over the canvas)
  *   — same class names and `data-page-number` attribute the legacy viewer
@@ -17,13 +14,39 @@
  *   / `getVisibleContext`), exposed here as `onVisiblePageChange` so a future
  *   issue can wire it into AI context the same way the legacy viewer did.
  *
+ * Deliberate divergence (per reviewer request): the legacy viewer renders at
+ * a fixed 1.35 scale with no zoom control, but that meant PDF Review's own
+ * scene (T-scene) either overflowed a side panel or had to be horizontally
+ * scrolled to reach — visually reading as "the margin disappeared". Fit to
+ * width instead: a `ResizeObserver` on the outer element tracks the space
+ * the surrounding chrome actually leaves, and pages render at
+ * `min(PDF_MAX_RENDER_SCALE, availableWidth / naturalPageWidth)` — capped so
+ * the page never renders larger than the legacy fixed size on a wide screen,
+ * floored so it never shrinks to illegibility on a very narrow one. Not a
+ * zoom control (still no UI, no user-chosen scale) — the same automatic
+ * fit-to-width behavior as Plannotator's own main scene.
+ *
+ * Loading the document (network/parse) and rescaling already-loaded pages
+ * are split into two effects: a resize only recomputes `scale` and resizes
+ * the *existing* canvas/text-layer elements in place, instead of tearing
+ * down and rebuilding the whole page list from empty on every settled
+ * resize. The first version did the latter and visibly flashed blank on
+ * every panel drag/toggle; reusing the DOM nodes (and a `.page-wrap`
+ * width/height CSS transition, theme.css) makes a resize read as a resize
+ * instead of a reload.
+ *
  * Page rendering isn't testable under jsdom (no real `<canvas>` 2D context),
  * so `PdfViewer.test.tsx` mocks `lib/pdfjs` and asserts structure/sequencing;
  * the actual pixel output is checked visually (baseline screenshot).
  */
 import { useEffect, useRef, useState } from "react";
 
-import { pdfjsLib, PDF_RENDER_SCALE, type PDFDocumentProxy } from "../lib/pdfjs";
+import {
+  pdfjsLib,
+  PDF_MAX_RENDER_SCALE,
+  PDF_MIN_RENDER_SCALE,
+  type PDFDocumentProxy,
+} from "../lib/pdfjs";
 import { cn } from "../lib/utils";
 
 export interface PdfViewerProps {
@@ -36,41 +59,60 @@ export interface PdfViewerProps {
   className?: string;
 }
 
+// Debounces re-render on width change so a side-panel drag (which can fire
+// many resize events per second, see useResizablePanel's rAF-throttled
+// setWidth) doesn't rescale every page on every animation frame.
+const RESIZE_SETTLE_MS = 120;
+
+interface LoadedDoc {
+  pdf: PDFDocumentProxy;
+  naturalWidth: number;
+}
+
 export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: PdfViewerProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const observedRatiosRef = useRef(new Map<Element, number>());
+  const onVisiblePageChangeRef = useRef(onVisiblePageChange);
+  onVisiblePageChangeRef.current = onVisiblePageChange;
+
   const [error, setError] = useState<string | null>(null);
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  const [doc, setDoc] = useState<LoadedDoc | null>(null);
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const containerEl = container;
+    const root = rootRef.current;
+    if (!root) return;
+    let timeout: number | undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width === undefined) return;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => setFitWidth(width), RESIZE_SETTLE_MS);
+    });
+    observer.observe(root);
+    return () => {
+      window.clearTimeout(timeout);
+      observer.disconnect();
+    };
+  }, []);
 
+  // Loads the document once per `src`. This is the only place that tears
+  // down the page list and the visible-page observer — a genuinely new
+  // document, not a rescale, warrants starting from empty.
+  useEffect(() => {
     let cancelled = false;
-    containerEl.replaceChildren();
     setError(null);
+    setDoc(null);
+    containerRef.current?.replaceChildren();
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    observedRatiosRef.current.clear();
 
-    const visiblePages = new Map<Element, number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visiblePages.set(entry.target, entry.intersectionRatio);
-          } else {
-            visiblePages.delete(entry.target);
-          }
-        }
-        if (!onVisiblePageChange || visiblePages.size === 0) return;
-        const sorted = [...visiblePages.entries()].sort((a, b) => b[1] - a[1]);
-        const mostVisible = sorted[0];
-        if (!mostVisible) return;
-        const pageNumber = Number((mostVisible[0] as HTMLElement).dataset.pageNumber);
-        if (Number.isFinite(pageNumber)) onVisiblePageChange(pageNumber);
-      },
-      { threshold: [0, 0.25, 0.5, 0.75, 1] },
-    );
+    onStatus?.("Loading…");
 
-    async function renderDocument() {
-      onStatus?.("Loading…");
+    void (async () => {
       let pdf: PDFDocumentProxy;
       try {
         pdf = await pdfjsLib.getDocument(src).promise;
@@ -79,32 +121,90 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
         return;
       }
       if (cancelled) return;
+      const naturalWidth = (await pdf.getPage(1)).getViewport({ scale: 1 }).width;
+      if (cancelled) return;
+      setDoc({ pdf, naturalWidth });
+    })();
 
+    return () => {
+      cancelled = true;
+    };
+  }, [src, onStatus]);
+
+  // Renders (or rescales) pages once the document is loaded and the
+  // available width is known. Reuses each page's existing wrap/canvas/text
+  // layer across rescales instead of recreating them, so a resize updates
+  // element sizes in place rather than emptying and refilling the container.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !doc || fitWidth === null) return;
+    const containerEl = container;
+    const { pdf, naturalWidth } = doc;
+    const scale = Math.min(
+      PDF_MAX_RENDER_SCALE,
+      Math.max(PDF_MIN_RENDER_SCALE, fitWidth / naturalWidth),
+    );
+
+    let cancelled = false;
+    if (!observerRef.current) {
+      observerRef.current = new IntersectionObserver(
+        (entries) => {
+          const visiblePages = observedRatiosRef.current;
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              visiblePages.set(entry.target, entry.intersectionRatio);
+            } else {
+              visiblePages.delete(entry.target);
+            }
+          }
+          if (!onVisiblePageChangeRef.current || visiblePages.size === 0) return;
+          const sorted = [...visiblePages.entries()].sort((a, b) => b[1] - a[1]);
+          const mostVisible = sorted[0];
+          if (!mostVisible) return;
+          const pageNumber = Number((mostVisible[0] as HTMLElement).dataset.pageNumber);
+          if (Number.isFinite(pageNumber)) onVisiblePageChangeRef.current(pageNumber);
+        },
+        { threshold: [0, 0.25, 0.5, 0.75, 1] },
+      );
+    }
+    const observer = observerRef.current;
+
+    async function renderAtScale() {
       onStatus?.(`Rendering ${pdf.numPages} pages`);
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         if (cancelled) return;
         const page = await pdf.getPage(pageNum);
-        const viewport = page.getViewport({ scale: PDF_RENDER_SCALE });
+        const viewport = page.getViewport({ scale });
 
-        const wrap = document.createElement("div");
-        wrap.className = "page-wrap";
-        wrap.dataset.pageNumber = String(pageNum);
+        let wrap = containerEl.querySelector<HTMLDivElement>(
+          `.page-wrap[data-page-number="${pageNum}"]`,
+        );
+        const isNewPage = !wrap;
+        let canvas: HTMLCanvasElement;
+        let textLayerEl: HTMLDivElement;
+        if (wrap) {
+          canvas = wrap.querySelector("canvas") as HTMLCanvasElement;
+          textLayerEl = wrap.querySelector(".textLayer") as HTMLDivElement;
+          textLayerEl.replaceChildren();
+        } else {
+          wrap = document.createElement("div");
+          wrap.className = "page-wrap";
+          wrap.dataset.pageNumber = String(pageNum);
+          canvas = document.createElement("canvas");
+          wrap.appendChild(canvas);
+          textLayerEl = document.createElement("div");
+          textLayerEl.className = "textLayer";
+          textLayerEl.dataset.pageNumber = String(pageNum);
+          wrap.appendChild(textLayerEl);
+          containerEl.appendChild(wrap);
+        }
+
         wrap.style.width = `${Math.floor(viewport.width)}px`;
         wrap.style.height = `${Math.floor(viewport.height)}px`;
-
-        const canvas = document.createElement("canvas");
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         canvas.style.width = wrap.style.width;
         canvas.style.height = wrap.style.height;
-        wrap.appendChild(canvas);
-
-        const textLayerEl = document.createElement("div");
-        textLayerEl.className = "textLayer";
-        textLayerEl.dataset.pageNumber = String(pageNum);
-        wrap.appendChild(textLayerEl);
-
-        containerEl.appendChild(wrap);
 
         const canvasContext = canvas.getContext("2d");
         if (canvasContext) {
@@ -118,38 +218,37 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
         });
         await textLayer.render();
         if (cancelled) return;
-        // Observed only once its text layer has real content: consumers of
-        // `onVisiblePageChange` (T18's source-file matching) read the
-        // rendered `.textLayer`'s textContent, which would otherwise race an
-        // IntersectionObserver callback firing before `textLayer.render()`
-        // resolves.
-        observer.observe(wrap);
+        // Observed only once its text layer has real content, and only the
+        // first time a page is created: consumers of `onVisiblePageChange`
+        // (T18's source-file matching) read the rendered `.textLayer`'s
+        // textContent, which would otherwise race the IntersectionObserver
+        // firing before `textLayer.render()` resolves.
+        if (isNewPage) observer.observe(wrap);
         onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
       if (!cancelled) onStatus?.(`${pdf.numPages} selectable pages`);
     }
 
-    void renderDocument();
+    void renderAtScale();
 
     return () => {
       cancelled = true;
-      observer.disconnect();
     };
-  }, [src, onStatus, onVisiblePageChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
+  }, [doc, fitWidth]);
+
+  // Cleans up the visible-page observer on unmount (the loading effect
+  // already disconnects+nulls it on every `src` change).
+  useEffect(() => {
+    return () => observerRef.current?.disconnect();
+  }, []);
 
   return (
-    <div className={cn("relative", className)}>
+    <div ref={rootRef} className={cn("relative", className)}>
       {/*
         Never given JSX children: pages are appended imperatively above, and
         React must not have any virtual-DOM opinion about this node's
         contents or a re-render (e.g. when `error` flips) would wipe them.
-      */}
-      {/*
-        No forced height/overflow here: a single continuous scroller (the
-        legacy viewer's own <main>, same as Plannotator) is what should own
-        scrolling. A caller that wants PdfViewer to scroll on its own instead
-        (e.g. a bounded preview) can pass "h-full overflow-auto" via
-        `className` on the outer element above.
       */}
       <div ref={containerRef} data-pdf-viewer="true" />
       {error ? (

@@ -223,6 +223,10 @@ html:not(.transitions-ready) * {
   border: 1px solid oklch(from var(--border) l c h / 0.5);
   box-shadow: var(--card-shadow);
   overflow: hidden;
+  /* PdfViewer resizes an existing page in place on fit-to-width rescale
+     (a panel toggling/dragging) rather than rebuilding it from empty —
+     animate that size change instead of letting it jump. */
+  transition: width 150ms ease, height 150ms ease;
 }
 
 .textLayer {

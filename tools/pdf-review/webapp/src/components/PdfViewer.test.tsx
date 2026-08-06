@@ -31,7 +31,8 @@ let numPages = 3;
 let failLoad = false;
 
 vi.mock("../lib/pdfjs", () => ({
-  PDF_RENDER_SCALE: 1.35,
+  PDF_MAX_RENDER_SCALE: 1.35,
+  PDF_MIN_RENDER_SCALE: 0.6,
   pdfjsLib: {
     getDocument: (src: string) => ({
       promise: failLoad

@@ -16,8 +16,17 @@ import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
 
-/** Matches the legacy viewer's fixed render scale (public/index.html:1614) — there is no zoom control in the source to port. */
-export const PDF_RENDER_SCALE = 1.35;
+/**
+ * The legacy viewer renders at a fixed 1.35 scale (public/index.html:1614) —
+ * there is no zoom control in the source to port. PDF Review's own scene
+ * (T-scene) instead fits the page to whatever width the main area has once
+ * the side panels take their share, capped at the legacy scale so the page
+ * never renders larger than the original fixed size on a wide screen. Not a
+ * zoom control (no UI, no user-chosen scale) — automatic fit-to-width, the
+ * same behavior Plannotator's own main scene has.
+ */
+export const PDF_MAX_RENDER_SCALE = 1.35;
+export const PDF_MIN_RENDER_SCALE = 0.6;
 
 export { pdfjsLib };
 export type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";

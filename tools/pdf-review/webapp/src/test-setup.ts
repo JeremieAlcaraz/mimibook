@@ -39,6 +39,31 @@ if (typeof window !== "undefined") {
     window.IntersectionObserver = IntersectionObserverStub;
   }
 
+  // jsdom does not implement ResizeObserver (used by PdfViewer's
+  // fit-to-width, T-scene) and reports 0 for all real layout geometry
+  // anyway; stand in with a fixed, plausible width so tests get a defined
+  // measurement instead of `fitWidth` staying null forever.
+  if (typeof window.ResizeObserver !== "function") {
+    class ResizeObserverStub implements ResizeObserver {
+      private readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe = (target: Element) => {
+        const contentRect = { width: 800, height: 600 } as DOMRectReadOnly;
+        queueMicrotask(() => {
+          this.callback(
+            [{ target, contentRect } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        });
+      };
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    }
+    window.ResizeObserver = ResizeObserverStub;
+  }
+
   if (typeof window.matchMedia !== "function") {
     window.matchMedia = (query: string) => ({
       matches: false,
