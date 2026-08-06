@@ -89,12 +89,28 @@ export default function App() {
           />
           <OverlayScrollArea
             element="main"
-            className="bg-grid flex-1 px-5 py-5 md:px-8 md:py-8 lg:px-10 lg:py-10 xl:px-12 xl:py-12"
+            overflowX="auto"
+            className="bg-grid flex min-w-0 flex-1 items-start py-5 md:py-8 lg:py-10 xl:py-12"
           >
+            {/*
+              Horizontal gutters are flex spacers (grow + a minimum
+              flex-basis), not padding on <main>: ordinary padding on a
+              scroll container's trailing edge is not included in its
+              scrollWidth once a child (the PDF page, fixed width, no zoom
+              per T08) overflows it — the padding just gets covered by the
+              overflowing content instead of reserving space after it. A
+              spacer that can grow (to center the page when there's room)
+              but never shrinks below the gutter size keeps a real, always
+              reachable-by-scroll gutter on both sides once a side panel
+              takes enough width to force horizontal scrolling.
+            */}
+            <div aria-hidden className="shrink-0 grow basis-5 md:basis-8 lg:basis-10 xl:basis-12" />
             <PdfViewer
               src="/test-fixtures/sample.pdf"
               onVisiblePageChange={setVisiblePage}
+              className="shrink-0"
             />
+            <div aria-hidden className="shrink-0 grow basis-5 md:basis-8 lg:basis-10 xl:basis-12" />
           </OverlayScrollArea>
           <SidePanel
             isOpen={isPanelOpen}
