@@ -47,7 +47,7 @@ describe("App component gallery", () => {
     expect(screen.getByRole("button", { name: /Rebuilding/ })).toBeDisabled();
   });
 
-  it("mounts the side panel and removes it entirely from the top bar toggle", async () => {
+  it("mounts the side panel and removes it entirely from the top bar's annotation toggle", async () => {
     const user = userEvent.setup();
     render(
       <ThemeProvider>
@@ -57,14 +57,33 @@ describe("App component gallery", () => {
 
     expect(screen.getByRole("complementary", { name: "Review panel" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Hide review panel" }));
+    await user.click(screen.getByRole("button", { name: "Hide annotations" }));
 
     // Plannotator leaves no rail behind: the panel and its handle are gone.
     expect(screen.queryByRole("complementary", { name: "Review panel" })).not.toBeInTheDocument();
     expect(document.querySelector("[data-resize-grab]")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Show review panel" }));
+    await user.click(screen.getByRole("button", { name: "Show annotations" }));
     expect(screen.getByRole("complementary", { name: "Review panel" })).toBeInTheDocument();
+  });
+
+  it("switches the side panel between Annotation and AI chat via the top bar buttons", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+
+    const panel = screen.getByRole("complementary", { name: "Review panel" });
+    expect(panel).toHaveTextContent("Annotation");
+
+    await user.click(screen.getByRole("button", { name: "Show AI chat" }));
+    expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveTextContent("Chat");
+
+    // Clicking the AI chat button again while it's already showing closes the panel.
+    await user.click(screen.getByRole("button", { name: "Hide AI chat" }));
+    expect(screen.queryByRole("complementary", { name: "Review panel" })).not.toBeInTheDocument();
   });
 
   it("switches the resolved mode class on <html> when a mode button is clicked", async () => {

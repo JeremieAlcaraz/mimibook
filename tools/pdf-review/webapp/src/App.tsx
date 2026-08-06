@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "./theme/ThemeProvider";
 import { Button, buttonVariants } from "./components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
@@ -11,12 +11,8 @@ import { SparklesIcon } from "./components/ui/sparkles-icon";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
 import { PdfViewer } from "./components/PdfViewer";
-import {
-  SidePanelTabsList,
-  SidePanelTabsPanels,
-  SidePanelTabsRoot,
-  SIDE_PANEL_TABS_DEFAULT,
-} from "./components/SidePanelTabs";
+
+type RightSidebarTab = "annotation" | "ai";
 
 /**
  * Component gallery for the isolated PDF Review webapp workspace (epic #87).
@@ -56,9 +52,24 @@ export default function App() {
   const [scrollReport, setScrollReport] = useState("not measured yet");
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [isPanelOpen, setIsPanelOpen] = useState(true);
+  const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
   const [pdfStatus, setPdfStatus] = useState("not loaded yet");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
+
+  // Ported verbatim from Plannotator's App.tsx:606-639 (handleAnnotationPanelToggle /
+  // handleAIChatToggle, minus the wide-mode/goal-setup branches PDF Review has no
+  // equivalent for): each button opens the panel on its own tab, or closes the panel
+  // if that tab is already the one showing — not a generic "toggle the panel" switch.
+  const handleAnnotationPanelToggle = useCallback(() => {
+    setRightSidebarTab("annotation");
+    setIsPanelOpen((prev) => (rightSidebarTab === "annotation" ? !prev : true));
+  }, [rightSidebarTab]);
+
+  const handleAIChatToggle = useCallback(() => {
+    setRightSidebarTab("ai");
+    setIsPanelOpen((prev) => (rightSidebarTab === "ai" ? !prev : true));
+  }, [rightSidebarTab]);
 
   // Stand-in for the real POST /__rebuild call, which lands with the PDF
   // viewport (T08+). It exists so the top bar's running/ok states are
@@ -81,8 +92,11 @@ export default function App() {
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
           onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
-          isPanelOpen={panelOpen}
-            onTogglePanel={() => setPanelOpen((v) => !v)}
+          isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
+          onAnnotationPanelToggle={handleAnnotationPanelToggle}
+          annotationCount={3}
+          isAIChatOpen={isPanelOpen && rightSidebarTab === "ai"}
+          onAIChatToggle={handleAIChatToggle}
         />
         <div className="flex min-h-0 flex-1">
           <OverlayScrollArea element="main" className="flex-1 p-8">
@@ -243,35 +257,33 @@ export default function App() {
           </Section>
         </div>
           </OverlayScrollArea>
-          <SidePanelTabsRoot defaultValue={SIDE_PANEL_TABS_DEFAULT} className="contents">
-            <SidePanel
-              isOpen={panelOpen}
-              onClose={() => setPanelOpen(false)}
-              title={<SidePanelTabsList annotationCount={3} />}
-            >
-              <SidePanelTabsPanels
-                annotationContent={
-                  <div className="space-y-3 p-4">
-                    <p className="text-sm text-muted-foreground">
-                      Drag the left edge to resize; the width is remembered. Click the edge to
-                      close, double-click it to reset the width, or drag well past the minimum to
-                      snap it shut.
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Annotation panel placeholder — the real list arrives in T09/T10.
-                    </p>
-                  </div>
-                }
-                chatContent={
-                  <div className="space-y-3 p-4">
-                    <p className="text-sm text-muted-foreground">
-                      Chat panel placeholder — streaming conversation arrives in T12.
-                    </p>
-                  </div>
-                }
-              />
-            </SidePanel>
-          </SidePanelTabsRoot>
+          <SidePanel
+            isOpen={isPanelOpen}
+            onClose={() => setIsPanelOpen(false)}
+            title={rightSidebarTab === "annotation" ? "Annotation" : "Chat"}
+            count={rightSidebarTab === "annotation" ? 3 : undefined}
+          >
+            {rightSidebarTab === "annotation" ? (
+              <div className="space-y-3 p-4">
+                <p className="text-sm text-muted-foreground">
+                  Drag the left edge to resize; the width is remembered. Click the edge to close,
+                  double-click it to reset the width, or drag well past the minimum to snap it
+                  shut.
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Annotation panel placeholder — the real list (ported from Plannotator's
+                  AnnotationPanel.tsx) arrives in T09/T10.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3 p-4">
+                <p className="text-sm text-muted-foreground">
+                  Chat panel placeholder — the real streaming conversation (ported from
+                  DocumentAIChatPanel.tsx) arrives in T12.
+                </p>
+              </div>
+            )}
+          </SidePanel>
         </div>
       </div>
     </TooltipProvider>

@@ -13,13 +13,21 @@
  * (see docs/legacy-viewer-contracts.md): Rebuild PDF, plus a status line and
  * an Options entry point.
  *
+ * The Annotation/AI-chat buttons (T07, revised) are ported verbatim from
+ * AppHeader.tsx:307-341 — same markup, same `title`/`aria-label`, same
+ * badges — because Plannotator switches its right panel via exactly these
+ * two top-bar buttons and a `rightSidebarTab` state (App.tsx:327), not a
+ * tablist. There is no single generic "toggle the panel" affordance in the
+ * source; each button opens the panel to its own tab, or closes it if that
+ * tab is already showing (`App.tsx:606-639`) — replicated in App.tsx here.
+ *
  * Presentational only — every action is an optional callback. Wiring Rebuild
  * to `POST /__rebuild` and Options to a real menu belongs to later issues.
- * The panel toggle appeared in T06, alongside the side panel it controls.
  */
-import { RefreshCw, Menu, PanelRight } from "lucide-react";
+import { RefreshCw, Menu } from "lucide-react";
 
 import { Button } from "./ui/button";
+import { SparklesIcon } from "./ui/sparkles-icon";
 import { cn } from "../lib/utils";
 
 export type BuildState = "idle" | "running" | "ok" | "error";
@@ -33,10 +41,18 @@ export interface TopBarProps {
   statusMessage?: string;
   onRebuild?: (() => void) | undefined;
   onOptions?: (() => void) | undefined;
-  /** Whether the review side panel is currently expanded. */
-  isPanelOpen?: boolean;
-  /** When provided, renders the panel toggle (Plannotator's header affordance). */
-  onTogglePanel?: (() => void) | undefined;
+  /** Whether the review panel is open on the Annotation tab. */
+  isAnnotationPanelOpen?: boolean;
+  onAnnotationPanelToggle?: (() => void) | undefined;
+  /** Pill count on the annotation button, same as AppHeader.tsx:319. */
+  annotationCount?: number;
+  /** Mirrors Plannotator's `canUseAskAI` gate — hides the button entirely when false. */
+  aiAvailable?: boolean;
+  /** Whether the review panel is open on the AI chat tab. */
+  isAIChatOpen?: boolean;
+  onAIChatToggle?: (() => void) | undefined;
+  /** Shows an unread dot when the chat has messages and isn't currently open. */
+  aiHasMessages?: boolean;
 }
 
 const STATUS_TONE: Record<BuildState, string> = {
@@ -52,8 +68,13 @@ export function TopBar({
   statusMessage,
   onRebuild,
   onOptions,
-  isPanelOpen = true,
-  onTogglePanel,
+  isAnnotationPanelOpen = false,
+  onAnnotationPanelToggle,
+  annotationCount = 0,
+  aiAvailable = true,
+  isAIChatOpen = false,
+  onAIChatToggle,
+  aiHasMessages = false,
 }: TopBarProps) {
   const isRebuilding = buildState === "running";
 
@@ -94,21 +115,59 @@ export function TopBar({
 
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-border/50 md:block" />
 
-        {onTogglePanel ? (
+        {onAnnotationPanelToggle ? (
           <button
             type="button"
-            onClick={onTogglePanel}
+            onClick={onAnnotationPanelToggle}
             className={cn(
-              "rounded-md p-1.5 text-xs font-medium transition-colors",
-              isPanelOpen
+              "relative rounded-md p-1.5 text-xs font-medium transition-all",
+              isAnnotationPanelOpen
                 ? "bg-primary/15 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
-            title={isPanelOpen ? "Hide review panel" : "Show review panel"}
-            aria-label={isPanelOpen ? "Hide review panel" : "Show review panel"}
-            aria-pressed={isPanelOpen}
+            title={isAnnotationPanelOpen ? "Hide annotations" : "Show annotations"}
+            aria-label={isAnnotationPanelOpen ? "Hide annotations" : "Show annotations"}
+            aria-pressed={isAnnotationPanelOpen}
           >
-            <PanelRight className="size-4" />
+            <svg
+              className="size-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"
+              />
+            </svg>
+            {annotationCount > 0 ? (
+              <span className="absolute -right-1 -top-1 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold text-primary-foreground">
+                {annotationCount > 99 ? "99+" : annotationCount}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+
+        {aiAvailable && onAIChatToggle ? (
+          <button
+            type="button"
+            onClick={onAIChatToggle}
+            className={cn(
+              "relative rounded-md p-1.5 text-xs font-medium transition-all",
+              isAIChatOpen
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+            title={isAIChatOpen ? "Hide AI chat" : "Show AI chat"}
+            aria-label={isAIChatOpen ? "Hide AI chat" : "Show AI chat"}
+            aria-pressed={isAIChatOpen}
+          >
+            <SparklesIcon className="size-4" />
+            {aiHasMessages && !isAIChatOpen ? (
+              <span className="absolute right-0 top-0 size-1.5 rounded-full bg-primary" />
+            ) : null}
           </button>
         ) : null}
 

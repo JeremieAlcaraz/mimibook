@@ -72,29 +72,64 @@ describe("TopBar", () => {
     expect(onOptions).toHaveBeenCalledTimes(1);
   });
 
-  it("omits the panel toggle until a handler is provided", () => {
+  it("omits the annotation and AI chat toggles until their handlers are provided", () => {
     render(<TopBar documentTitle="doc.pdf" />);
 
-    expect(screen.queryByRole("button", { name: /review panel/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /annotations/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /AI chat/i })).not.toBeInTheDocument();
   });
 
-  it("reflects and toggles the side panel state", async () => {
+  it("reflects and toggles the annotation panel state, with its count badge", async () => {
     const user = userEvent.setup();
-    const onTogglePanel = vi.fn();
+    const onAnnotationPanelToggle = vi.fn();
     const { rerender } = render(
-      <TopBar documentTitle="doc.pdf" isPanelOpen onTogglePanel={onTogglePanel} />,
+      <TopBar
+        documentTitle="doc.pdf"
+        isAnnotationPanelOpen
+        onAnnotationPanelToggle={onAnnotationPanelToggle}
+        annotationCount={3}
+      />,
     );
 
-    const toggle = screen.getByRole("button", { name: "Hide review panel" });
+    const toggle = screen.getByRole("button", { name: "Hide annotations" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveTextContent("3");
+
+    await user.click(toggle);
+    expect(onAnnotationPanelToggle).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TopBar
+        documentTitle="doc.pdf"
+        isAnnotationPanelOpen={false}
+        onAnnotationPanelToggle={onAnnotationPanelToggle}
+      />,
+    );
+    const collapsed = screen.getByRole("button", { name: "Show annotations" });
+    expect(collapsed).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("reflects and toggles the AI chat state, unless aiAvailable is false", async () => {
+    const user = userEvent.setup();
+    const onAIChatToggle = vi.fn();
+    const { rerender } = render(
+      <TopBar documentTitle="doc.pdf" isAIChatOpen onAIChatToggle={onAIChatToggle} />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Hide AI chat" });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
 
     await user.click(toggle);
-    expect(onTogglePanel).toHaveBeenCalledTimes(1);
+    expect(onAIChatToggle).toHaveBeenCalledTimes(1);
 
     rerender(
-      <TopBar documentTitle="doc.pdf" isPanelOpen={false} onTogglePanel={onTogglePanel} />,
+      <TopBar
+        documentTitle="doc.pdf"
+        aiAvailable={false}
+        isAIChatOpen
+        onAIChatToggle={onAIChatToggle}
+      />,
     );
-    const collapsed = screen.getByRole("button", { name: "Show review panel" });
-    expect(collapsed).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: /AI chat/i })).not.toBeInTheDocument();
   });
 });
