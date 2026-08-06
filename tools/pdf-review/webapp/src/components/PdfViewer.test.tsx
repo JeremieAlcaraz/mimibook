@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, waitFor } from "@testing-library/react";
+import { PdfViewer } from "./PdfViewer";
+
+// jsdom has no real <canvas> 2D context ("Not implemented"); stub it so
+// page.render() is reached and its call count is observable, same as any
+// other jsdom canvas test in this kind of setup.
+HTMLCanvasElement.prototype.getContext = vi
+  .fn()
+  .mockReturnValue({}) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+// jsdom has no real <canvas> 2D context, so page.render()/getTextContent()
+// are mocked rather than exercised against real pdf.js parsing. Real pixel
+// output is checked visually (baseline screenshot against the fixture PDF).
+const renderPage = vi.fn().mockResolvedValue(undefined);
+const getTextContent = vi.fn().mockResolvedValue({ items: [] });
+const textLayerRender = vi.fn().mockResolvedValue(undefined);
+
+function makePage(pageNumber: number) {
+  return {
+    getViewport: () => ({ width: 100 * pageNumber, height: 200, scale: 1.35 }),
+    render: (opts: unknown) => {
+      renderPage(pageNumber, opts);
+      return { promise: Promise.resolve(undefined) };
+    },
+    getTextContent: () => getTextContent(pageNumber),
+  };
+}
+
+let numPages = 3;
+let failLoad = false;
+
+vi.mock("../lib/pdfjs", () => ({
+  PDF_RENDER_SCALE: 1.35,
+  pdfjsLib: {
+    getDocument: (src: string) => ({
+      promise: failLoad
+        ? Promise.reject(new Error("boom"))
+        : Promise.resolve({
+            numPages,
+            getPage: (n: number) => Promise.resolve(makePage(n)),
+            _src: src,
+          }),
+    }),
+    TextLayer: class {
+      render() {
+        return textLayerRender();
+      }
+    },
+  },
+}));
+
+describe("PdfViewer", () => {
+  it("renders one .page-wrap with a canvas and textLayer per page, in order", async () => {
+    numPages = 3;
+    failLoad = false;
+    const { container } = render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".page-wrap")).toHaveLength(3);
+    });
+
+    const wraps = [...container.querySelectorAll(".page-wrap")];
+    expect(wraps.map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);
+    for (const wrap of wraps) {
+      expect(wrap.querySelector("canvas")).toBeInTheDocument();
+      const textLayer = wrap.querySelector(".textLayer");
+      expect(textLayer).toBeInTheDocument();
+      expect((textLayer as HTMLElement).dataset.pageNumber).toBe(
+        (wrap as HTMLElement).dataset.pageNumber,
+      );
+    }
+    expect(renderPage).toHaveBeenCalledTimes(3);
+    expect(textLayerRender).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports status as it loads and renders each page", async () => {
+    numPages = 2;
+    failLoad = false;
+    const onStatus = vi.fn();
+    render(<PdfViewer src="/test-fixtures/sample.pdf" onStatus={onStatus} />);
+
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenLastCalledWith("2 selectable pages");
+    });
+
+    expect(onStatus.mock.calls.map((c) => c[0])).toEqual([
+      "Loading…",
+      "Rendering 2 pages",
+      "Rendered page 1/2",
+      "Rendered page 2/2",
+      "2 selectable pages",
+    ]);
+  });
+
+  it("shows an error alert when the document fails to load", async () => {
+    numPages = 1;
+    failLoad = true;
+    const { getByRole } = render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+
+    await waitFor(() => {
+      expect(getByRole("alert")).toHaveTextContent("boom");
+    });
+  });
+
+  it("re-renders from scratch when src changes", async () => {
+    numPages = 1;
+    failLoad = false;
+    const { container, rerender } = render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".page-wrap")).toHaveLength(1);
+    });
+
+    numPages = 2;
+    rerender(<PdfViewer src="/test-fixtures/other.pdf" />);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".page-wrap")).toHaveLength(2);
+    });
+  });
+});

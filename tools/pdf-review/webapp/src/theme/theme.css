@@ -203,3 +203,45 @@ html:not(.transitions-ready) * {
   filter: brightness(1.2);
   cursor: pointer;
 }
+
+/* PDF page + text layer — migrated from tools/pdf-review/public/index.html's
+   pdf.js setup (T08). Pages stay literal white "paper" regardless of theme
+   (like any PDF/document viewer); only the selection tint and elevation
+   shadow are theme-driven, replacing the legacy viewer's hardcoded values. */
+.page-wrap {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto 22px;
+  background: white;
+  box-shadow: var(--card-shadow);
+}
+
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  z-index: 2;
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer span::selection {
+  background: oklch(from var(--primary) l c h / 0.42);
+  color: transparent;
+}
+
+.textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  background-color: oklch(from var(--accent) l c h / 0.18);
+  border-radius: 4px;
+}

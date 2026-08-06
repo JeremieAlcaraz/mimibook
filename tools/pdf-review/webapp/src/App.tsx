@@ -10,6 +10,7 @@ import {
 import { SparklesIcon } from "./components/ui/sparkles-icon";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
+import { PdfViewer } from "./components/PdfViewer";
 import {
   SidePanelTabsList,
   SidePanelTabsPanels,
@@ -56,6 +57,8 @@ export default function App() {
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [pdfStatus, setPdfStatus] = useState("not loaded yet");
+  const [visiblePage, setVisiblePage] = useState<number | null>(null);
 
   // Stand-in for the real POST /__rebuild call, which lands with the PDF
   // viewport (T08+). It exists so the top bar's running/ok states are
@@ -183,6 +186,22 @@ export default function App() {
                 Chat panel placeholder — the real conversation arrives in T12.
               </TabsContent>
             </Tabs>
+          </Section>
+
+          <Section title="PdfViewer">
+            <p className="text-xs text-muted-foreground">
+              Continuous, scrollable pages migrated from the legacy viewer's own pdf.js setup —
+              fixed 1.35 scale, no zoom control, same as the source. Fixture PDF, since the
+              real book.pdf comes from the backend in T14.{" "}
+              {visiblePage ? `Most visible: page ${visiblePage}.` : null}
+            </p>
+            <PdfViewer
+              src="/test-fixtures/sample.pdf"
+              onStatus={setPdfStatus}
+              onVisiblePageChange={setVisiblePage}
+              className="h-64 rounded-lg border border-border bg-muted/30"
+            />
+            <p className="text-xs text-muted-foreground">{pdfStatus}</p>
           </Section>
 
           <Section title="OverlayScrollArea">

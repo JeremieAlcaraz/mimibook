@@ -21,6 +21,24 @@ if (typeof window !== "undefined") {
     });
   }
 
+  // jsdom does not implement IntersectionObserver (used by PdfViewer's
+  // visible-page tracking, ported from the legacy viewer's pageObserver).
+  // A no-op stub is enough: tests exercise render sequencing, not real
+  // intersection geometry, which jsdom can't produce anyway.
+  if (typeof window.IntersectionObserver !== "function") {
+    class IntersectionObserverStub implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = "";
+      readonly thresholds: ReadonlyArray<number> = [];
+      constructor(_callback: IntersectionObserverCallback, _options?: IntersectionObserverInit) {}
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+      takeRecords = () => [];
+    }
+    window.IntersectionObserver = IntersectionObserverStub;
+  }
+
   if (typeof window.matchMedia !== "function") {
     window.matchMedia = (query: string) => ({
       matches: false,
