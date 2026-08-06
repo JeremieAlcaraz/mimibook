@@ -10,6 +10,12 @@ import {
 import { SparklesIcon } from "./components/ui/sparkles-icon";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
+import {
+  SidePanelTabsList,
+  SidePanelTabsPanels,
+  SidePanelTabsRoot,
+  SIDE_PANEL_TABS_DEFAULT,
+} from "./components/SidePanelTabs";
 
 /**
  * Component gallery for the isolated PDF Review webapp workspace (epic #87).
@@ -218,22 +224,35 @@ export default function App() {
           </Section>
         </div>
           </OverlayScrollArea>
-          <SidePanel
-            isOpen={panelOpen}
-            onClose={() => setPanelOpen(false)}
-            title="Annotations"
-            count={3}
-          >
-            <div className="space-y-3 p-4">
-              <p className="text-sm text-muted-foreground">
-                Drag the left edge to resize; the width is remembered. Click the edge to close,
-                double-click it to reset the width, or drag well past the minimum to snap it shut.
-              </p>
-              <p className="text-sm text-muted-foreground">
-                The Annotation/Chat tabs land in T07, their content in T09-T13.
-              </p>
-            </div>
-          </SidePanel>
+          <SidePanelTabsRoot defaultValue={SIDE_PANEL_TABS_DEFAULT} className="contents">
+            <SidePanel
+              isOpen={panelOpen}
+              onClose={() => setPanelOpen(false)}
+              title={<SidePanelTabsList annotationCount={3} />}
+            >
+              <SidePanelTabsPanels
+                annotationContent={
+                  <div className="space-y-3 p-4">
+                    <p className="text-sm text-muted-foreground">
+                      Drag the left edge to resize; the width is remembered. Click the edge to
+                      close, double-click it to reset the width, or drag well past the minimum to
+                      snap it shut.
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Annotation panel placeholder — the real list arrives in T09/T10.
+                    </p>
+                  </div>
+                }
+                chatContent={
+                  <div className="space-y-3 p-4">
+                    <p className="text-sm text-muted-foreground">
+                      Chat panel placeholder — streaming conversation arrives in T12.
+                    </p>
+                  </div>
+                }
+              />
+            </SidePanel>
+          </SidePanelTabsRoot>
         </div>
       </div>
     </TooltipProvider>

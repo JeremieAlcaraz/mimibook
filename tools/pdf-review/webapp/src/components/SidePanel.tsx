@@ -111,8 +111,8 @@ export function SidePanel({
       >
         <div className="border-b border-border/50">
           <div className="flex h-10 items-center justify-between px-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2 className="text-xs font-medium text-foreground">{title}</h2>
+            <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-foreground">
+              {title}
               {typeof count === "number" && count > 0 ? (
                 <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary/10 px-1 font-mono text-[10px] font-medium tabular-nums text-primary">
                   {count}

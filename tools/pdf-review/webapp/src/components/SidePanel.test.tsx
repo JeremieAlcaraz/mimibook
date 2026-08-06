@@ -68,7 +68,7 @@ describe("SidePanel", () => {
   it("renders its header and children at the legacy default width", () => {
     renderPanel();
 
-    expect(screen.getByRole("heading", { name: "Annotations" })).toBeInTheDocument();
+    expect(screen.getByText("Annotations")).toBeInTheDocument();
     expect(panel()).toHaveTextContent("panel body");
     expect(panel().style.width).toBe(`${SIDE_PANEL_DEFAULT_WIDTH}px`);
   });
