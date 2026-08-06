@@ -144,7 +144,14 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
         React must not have any virtual-DOM opinion about this node's
         contents or a re-render (e.g. when `error` flips) would wipe them.
       */}
-      <div ref={containerRef} data-pdf-viewer="true" className="h-full overflow-auto" />
+      {/*
+        No forced height/overflow here: a single continuous scroller (the
+        legacy viewer's own <main>, same as Plannotator) is what should own
+        scrolling. A caller that wants PdfViewer to scroll on its own instead
+        (e.g. a bounded preview) can pass "h-full overflow-auto" via
+        `className` on the outer element above.
+      */}
+      <div ref={containerRef} data-pdf-viewer="true" />
       {error ? (
         <p role="alert" className="absolute inset-x-0 top-0 p-4 text-sm text-destructive">
           {error}

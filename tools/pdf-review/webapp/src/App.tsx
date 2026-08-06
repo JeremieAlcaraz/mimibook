@@ -1,17 +1,10 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { useTheme } from "./theme/ThemeProvider";
-import { Button, buttonVariants } from "./components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
-import { Tooltip, TooltipProvider } from "./components/ui/tooltip";
-import {
-  OverlayScrollArea,
-  type OverlayScrollAreaHandle,
-} from "./components/ui/overlay-scroll-area";
-import { SparklesIcon } from "./components/ui/sparkles-icon";
+import { useCallback, useState } from "react";
+import { TooltipProvider } from "./components/ui/tooltip";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
 import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
+import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
 import { orderedFiles } from "./lib/sourceMap";
@@ -19,46 +12,26 @@ import { orderedFiles } from "./lib/sourceMap";
 type RightSidebarTab = "annotation" | "ai";
 
 /**
- * Component gallery for the isolated PDF Review webapp workspace (epic #87).
+ * The real PDF Review scene (epic #87): top bar, left source-files sidebar,
+ * a single continuous PDF scroller centered on the grid background, right
+ * Annotation/Chat panel. No component gallery here anymore — the ported
+ * primitives (Button, Tabs, Tooltip, ...) each have their own dedicated
+ * test file as the source of truth for correctness; this file is meant to
+ * look and behave like the finished viewer as early as possible, so
+ * remaining work (T09+) is built against the real scene instead of an
+ * isolated demo strip.
  *
- * Not the real viewer yet: it renders every primitive ported from Plannotator
- * (T04) against the adapted theme tokens (T03), so the port can be compared
- * side-by-side with Plannotator before the chrome and panels are assembled
- * (T05-T13).
+ * Still a fixture, not the real book: `PdfViewer` points at a bundled
+ * fixture PDF (T08) and `SourceSidebar` at a bundled fixture source-map.json
+ * (T18) until T14 wires the actual backend. The fixture is sized A4
+ * (595x842pt), matching `book/publication/reader.typ`'s real page setup,
+ * not the placeholder US Letter size it started as.
  */
-
-const BUTTON_VARIANTS = [
-  "default",
-  "outline",
-  "ghost",
-  "secondary",
-  "success",
-  "destructive",
-  "link",
-] as const;
-
-const BUTTON_SIZES = ["xxs", "xs", "sm", "default", "lg"] as const;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 export default function App() {
-  const { mode, setMode, resolvedMode } = useTheme();
-  const scrollAreaRef = useRef<OverlayScrollAreaHandle>(null);
-  const [scrollReport, setScrollReport] = useState("not measured yet");
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
-  const [pdfStatus, setPdfStatus] = useState("not loaded yet");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const { blocks: sourceBlocks } = useSourceMap();
@@ -79,9 +52,8 @@ export default function App() {
     setIsPanelOpen((prev) => (rightSidebarTab === "ai" ? !prev : true));
   }, [rightSidebarTab]);
 
-  // Stand-in for the real POST /__rebuild call, which lands with the PDF
-  // viewport (T08+). It exists so the top bar's running/ok states are
-  // visible while the chrome is being built.
+  // Stand-in for the real POST /__rebuild call, which lands in T14. It
+  // exists so the top bar's running/ok states are visible before then.
   function simulateRebuild() {
     setBuildState("running");
     setStatusMessage("Rebuilding…");
@@ -115,169 +87,11 @@ export default function App() {
             files={sourceFiles}
             highlightedFiles={visibleSourceFiles}
           />
-          <OverlayScrollArea element="main" className="bg-grid flex-1 p-8">
-          <div className="mx-auto max-w-3xl space-y-8">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              PDF Review — UI primitives
-            </p>
-            <h1 className="text-2xl font-semibold">Ported from Plannotator</h1>
-            <p className="text-sm text-muted-foreground">
-              Button, Tabs, Tooltip, OverlayScrollArea and the Ask AI sparkle, rendered against the
-              adapted theme tokens ({resolvedMode} mode). The real chrome, side panel, and
-              Annotation/Chat tabs land in later issues of epic #87.
-            </p>
-          </div>
-
-          <Section title="Theme mode">
-            <div className="flex flex-wrap gap-2">
-              {(["dark", "light", "system"] as const).map((m) => (
-                <Button
-                  key={m}
-                  size="sm"
-                  variant={mode === m ? "default" : "outline"}
-                  onClick={() => setMode(m)}
-                >
-                  {m}
-                </Button>
-              ))}
-            </div>
-          </Section>
-
-          <Section title="Button — variants">
-            <div className="flex flex-wrap items-center gap-2">
-              {BUTTON_VARIANTS.map((variant) => (
-                <Button key={variant} variant={variant}>
-                  {variant}
-                </Button>
-              ))}
-            </div>
-          </Section>
-
-          <Section title="Button — sizes, icons, states">
-            <div className="flex flex-wrap items-center gap-2">
-              {BUTTON_SIZES.map((size) => (
-                <Button key={size} size={size} variant="outline">
-                  {size}
-                </Button>
-              ))}
-              <Button size="icon" variant="ghost" aria-label="Ask AI (icon only)">
-                <SparklesIcon className="size-4" />
-              </Button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button iconLeft={<SparklesIcon className="size-3.5" animated />}>Ask AI</Button>
-              <Button variant="outline" iconRight={<SparklesIcon className="size-3.5" />}>
-                Icon right
-              </Button>
-              <Button disabled>Disabled</Button>
-              <a href="#gallery" className={buttonVariants({ variant: "link" })}>
-                Link styling
-              </a>
-            </div>
-          </Section>
-
-          <Section title="Tooltip">
-            <div className="flex flex-wrap items-center gap-2">
-              <Tooltip content="Rebuild the PDF from source">
-                <Button variant="outline" size="sm">
-                  Hover me
-                </Button>
-              </Tooltip>
-              <Tooltip content="Appears below the trigger" side="bottom">
-                <Button variant="outline" size="sm">
-                  Bottom
-                </Button>
-              </Tooltip>
-              <Tooltip
-                wide
-                content="A longer explanation that wraps onto several lines instead of stretching the popup across the viewport."
-              >
-                <Button variant="outline" size="sm">
-                  Wide
-                </Button>
-              </Tooltip>
-            </div>
-          </Section>
-
-          <Section title="Tabs">
-            <Tabs defaultValue="annotation" className="rounded-lg border border-border bg-card p-2">
-              <TabsList className="gap-1 border-b border-border pb-2">
-                <TabsTrigger value="annotation">Annotation</TabsTrigger>
-                <TabsTrigger value="chat" className="gap-1.5">
-                  <SparklesIcon className="size-3.5" />
-                  Chat
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="annotation" className="p-3 text-sm text-muted-foreground">
-                Annotation panel placeholder — the real list arrives in T09.
-              </TabsContent>
-              <TabsContent value="chat" className="p-3 text-sm text-muted-foreground">
-                Chat panel placeholder — the real conversation arrives in T12.
-              </TabsContent>
-            </Tabs>
-          </Section>
-
-          <Section title="PdfViewer">
-            <p className="text-xs text-muted-foreground">
-              Continuous, scrollable pages migrated from the legacy viewer's own pdf.js setup —
-              fixed 1.35 scale, no zoom control, same as the source. Fixture PDF, since the
-              real book.pdf comes from the backend in T14.{" "}
-              {visiblePage ? `Most visible: page ${visiblePage}.` : null}
-            </p>
-            {/*
-              No border/fill box around the viewer: the grid (T17, applied to
-              the <main> region) is the page's own background, same as
-              Plannotator — the PDF page itself provides the only visible
-              edge, via .page-wrap's white background + shadow.
-            */}
+          <OverlayScrollArea element="main" className="bg-grid flex-1 py-10">
             <PdfViewer
               src="/test-fixtures/sample.pdf"
-              onStatus={setPdfStatus}
               onVisiblePageChange={setVisiblePage}
-              className="h-96"
             />
-            <p className="text-xs text-muted-foreground">{pdfStatus}</p>
-          </Section>
-
-          <Section title="OverlayScrollArea">
-            <OverlayScrollArea
-              ref={scrollAreaRef}
-              className="h-32 rounded-lg border border-border bg-card p-3 text-sm"
-            >
-              {Array.from({ length: 12 }, (_, i) => (
-                <p key={i} className="py-1 text-muted-foreground">
-                  Scrollable line {i + 1} — native, themed scrollbars.
-                </p>
-              ))}
-            </OverlayScrollArea>
-            <div className="flex items-center gap-3">
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => {
-                  const viewport = scrollAreaRef.current?.getViewport();
-                  setScrollReport(
-                    viewport
-                      ? `scrollHeight ${viewport.scrollHeight}px, clientHeight ${viewport.clientHeight}px`
-                      : "no viewport",
-                  );
-                }}
-              >
-                Measure via ref
-              </Button>
-              <span className="text-xs text-muted-foreground">{scrollReport}</span>
-            </div>
-          </Section>
-
-          <Section title="SparklesIcon">
-            <div className="flex items-center gap-4 text-primary">
-              <SparklesIcon className="size-4" />
-              <SparklesIcon className="size-6" animated />
-              <SparklesIcon className="size-8 text-accent" />
-            </div>
-          </Section>
-        </div>
           </OverlayScrollArea>
           <SidePanel
             isOpen={isPanelOpen}
