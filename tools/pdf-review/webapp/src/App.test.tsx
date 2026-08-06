@@ -28,6 +28,25 @@ describe("App component gallery", () => {
     expect(screen.getByRole("link", { name: "Link styling" })).toBeInTheDocument();
   });
 
+  it("mounts the top bar above the gallery and reflects a rebuild in its status", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("PDF Review");
+    expect(header).toHaveTextContent("mon-livre.pdf");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Rebuild PDF/ }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Rebuilding");
+    expect(screen.getByRole("button", { name: /Rebuilding/ })).toBeDisabled();
+  });
+
   it("switches the resolved mode class on <html> when a mode button is clicked", async () => {
     const user = userEvent.setup();
     const { getByRole } = render(

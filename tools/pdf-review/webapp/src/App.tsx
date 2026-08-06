@@ -8,6 +8,7 @@ import {
   type OverlayScrollAreaHandle,
 } from "./components/ui/overlay-scroll-area";
 import { SparklesIcon } from "./components/ui/sparkles-icon";
+import { TopBar, type BuildState } from "./components/TopBar";
 
 /**
  * Component gallery for the isolated PDF Review webapp workspace (epic #87).
@@ -45,12 +46,34 @@ export default function App() {
   const { mode, setMode, resolvedMode } = useTheme();
   const scrollAreaRef = useRef<OverlayScrollAreaHandle>(null);
   const [scrollReport, setScrollReport] = useState("not measured yet");
+  const [buildState, setBuildState] = useState<BuildState>("idle");
+  const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
+
+  // Stand-in for the real POST /__rebuild call, which lands with the PDF
+  // viewport (T08+). It exists so the top bar's running/ok states are
+  // visible while the chrome is being built.
+  function simulateRebuild() {
+    setBuildState("running");
+    setStatusMessage("Rebuilding…");
+    window.setTimeout(() => {
+      setBuildState("ok");
+      setStatusMessage("Build finished");
+    }, 1200);
+  }
 
   return (
     <TooltipProvider delayDuration={300}>
-      <main className="min-h-screen bg-background p-8 text-foreground">
-        <div className="mx-auto max-w-3xl space-y-8">
-          <header className="space-y-2">
+      <div className="min-h-screen bg-background text-foreground">
+        <TopBar
+          documentTitle="mon-livre.pdf"
+          buildState={buildState}
+          statusMessage={statusMessage}
+          onRebuild={simulateRebuild}
+          onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
+        />
+        <main className="p-8">
+          <div className="mx-auto max-w-3xl space-y-8">
+          <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               PDF Review — UI primitives
             </p>
@@ -60,7 +83,7 @@ export default function App() {
               adapted theme tokens ({resolvedMode} mode). The real chrome, side panel, and
               Annotation/Chat tabs land in later issues of epic #87.
             </p>
-          </header>
+          </div>
 
           <Section title="Theme mode">
             <div className="flex flex-wrap gap-2">
@@ -189,7 +212,8 @@ export default function App() {
             </div>
           </Section>
         </div>
-      </main>
+        </main>
+      </div>
     </TooltipProvider>
   );
 }
