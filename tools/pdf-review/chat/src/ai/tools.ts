@@ -131,3 +131,96 @@ export async function rebuildTool(input: RebuildInput, context: ToolContext): Pr
     timedOut: result.timedOut,
   };
 }
+
+const ALLOWED_GIT_PATHSPECS = ["book/manuscript/chapters", READER_TYP_PATH];
+
+async function runGit(args: string[], context: ToolContext): Promise<{ returncode: number; stdout: string; stderr: string }> {
+  return runWorkerProcess({
+    command: { executable: "git", args },
+    cwd: context.repoRoot,
+    ...(context.signal ? { signal: context.signal } : {}),
+  });
+}
+
+export interface GitLogInput {
+  /** Defaults to 20, capped at 100. */
+  maxCount?: number;
+}
+
+export interface GitLogEntry {
+  hash: string;
+  date: string;
+  subject: string;
+}
+
+export interface GitLogOutput {
+  entries: GitLogEntry[];
+}
+
+const FIELD_SEP = "";
+const ENTRY_SEP = "";
+
+/**
+ * Read-only, restricted to the same allowlist as edit_file: only commits
+ * touching book/manuscript/chapters/** or book/publication/reader.typ.
+ */
+export async function gitLogTool(input: GitLogInput, context: ToolContext): Promise<GitLogOutput> {
+  const maxCount = Math.min(Math.max(Math.trunc(input.maxCount ?? 20), 1), 100);
+  const result = await runGit(
+    [
+      "log",
+      `--max-count=${maxCount}`,
+      `--format=%H${FIELD_SEP}%cI${FIELD_SEP}%s${ENTRY_SEP}`,
+      "--",
+      ...ALLOWED_GIT_PATHSPECS,
+    ],
+    context,
+  );
+  if (result.returncode !== 0) {
+    throw new ScopedToolError(`git log failed: ${result.stderr || result.stdout}`);
+  }
+  const entries = result.stdout
+    .split(ENTRY_SEP)
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((raw) => {
+      const [hash = "", date = "", subject = ""] = raw.split(FIELD_SEP);
+      return { hash, date, subject };
+    });
+  return { entries };
+}
+
+export interface GitDiffInput {
+  /** Commit hash/ref to show; omit to diff the current uncommitted state against HEAD. */
+  ref?: string;
+  /** Restrict to one allowed file instead of the whole allowlist. */
+  path?: string;
+}
+
+export interface GitDiffOutput {
+  diff: string;
+}
+
+const SAFE_REF_PATTERN = /^[0-9A-Za-z._/-]{1,200}$/;
+
+/**
+ * Read-only, restricted to the same allowlist as edit_file. `ref` is
+ * validated against a strict character set and rejected if it starts with
+ * "-", so it can never be smuggled in as a git flag (e.g. --output=...).
+ */
+export async function gitDiffTool(input: GitDiffInput, context: ToolContext): Promise<GitDiffOutput> {
+  if (input.ref !== undefined && (input.ref.startsWith("-") || !SAFE_REF_PATTERN.test(input.ref))) {
+    throw new ScopedToolError(`Invalid git ref: "${input.ref}".`);
+  }
+  const pathspecs = input.path
+    ? [relative(context.repoRoot, resolveScopedPath(context.repoRoot, input.path)).split("\\").join("/")]
+    : ALLOWED_GIT_PATHSPECS;
+  const args = input.ref
+    ? ["show", input.ref, "--", ...pathspecs]
+    : ["diff", "HEAD", "--", ...pathspecs];
+  const result = await runGit(args, context);
+  if (result.returncode !== 0) {
+    throw new ScopedToolError(`git ${args[0]} failed: ${result.stderr || result.stdout}`);
+  }
+  return { diff: result.stdout };
+}

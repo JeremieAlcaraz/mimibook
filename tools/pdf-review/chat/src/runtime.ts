@@ -3,7 +3,8 @@ import { createChatHttpHandler, type ChatHttpHandler } from "@jeremie/chat-http"
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 
-import { PiCodingAgentProvider } from "./ai/providers/pi-coding-agent.js";
+import { PiCodingAgentProvider, REBUILD_SUCCEEDED_PREFIX } from "./ai/providers/pi-coding-agent.js";
+import { writeSessionRecap } from "./ai/session-recap.js";
 import type { AIMessage, AIProvider } from "./ai/types.js";
 import {
   loadCanonicalReviewContext,
@@ -122,6 +123,20 @@ function renderConversation(messages: readonly UIMessage[]): string {
     .join("\n\n");
 }
 
+/** Used only as the "Demande" heading of a session recap file (T05b) — not part of the prompt sent to Pi. */
+function lastUserMessageText(messages: readonly UIMessage[]): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role !== "user") continue;
+    const text = (message.parts as ReadonlyArray<Record<string, unknown>> | undefined ?? [])
+      .map((part) => renderTextPart(part as { type: string; text?: unknown }))
+      .filter((line): line is string => Boolean(line))
+      .join("\n");
+    if (text) return text;
+  }
+  return "";
+}
+
 function writeAIMessage(writer: UIMessageStreamWriter, message: AIMessage, textId: { current: string | undefined }): void {
   switch (message.type) {
     case "text_delta": {
@@ -173,6 +188,7 @@ async function streamPiTurn(options: {
   repoRoot: string;
   systemPrompt: string;
   conversation: string;
+  request: string;
   abortSignal: AbortSignal;
 }): Promise<Response> {
   const session = await options.provider.createSession({ context: options.systemPrompt, cwd: options.repoRoot });
@@ -183,15 +199,35 @@ async function streamPiTurn(options: {
     execute: async ({ writer }) => {
       writer.write({ type: "start" });
       const textId: { current: string | undefined } = { current: undefined };
+      const editedPaths = new Set<string>();
+      const toolNameByCallId = new Map<string, string>();
+      let rebuildResultText: string | undefined;
       try {
         for await (const message of session.query(options.conversation)) {
           writeAIMessage(writer, message, textId);
+          if (message.type === "tool_use") {
+            toolNameByCallId.set(message.toolUseId, message.toolName);
+            const path = message.toolInput.path;
+            if (message.toolName === "edit_file" && typeof path === "string") editedPaths.add(path);
+          } else if (message.type === "tool_result" && message.toolUseId) {
+            if (toolNameByCallId.get(message.toolUseId) === "rebuild") rebuildResultText = message.result;
+          }
         }
       } catch (error) {
         if (textId.current) writer.write({ type: "text-end", id: textId.current });
         throw error;
       }
       if (textId.current) writer.write({ type: "text-end", id: textId.current });
+      if (rebuildResultText?.startsWith(REBUILD_SUCCEEDED_PREFIX)) {
+        await writeSessionRecap({
+          repoRoot: options.repoRoot,
+          request: options.request,
+          editedPaths: [...editedPaths],
+          rebuildResult: rebuildResultText,
+        }).catch((error: unknown) => {
+          console.error("Failed to write the chat session recap file:", error);
+        });
+      }
       writer.write({ type: "finish" });
     },
     onError: (error) => (error instanceof Error ? error.message : "Une erreur est survenue côté serveur."),
@@ -231,6 +267,7 @@ export function createPdfReviewChatHandler(options: {
         repoRoot: options.repoRoot,
         systemPrompt: prepared.systemPrompt,
         conversation: renderConversation(prepared.messages),
+        request: lastUserMessageText(prepared.messages),
         abortSignal,
       });
     },

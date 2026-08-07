@@ -36,12 +36,12 @@ test("registered under provider.ts's factory registry as pi-coding-agent", async
   assert.equal(provider.name, "pi-coding-agent");
 });
 
-test("buildCustomTools exposes exactly read_file, edit_file, rebuild", async (t) => {
+test("buildCustomTools exposes exactly read_file, edit_file, rebuild, git_log, git_diff", async (t) => {
   const repoRoot = await makeScopedRepo(t);
   const tools = buildCustomTools(repoRoot);
   assert.deepEqual(
     tools.map((tool) => tool.name).sort(),
-    ["edit_file", "read_file", "rebuild"],
+    ["edit_file", "git_diff", "git_log", "read_file", "rebuild"],
   );
 });
 

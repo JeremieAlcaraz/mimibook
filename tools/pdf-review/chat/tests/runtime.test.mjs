@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 
 import { prepareChatRequest } from "@jeremie/chat-core";
@@ -97,6 +99,37 @@ test("end-to-end: a question streams text, then an edit_file + rebuild round tri
   const session = provider.sessions[0];
   assert.equal(session.options.cwd, repoRoot);
   assert.match(session.options.context, /book\/manuscript\/chapters\/\*\.md/);
+
+  const recapDir = join(repoRoot, "book", "editorial", "chat-sessions");
+  const recapFiles = await readdir(recapDir);
+  assert.equal(recapFiles.length, 1);
+  const recap = await readFile(join(recapDir, recapFiles[0]), "utf8");
+  assert.match(recap, /Ce passage est-il clair \?/);
+  assert.match(recap, /book\/manuscript\/chapters\/chapter\.md/);
+  assert.match(recap, /Rebuild succeeded/);
+});
+
+test("a failed rebuild does not produce a session recap file", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([
+    { type: "tool_use", toolName: "edit_file", toolInput: { path: "book/manuscript/chapters/chapter.md" }, toolUseId: "call-1" },
+    { type: "tool_result", toolUseId: "call-1", result: "Edited book/manuscript/chapters/chapter.md." },
+    { type: "tool_use", toolName: "rebuild", toolInput: {}, toolUseId: "call-2" },
+    { type: "tool_result", toolUseId: "call-2", result: "Rebuild failed (return code 1, 12ms).\nsyntax error" },
+    { type: "result", sessionId: "fake-session-1", success: false },
+  ]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
+
+  const response = await handler(
+    new Request("http://localhost/__chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(requestBody()),
+    }),
+  );
+  await response.text();
+
+  await assert.rejects(() => readdir(join(repoRoot, "book", "editorial", "chat-sessions")));
 });
 
 test("a provider error mid-stream surfaces as an error chunk, not a crashed response", async (t) => {

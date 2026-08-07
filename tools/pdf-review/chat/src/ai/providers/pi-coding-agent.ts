@@ -25,7 +25,7 @@ import { Type } from "typebox";
 
 import { BaseSession } from "../base-session.js";
 import { registerProviderFactory } from "../provider.js";
-import { editFileTool, readFileTool, rebuildTool, type ToolContext } from "../tools.js";
+import { editFileTool, gitDiffTool, gitLogTool, readFileTool, rebuildTool, type ToolContext } from "../tools.js";
 import type {
   AIMessage,
   AIProvider,
@@ -35,7 +35,11 @@ import type {
 } from "../types.js";
 
 const PROVIDER_NAME = "pi-coding-agent";
-const TOOL_NAMES = ["read_file", "edit_file", "rebuild"] as const;
+const TOOL_NAMES = ["read_file", "edit_file", "rebuild", "git_log", "git_diff"] as const;
+
+/** Shared with runtime.ts, which greps the rebuild tool_result text for this to decide whether to write a session recap file (T05b). */
+export const REBUILD_SUCCEEDED_PREFIX = "Rebuild succeeded";
+export const REBUILD_FAILED_PREFIX = "Rebuild failed";
 
 export function buildCustomTools(repoRoot: string): ToolDefinition[] {
   const toolContext = (signal: AbortSignal | undefined): ToolContext =>
@@ -77,16 +81,48 @@ export function buildCustomTools(repoRoot: string): ToolDefinition[] {
       parameters: Type.Object({}),
       async execute(_toolCallId, _params, signal) {
         const result = await rebuildTool({}, toolContext(signal));
-        const status = result.returncode === 0 ? "succeeded" : "failed";
+        const status = result.returncode === 0 ? REBUILD_SUCCEEDED_PREFIX : REBUILD_FAILED_PREFIX;
         return {
           content: [
             {
               type: "text",
-              text: `Rebuild ${status} (return code ${result.returncode}, ${result.elapsedMs}ms).\n${result.stdout}${result.stderr}`,
+              text: `${status} (return code ${result.returncode}, ${result.elapsedMs}ms).\n${result.stdout}${result.stderr}`,
             },
           ],
           details: undefined,
         };
+      },
+    }),
+    defineTool({
+      name: "git_log",
+      label: "Git log",
+      description:
+        "List recent commits touching the allowed manuscript/publication scope " +
+        "(read-only — cannot see or affect anything outside that scope).",
+      parameters: Type.Object({
+        maxCount: Type.Optional(Type.Number({ description: "Maximum number of commits to return (default 20, capped at 100)." })),
+      }),
+      async execute(_toolCallId, params) {
+        const { entries } = await gitLogTool(params, toolContext(undefined));
+        const text = entries.length
+          ? entries.map((entry) => `${entry.hash.slice(0, 12)}  ${entry.date}  ${entry.subject}`).join("\n")
+          : "Aucun commit ne touche ce périmètre.";
+        return { content: [{ type: "text", text }], details: undefined };
+      },
+    }),
+    defineTool({
+      name: "git_diff",
+      label: "Git diff",
+      description:
+        "Show the diff of a commit, or of the current uncommitted state against HEAD, " +
+        "restricted to the allowed manuscript/publication scope (read-only).",
+      parameters: Type.Object({
+        ref: Type.Optional(Type.String({ description: "Commit hash/ref to show; omit for the current uncommitted diff." })),
+        path: Type.Optional(Type.String({ description: "Restrict to one allowed file instead of the whole scope." })),
+      }),
+      async execute(_toolCallId, params) {
+        const { diff } = await gitDiffTool(params, toolContext(undefined));
+        return { content: [{ type: "text", text: diff || "Aucune différence." }], details: undefined };
       },
     }),
   ];
