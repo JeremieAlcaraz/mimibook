@@ -6,6 +6,8 @@ chat/node_modules/
 chat/dist/
 chat/.npmrc.local
 webapp/node_modules/
+webapp/dist/
+webapp/.vite/
 public-webapp/
 data/
 public/book.pdf

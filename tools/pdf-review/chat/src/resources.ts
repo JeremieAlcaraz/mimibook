@@ -57,7 +57,7 @@ function boundedVoiceGuide(voice: string): string {
     .slice(0, MAX_VOICE_GUIDE_CHARS);
 }
 
-function inside(parent: string, candidate: string): boolean {
+export function inside(parent: string, candidate: string): boolean {
   const path = relative(parent, candidate);
   return path === "" || (!path.startsWith(`..${sep}`) && path !== ".." && !isAbsolute(path));
 }
