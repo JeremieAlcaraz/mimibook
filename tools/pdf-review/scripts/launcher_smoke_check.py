@@ -89,7 +89,10 @@ def main() -> int:
         str(port),
     ]
     if args.server == "hono":
-        launch_command.append("--skip-chat-build")
+        # This check exercises the legacy content-shape contract (/public/index.html,
+        # chat_unavailable, Review Core API) — pin --ui explicitly so T14's new
+        # webapp-is-default behavior doesn't require a webapp build just to run it.
+        launch_command.extend(["--skip-chat-build", "--ui", "legacy"])
     else:
         launch_command.extend(["--server", "python"])
     process = subprocess.Popen(

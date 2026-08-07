@@ -129,6 +129,34 @@ test("static serving is limited to public assets and ignores cache-busting queri
   assert.equal((await app.request("http://localhost/public/../scripts/private.py")).status, 404);
 });
 
+test("T14: '/' is unrouted when webappRoot is absent (today's legacy default)", async (t) => {
+  const paths = await fixture(t);
+  const app = createApp(paths);
+  assert.equal((await app.request("http://localhost/")).status, 404);
+  assert.equal((await app.request("http://localhost/assets/index.js")).status, 404);
+});
+
+test("T14: webappRoot serves the built webapp's index.html at '/' and its bundle at /assets/*", async (t) => {
+  const paths = await fixture(t);
+  const webappRoot = join(paths.repoRoot, "tools", "pdf-review", "public-webapp");
+  await mkdir(join(webappRoot, "assets"), { recursive: true });
+  await writeFile(join(webappRoot, "index.html"), "<!doctype html><title>webapp</title>\n");
+  await writeFile(join(webappRoot, "assets", "index.js"), "console.log('webapp bundle');\n");
+
+  const app = createApp({ ...paths, webappRoot });
+  const index = await app.request("http://localhost/");
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get("content-type") ?? "", /^text\/html/);
+  assert.match(await index.text(), /webapp/);
+
+  const asset = await app.request("http://localhost/assets/index.js");
+  assert.equal(asset.status, 200);
+  assert.match(await asset.text(), /webapp bundle/);
+
+  // The legacy /public/* route (book.pdf/source-map.json, shared by both UIs) still works unchanged.
+  assert.equal((await app.request("http://localhost/public/index.html")).status, 200);
+});
+
 test("build status matches the Python fallback shape", async (t) => {
   const paths = await fixture(t);
   const app = createApp(paths);

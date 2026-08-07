@@ -13,14 +13,19 @@ review: pdf-review
 review-check: check pdf-review-smoke
 
 # Hono is the validated default; Python remains the explicit rollback path.
+# The Plannotator-style webapp (T14) is the default UI; pdf-review-legacy is
+# the explicit, tested rollback to the vanilla viewer.
 pdf-review:
-	python3 tools/pdf-review/scripts/launch.py --build --server hono
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui webapp
+
+pdf-review-legacy:
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui legacy
 
 pdf-review-python:
 	python3 tools/pdf-review/scripts/launch.py --build --server python
 
 pdf-review-hono:
-	python3 tools/pdf-review/scripts/launch.py --build --server hono
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui webapp
 
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py

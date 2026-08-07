@@ -11,18 +11,18 @@ const REAL_BOOK_DIR = resolve(__dirname, "../public");
 /**
  * Dev-only: serves the real, already-built book.pdf/source-map.json
  * (`tools/pdf-review/public/`, produced by `just pdf-review-build`) at
- * `/real-book/*`, alongside the bundled test fixtures. A stopgap ahead of
- * T14's full launcher wiring (webapp/legacy toggle, healthcheck) — just
- * enough to view the real content instead of the tiny fixture PDF while
- * that's still in progress. Not part of the production build.
+ * `/public/*` — the same path the production Hono gateway serves them at
+ * (T14), so `App.tsx` uses one path in both dev and production. Not part
+ * of the production build (the built webapp is served by the Hono gateway
+ * itself, which already has its own `/public/*` static route).
  */
 function serveRealBook(): Plugin {
   return {
     name: "serve-real-book",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (!req.url?.startsWith("/real-book/")) return next();
-        const filePath = resolve(REAL_BOOK_DIR, req.url.slice("/real-book/".length));
+        if (!req.url?.startsWith("/public/")) return next();
+        const filePath = resolve(REAL_BOOK_DIR, req.url.slice("/public/".length));
         if (!filePath.startsWith(REAL_BOOK_DIR) || !existsSync(filePath)) return next();
         res.setHeader("Content-Type", filePath.endsWith(".pdf") ? "application/pdf" : "application/json");
         res.end(readFileSync(filePath));

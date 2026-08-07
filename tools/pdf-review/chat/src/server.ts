@@ -40,6 +40,16 @@ const chatEnabled = !["0", "false", "off"].includes(
 );
 const chatHandler = chatEnabled ? createPdfReviewChatHandler({ repoRoot }) : undefined;
 
+// T14: which front the gateway serves at "/". Defaults to "legacy" here (not
+// "webapp") so starting server.ts directly — as existing tests/scripts do,
+// without going through launch.py — keeps today's behavior; `just pdf-review`
+// explicitly sets PDF_REVIEW_UI=webapp, `just pdf-review-legacy` sets "legacy".
+const uiMode = (process.env.PDF_REVIEW_UI ?? "legacy").trim().toLowerCase();
+if (uiMode !== "webapp" && uiMode !== "legacy") {
+  throw new Error(`Invalid PDF_REVIEW_UI: "${process.env.PDF_REVIEW_UI}" (expected "webapp" or "legacy").`);
+}
+const webappRoot = uiMode === "webapp" ? join(toolRoot, "public-webapp") : undefined;
+
 if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) {
   throw new Error(`Invalid PORT: ${process.env.PORT ?? "8766"}`);
 }
@@ -49,6 +59,7 @@ if (workerTimeoutMs !== undefined && (!Number.isSafeInteger(workerTimeoutMs) || 
 
 await access(join(toolRoot, "public", "index.html"));
 await access(join(repoRoot, "tools", "pdf-review", "scripts", "rebuild_pdf.py"));
+if (webappRoot) await access(join(webappRoot, "index.html"));
 
 const databasePath = process.env.PDF_REVIEW_DATABASE_PATH
   ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
@@ -81,6 +92,7 @@ const server = serve(
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
       ...(chatHandler === undefined ? {} : { chatHandler }),
+      ...(webappRoot === undefined ? {} : { webappRoot }),
       reviewApi,
     }).fetch,
     hostname: host,

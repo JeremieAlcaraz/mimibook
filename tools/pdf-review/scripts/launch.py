@@ -23,6 +23,10 @@ CHAT_ROOT = TOOL_ROOT / "chat"
 CHAT_NODE_MODULES = CHAT_ROOT / "node_modules"
 CHAT_SERVER = CHAT_ROOT / "dist" / "server" / "server.js"
 CHAT_BUNDLE = TOOL_ROOT / "public" / "chat-client.js"
+WEBAPP_ROOT = TOOL_ROOT / "webapp"
+WEBAPP_NODE_MODULES = WEBAPP_ROOT / "node_modules"
+WEBAPP_DIST = TOOL_ROOT / "public-webapp"
+WEBAPP_INDEX = WEBAPP_DIST / "index.html"
 
 
 class LaunchError(RuntimeError):
@@ -76,6 +80,24 @@ def ensure_hono_workspace() -> None:
     if missing:
         names = ", ".join(str(path.relative_to(REPO_ROOT)) for path in missing)
         raise LaunchError(f"Chat workspace build did not produce: {names}")
+
+
+def ensure_webapp_workspace() -> None:
+    """Build the Plannotator-style webapp (T14's `--ui webapp`). Mirrors
+    `ensure_hono_workspace()`'s install-then-build shape; Node/pnpm are
+    already required by that function and run first."""
+    isolated_env = {**os.environ, "NPM_CONFIG_USERCONFIG": "/dev/null"}
+    if not WEBAPP_NODE_MODULES.exists():
+        print("Installing the isolated PDF Review webapp workspace…")
+        run_checked(
+            ["pnpm", "--dir", "tools/pdf-review/webapp", "install", "--frozen-lockfile"],
+            "Webapp workspace installation",
+            isolated_env,
+        )
+    print("Building the PDF Review webapp…")
+    run_checked(["pnpm", "--dir", "tools/pdf-review/webapp", "build"], "Webapp workspace build", isolated_env)
+    if not WEBAPP_INDEX.is_file():
+        raise LaunchError(f"Webapp build did not produce: {WEBAPP_INDEX}")
 
 
 def ensure_port_available(host: str, port: int) -> None:
@@ -156,10 +178,10 @@ def env_file_declares(name: str) -> bool:
     return False
 
 
-def server_command(server: str, host: str, port: int) -> tuple[list[str], dict[str, str]]:
+def server_command(server: str, host: str, port: int, ui: str = "legacy") -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ)
     if server == "hono":
-        env.update({"HOST": host, "PORT": str(port), "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT)})
+        env.update({"HOST": host, "PORT": str(port), "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT), "PDF_REVIEW_UI": ui})
         env_file_args = ["--env-file=.env"] if (REPO_ROOT / ".env").is_file() else []
         return ["node", *env_file_args, str(CHAT_SERVER.relative_to(REPO_ROOT))], env
     return [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", host, "--port", str(port)], env
@@ -170,15 +192,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--server", choices=("python", "hono"), default="hono", help="Server boundary. Hono is the validated default; Python remains the explicit rollback.")
+    parser.add_argument("--ui", choices=("webapp", "legacy"), default=None, help="Front to serve. The Plannotator-style webapp (T14) is the default under --server hono; --ui legacy is the explicit, tested rollback to the vanilla viewer. Defaults to legacy under --server python, which has no webapp integration.")
     parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
     parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool before launching.")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")
     parser.add_argument("--skip-chat-build", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.ui is None:
+        args.ui = "legacy" if args.server == "python" else "webapp"
     if args.port < 1 or args.port > 65_535:
         parser.error("--port must be between 1 and 65535")
     if args.skip_chat_build and args.server != "hono":
         parser.error("--skip-chat-build only applies to --server hono")
+    if args.ui == "webapp" and args.server != "hono":
+        parser.error("--ui webapp requires --server hono (the Python fallback has no webapp integration)")
     return args
 
 
@@ -200,20 +227,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             missing = [path for path in (CHAT_BUNDLE, CHAT_SERVER) if not path.is_file()]
             if missing:
                 raise LaunchError("Hono assets are missing. Run without --skip-chat-build or use --server python.")
+        if args.ui == "webapp" and not args.skip_chat_build:
+            ensure_webapp_workspace()
+        if args.ui == "webapp" and not WEBAPP_INDEX.is_file():
+            raise LaunchError("Webapp assets are missing. Run without --skip-chat-build or use --ui legacy.")
 
-        url = f"http://{args.host}:{args.port}/public/index.html"
+        url = f"http://{args.host}:{args.port}/" if args.ui == "webapp" else f"http://{args.host}:{args.port}/public/index.html"
         health_url = f"http://{args.host}:{args.port}/__health" if args.server == "hono" else url
-        command, env = server_command(args.server, args.host, args.port)
+        command, env = server_command(args.server, args.host, args.port, args.ui)
         print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
-        print(f"Starting {args.server.capitalize()} PDF Review at {url}")
+        print(f"Starting {args.server.capitalize()} PDF Review ({args.ui}) at {url}")
         if args.server == "hono":
-            model = os.environ.get("OPENAI_MODEL", "").strip()
-            has_openai_key = bool(os.environ.get("OPENAI_API_KEY", "").strip()) or env_file_declares("OPENAI_API_KEY")
-            if has_openai_key:
-                model_label = model or ("OPENAI_MODEL from .env" if env_file_declares("OPENAI_MODEL") else "gpt-4.1-mini")
-                print(f"Chat: direct OpenAI enabled with {model_label}")
-            else:
-                print("Chat: UI available; OPENAI_API_KEY is not configured")
+            chat_enabled = os.environ.get("PDF_REVIEW_CHAT_ENABLED", "true").strip().lower() not in ("0", "false", "off")
+            print("Chat: Pi agent enabled (read/edit/rebuild on explicit request)" if chat_enabled else "Chat: disabled (PDF_REVIEW_CHAT_ENABLED is off)")
         process = subprocess.Popen(
             command,
             cwd=REPO_ROOT,

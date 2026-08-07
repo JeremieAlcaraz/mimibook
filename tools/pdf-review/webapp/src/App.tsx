@@ -33,15 +33,14 @@ type RightSidebarTab = "annotation" | "ai";
  * remaining work (T09+) is built against the real scene instead of an
  * isolated demo strip.
  *
- * `PdfViewer`/`SourceSidebar` point at `/real-book/book.pdf` and
- * `/real-book/source-map.json` — the actual, already-built book (`just
- * pdf-review-build`), served in dev only by a small Vite middleware
- * (`vite.config.ts`, `serveRealBook`) that reads straight from
- * `tools/pdf-review/public/`. A stopgap ahead of T14's full launcher
- * wiring (webapp/legacy toggle, healthcheck, `/__review` proxy) — just
- * enough to review the real content while that's still in progress. The
- * bundled fixture PDF/source-map from T08/T18 (`public/test-fixtures/`)
- * stay in place for the test suite, which doesn't have this middleware.
+ * `PdfViewer`/`SourceSidebar` point at `/public/book.pdf` and
+ * `/public/source-map.json` — the same path in dev (a small Vite
+ * middleware, `vite.config.ts`'s `serveRealBook`, reads straight from
+ * `tools/pdf-review/public/`) and in production (T14: the Hono gateway's
+ * own pre-existing `/public/*` static route, already used by the legacy
+ * viewer). The bundled fixture PDF/source-map from T08/T18
+ * (`public/test-fixtures/`) stay in place for the test suite, which
+ * doesn't have this middleware.
  */
 export default function App() {
   const [buildState, setBuildState] = useState<BuildState>("idle");
@@ -52,7 +51,7 @@ export default function App() {
   const [pageCount, setPageCount] = useState<number | null>(null);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
-  const { blocks: sourceBlocks } = useSourceMap("/real-book/source-map.json");
+  const { blocks: sourceBlocks } = useSourceMap("/public/source-map.json");
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
@@ -185,7 +184,7 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src="/real-book/book.pdf"
+              src="/public/book.pdf"
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
             />
