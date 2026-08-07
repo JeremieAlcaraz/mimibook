@@ -29,11 +29,15 @@ type RightSidebarTab = "annotation" | "ai";
  * remaining work (T09+) is built against the real scene instead of an
  * isolated demo strip.
  *
- * Still a fixture, not the real book: `PdfViewer` points at a bundled
- * fixture PDF (T08) and `SourceSidebar` at a bundled fixture source-map.json
- * (T18) until T14 wires the actual backend. The fixture is sized A4
- * (595x842pt), matching `book/publication/reader.typ`'s real page setup,
- * not the placeholder US Letter size it started as.
+ * `PdfViewer`/`SourceSidebar` point at `/real-book/book.pdf` and
+ * `/real-book/source-map.json` — the actual, already-built book (`just
+ * pdf-review-build`), served in dev only by a small Vite middleware
+ * (`vite.config.ts`, `serveRealBook`) that reads straight from
+ * `tools/pdf-review/public/`. A stopgap ahead of T14's full launcher
+ * wiring (webapp/legacy toggle, healthcheck, `/__review` proxy) — just
+ * enough to review the real content while that's still in progress. The
+ * bundled fixture PDF/source-map from T08/T18 (`public/test-fixtures/`)
+ * stay in place for the test suite, which doesn't have this middleware.
  */
 export default function App() {
   const [buildState, setBuildState] = useState<BuildState>("idle");
@@ -44,7 +48,7 @@ export default function App() {
   const [pageCount, setPageCount] = useState<number | null>(null);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
-  const { blocks: sourceBlocks } = useSourceMap();
+  const { blocks: sourceBlocks } = useSourceMap("/real-book/source-map.json");
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
@@ -135,7 +139,7 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src="/test-fixtures/sample.pdf"
+              src="/real-book/book.pdf"
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
             />
