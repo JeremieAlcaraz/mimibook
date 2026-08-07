@@ -286,8 +286,12 @@ export interface CodexSDKConfig extends AIProviderConfig {
   codexExecutablePath?: string;
 }
 
-export interface PiSDKConfig extends AIProviderConfig {
-  type: "pi-sdk";
-  /** Explicit path to the pi CLI binary. */
-  piExecutablePath?: string;
+export interface PiCodingAgentConfig extends AIProviderConfig {
+  type: "pi-coding-agent";
+  /**
+   * Global Pi config directory (models/auth). Defaults to the SDK's own
+   * default (`~/.pi/agent`) so it reuses whatever the user already
+   * configured for the `pi` CLI, rather than asking again.
+   */
+  agentDir?: string;
 }
