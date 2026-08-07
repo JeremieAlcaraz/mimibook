@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { ThemeProvider } from "./theme/ThemeProvider";
@@ -28,11 +28,12 @@ describe("App (real scene)", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    const header = screen.getByRole("banner");
+    expect(within(header).queryByRole("status")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Rebuild PDF/ }));
 
-    expect(screen.getByRole("status")).toHaveTextContent("Rebuilding");
+    expect(within(header).getByRole("status")).toHaveTextContent("Rebuilding");
     expect(screen.getByRole("button", { name: /Rebuilding/ })).toBeDisabled();
   });
 

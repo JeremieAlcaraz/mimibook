@@ -56,6 +56,8 @@ export interface PdfViewerProps {
   onStatus?: (status: string) => void;
   /** Called with the page number that's most visible in the scroll container. */
   onVisiblePageChange?: (pageNumber: number) => void;
+  /** Called once with the document's total page count once it's loaded (Review Core session anchors, T11). */
+  onPageCount?: (pageCount: number) => void;
   className?: string;
 }
 
@@ -69,13 +71,21 @@ interface LoadedDoc {
   naturalWidth: number;
 }
 
-export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: PdfViewerProps) {
+export function PdfViewer({
+  src,
+  onStatus,
+  onVisiblePageChange,
+  onPageCount,
+  className,
+}: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const observedRatiosRef = useRef(new Map<Element, number>());
   const onVisiblePageChangeRef = useRef(onVisiblePageChange);
   onVisiblePageChangeRef.current = onVisiblePageChange;
+  const onPageCountRef = useRef(onPageCount);
+  onPageCountRef.current = onPageCount;
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
@@ -124,6 +134,7 @@ export function PdfViewer({ src, onStatus, onVisiblePageChange, className }: Pdf
       const naturalWidth = (await pdf.getPage(1)).getViewport({ scale: 1 }).width;
       if (cancelled) return;
       setDoc({ pdf, naturalWidth });
+      onPageCountRef.current?.(pdf.numPages);
     })();
 
     return () => {

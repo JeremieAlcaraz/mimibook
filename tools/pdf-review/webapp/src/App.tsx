@@ -7,11 +7,13 @@ import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
+import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
 import { useTextSelection } from "./hooks/useTextSelection";
 import { useAnnotations } from "./hooks/useAnnotations";
+import { useReviewSessions } from "./hooks/useReviewSessions";
 import { orderedFiles } from "./lib/sourceMap";
 import { buildAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
 
@@ -39,6 +41,8 @@ export default function App() {
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const { blocks: sourceBlocks } = useSourceMap();
   const sourceFiles = orderedFiles(sourceBlocks);
@@ -130,7 +134,11 @@ export default function App() {
               side panel narrows the available space — no horizontal scroll
               needed, and both gutters stay visible.
             */}
-            <PdfViewer src="/test-fixtures/sample.pdf" onVisiblePageChange={setVisiblePage} />
+            <PdfViewer
+              src="/test-fixtures/sample.pdf"
+              onVisiblePageChange={setVisiblePage}
+              onPageCount={setPageCount}
+            />
           </OverlayScrollArea>
           <SidePanel
             isOpen={isPanelOpen}
@@ -140,6 +148,7 @@ export default function App() {
           >
             {rightSidebarTab === "annotation" ? (
               <div className="flex h-full min-h-0 flex-col">
+                <ReviewSessionControls {...reviewSessions} />
                 <AnnotationPanel
                   annotations={annotations}
                   selectedId={selectedAnnotationId}
