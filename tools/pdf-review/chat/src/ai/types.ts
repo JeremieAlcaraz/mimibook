@@ -253,25 +253,13 @@ export interface AIProviderConfig {
 export interface ClaudeAgentSDKConfig extends AIProviderConfig {
   type: "claude-agent-sdk";
   /**
-   * Tools the AI session is allowed to use.
-   * Defaults to the scoped edit/rebuild tools (T03) for safety.
-   */
-  allowedTools?: string[];
-  /**
-   * Permission mode for the session.
-   * Defaults to "default" (asks before each tool use — T04's decision).
+   * Permission mode for the underlying `query()` call. Defaults to
+   * "default" — combined with disabling all built-in tools and only
+   * auto-approving T03's scoped MCP tools (T07's provider implementation),
+   * this means exactly those tools run without a permission prompt, and
+   * nothing else exists to prompt for.
    */
   permissionMode?: "default" | "plan" | "bypassPermissions";
-  /**
-   * Explicit path to the claude CLI binary.
-   * Required when PATH resolution doesn't work the same way as usual
-   * (e.g., a compiled binary host).
-   */
-  claudeExecutablePath?: string;
-  /**
-   * Setting sources to load permission rules from.
-   */
-  settingSources?: string[];
 }
 
 export interface CodexSDKConfig extends AIProviderConfig {
