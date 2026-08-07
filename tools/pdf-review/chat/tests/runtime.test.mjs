@@ -1,31 +1,188 @@
 import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 
-import { prepareAiSdkChat } from "@jeremie/chat-ai-sdk";
+import { prepareChatRequest } from "@jeremie/chat-core";
 
-import { createPdfReviewRuntime } from "../dist/server/runtime.js";
+import { createPdfReviewChatHandler, createPdfReviewRuntime } from "../dist/server/runtime.js";
+import { fakeProvider } from "./fixtures/fake-ai-provider.mjs";
 import { createReviewRepo, TEST_SOURCE_BLOCK_ID } from "./fixtures/review-repo.mjs";
 
-test("review runtime prepares canonical read-only context without tools", async (t) => {
-  const runtime = createPdfReviewRuntime(await createReviewRepo(t));
-  const prepared = await prepareAiSdkChat({
-    runtime,
-    request: {
-      actor: { id: "local-reviewer" },
-      resource: {
-        pageNumber: 1,
-        visibleText: "Le monde va vite, pas nous",
-        selectedText: "Le monde va vite",
-        sourceBlockIds: [TEST_SOURCE_BLOCK_ID],
-      },
-      messages: [{ id: "question-1", role: "user", parts: [{ type: "text", text: "Ce passage est-il clair ?" }] }],
+function requestBody(overrides = {}) {
+  return {
+    resource: {
+      pageNumber: 1,
+      visibleText: "Le monde va vite, pas nous",
+      selectedText: "Le monde va vite",
+      sourceBlockIds: [TEST_SOURCE_BLOCK_ID],
     },
+    messages: [{ id: "question-1", role: "user", parts: [{ type: "text", text: "Ce passage est-il clair ?" }] }],
+    ...overrides,
+  };
+}
+
+async function readSseChunks(response) {
+  const text = await response.text();
+  return text
+    .split("\n\n")
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => block.replace(/^data: /, ""))
+    .filter((line) => line !== "[DONE]")
+    .map((line) => JSON.parse(line));
+}
+
+test("review runtime builds an honest agentic system prompt (no more 'no tools' claim)", async (t) => {
+  const runtime = createPdfReviewRuntime(await createReviewRepo(t));
+  const prepared = await prepareChatRequest(runtime, {
+    actor: { id: "local-reviewer" },
+    resource: {
+      pageNumber: 1,
+      visibleText: "Le monde va vite, pas nous",
+      selectedText: "Le monde va vite",
+      sourceBlockIds: [TEST_SOURCE_BLOCK_ID],
+      visualContext: undefined,
+    },
+    messages: [],
   });
-  assert.deepEqual(prepared.tools, {});
-  assert.deepEqual(prepared.prepared.tools, {});
-  assert.match(prepared.prepared.systemPrompt, /phase active est review/);
-  assert.match(prepared.prepared.systemPrompt, /Tu ne modifies aucun fichier/);
-  assert.match(prepared.prepared.systemPrompt, new RegExp(TEST_SOURCE_BLOCK_ID));
-  assert.match(prepared.prepared.systemPrompt, /Texte Markdown canonique/);
-  assert.doesNotMatch(prepared.prepared.systemPrompt, /book\/manuscript\/chapters/);
+  assert.match(prepared.systemPrompt, /book\/manuscript\/chapters\/\*\.md/);
+  assert.match(prepared.systemPrompt, /book\/publication\/reader\.typ/);
+  assert.match(prepared.systemPrompt, /demande explicite/);
+  assert.match(prepared.systemPrompt, /Tu ne commits et ne publies jamais rien/);
+  assert.doesNotMatch(prepared.systemPrompt, /Tu ne modifies aucun fichier/);
+  assert.doesNotMatch(prepared.systemPrompt, /Aucun outil d'écriture/);
+  assert.match(prepared.systemPrompt, new RegExp(TEST_SOURCE_BLOCK_ID));
+});
+
+test("end-to-end: a question streams text, then an edit_file + rebuild round trip, then finishes", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([
+    { type: "text_delta", delta: "Je vais " },
+    { type: "text_delta", delta: "augmenter la police." },
+    { type: "tool_use", toolName: "edit_file", toolInput: { path: "book/manuscript/chapters/chapter.md" }, toolUseId: "call-1" },
+    { type: "tool_result", toolUseId: "call-1", result: "Edited book/manuscript/chapters/chapter.md." },
+    { type: "tool_use", toolName: "rebuild", toolInput: {}, toolUseId: "call-2" },
+    { type: "tool_result", toolUseId: "call-2", result: "Rebuild succeeded." },
+    { type: "result", sessionId: "fake-session-1", success: true },
+  ]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
+
+  const response = await handler(
+    new Request("http://localhost/__chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(requestBody()),
+    }),
+  );
+
+  assert.equal(response.status, 200);
+  const chunks = await readSseChunks(response);
+  assert.equal(chunks[0].type, "start");
+  assert.deepEqual(chunks.at(-1), { type: "finish" });
+  assert.ok(chunks.some((chunk) => chunk.type === "text-delta" && chunk.delta === "Je vais "));
+  assert.ok(
+    chunks.some(
+      (chunk) => chunk.type === "tool-input-available" && chunk.toolName === "edit_file" && chunk.toolCallId === "call-1",
+    ),
+  );
+  assert.ok(
+    chunks.some(
+      (chunk) =>
+        chunk.type === "tool-output-available" &&
+        chunk.toolCallId === "call-1" &&
+        chunk.output === "Edited book/manuscript/chapters/chapter.md.",
+    ),
+  );
+  assert.ok(chunks.some((chunk) => chunk.type === "tool-input-available" && chunk.toolName === "rebuild"));
+
+  const session = provider.sessions[0];
+  assert.equal(session.options.cwd, repoRoot);
+  assert.match(session.options.context, /book\/manuscript\/chapters\/\*\.md/);
+
+  const recapDir = join(repoRoot, "book", "editorial", "chat-sessions");
+  const recapFiles = await readdir(recapDir);
+  assert.equal(recapFiles.length, 1);
+  const recap = await readFile(join(recapDir, recapFiles[0]), "utf8");
+  assert.match(recap, /Ce passage est-il clair \?/);
+  assert.match(recap, /book\/manuscript\/chapters\/chapter\.md/);
+  assert.match(recap, /Rebuild succeeded/);
+});
+
+test("a failed rebuild does not produce a session recap file", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([
+    { type: "tool_use", toolName: "edit_file", toolInput: { path: "book/manuscript/chapters/chapter.md" }, toolUseId: "call-1" },
+    { type: "tool_result", toolUseId: "call-1", result: "Edited book/manuscript/chapters/chapter.md." },
+    { type: "tool_use", toolName: "rebuild", toolInput: {}, toolUseId: "call-2" },
+    { type: "tool_result", toolUseId: "call-2", result: "Rebuild failed (return code 1, 12ms).\nsyntax error" },
+    { type: "result", sessionId: "fake-session-1", success: false },
+  ]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
+
+  const response = await handler(
+    new Request("http://localhost/__chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(requestBody()),
+    }),
+  );
+  await response.text();
+
+  await assert.rejects(() => readdir(join(repoRoot, "book", "editorial", "chat-sessions")));
+});
+
+test("a provider error mid-stream surfaces as an error chunk, not a crashed response", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([{ type: "error", error: "Pi process exited unexpectedly.", code: "pi_process_exit" }]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
+
+  const response = await handler(
+    new Request("http://localhost/__chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(requestBody()),
+    }),
+  );
+
+  assert.equal(response.status, 200);
+  const chunks = await readSseChunks(response);
+  assert.ok(chunks.some((chunk) => chunk.type === "error" && chunk.errorText === "Pi process exited unexpectedly."));
+});
+
+test("a visual attachment is rejected: the agentic runtime doesn't forward images to Pi", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([{ type: "text_delta", delta: "..." }]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
+
+  const response = await handler(
+    new Request("http://localhost/__chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(
+        requestBody({
+          resource: {
+            pageNumber: 1,
+            visibleText: "Le monde va vite, pas nous",
+            selectedText: "",
+            sourceBlockIds: [TEST_SOURCE_BLOCK_ID],
+            visualContext: {
+              enabled: true,
+              pages: [{
+                pageNumber: 1,
+                mediaType: "image/webp",
+                filename: "pdf-review-page-1.webp",
+                width: 10,
+                height: 10,
+                bytes: 100,
+              }],
+            },
+          },
+        }),
+      ),
+    }),
+  );
+
+  assert.equal(response.status, 400);
+  assert.equal(provider.sessions.length, 0);
 });

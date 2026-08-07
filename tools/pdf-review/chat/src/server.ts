@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 
 import { createApp } from "./app.js";
-import { createConfiguredOpenAiModel } from "./provider.js";
 import {
   ReviewService,
   createReviewCanonicalProvider,
@@ -36,13 +35,10 @@ const toolRoot = join(repoRoot, "tools", "pdf-review");
 const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
   ? Number.parseInt(process.env.PDF_REVIEW_WORKER_TIMEOUT_MS, 10)
   : undefined;
-const chatModel = createConfiguredOpenAiModel();
-const chatVisualInput = chatModel !== undefined && !["0", "false", "off"].includes(
-  (process.env.PDF_REVIEW_VISUAL_INPUT ?? "true").trim().toLowerCase(),
+const chatEnabled = !["0", "false", "off"].includes(
+  (process.env.PDF_REVIEW_CHAT_ENABLED ?? "true").trim().toLowerCase(),
 );
-const chatHandler = chatModel
-  ? createPdfReviewChatHandler({ repoRoot, model: chatModel, visualInputEnabled: chatVisualInput })
-  : undefined;
+const chatHandler = chatEnabled ? createPdfReviewChatHandler({ repoRoot }) : undefined;
 
 if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) {
   throw new Error(`Invalid PORT: ${process.env.PORT ?? "8766"}`);
@@ -84,7 +80,7 @@ const server = serve(
       toolRoot,
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
-      ...(chatHandler === undefined ? {} : { chatHandler, chatVisualInput }),
+      ...(chatHandler === undefined ? {} : { chatHandler }),
       reviewApi,
     }).fetch,
     hostname: host,
