@@ -265,12 +265,18 @@ export interface ClaudeAgentSDKConfig extends AIProviderConfig {
 export interface CodexSDKConfig extends AIProviderConfig {
   type: "codex-sdk";
   /**
-   * Sandbox mode controls what the Codex agent can do.
-   * Defaults to "read-only" for safety; PDF Review's own tool allowlist
-   * (T03) is the real boundary regardless of this setting.
+   * Sandbox mode controls what the Codex agent's own built-in tools can do.
+   * Defaults to "read-only" (T08's deliberate scope decision): unlike Pi
+   * (T04) and Claude (T07), this provider does not wire in T03's scoped
+   * edit/rebuild tools — the Codex SDK has no equivalent of "disable all
+   * built-in tools, only allow mine" that this codebase could verify, and
+   * `workspace-write` would let Codex's own tools write anywhere under
+   * `cwd`, not just the two allowed paths. "read-only" makes that
+   * irrelevant: Codex can read and answer, but cannot write at all — a
+   * real OS/CLI-level guarantee, not a prompt instruction.
    */
   sandboxMode?: "read-only" | "workspace-write" | "danger-full-access";
-  /** Explicit path to the codex CLI binary. */
+  /** Explicit path to the codex CLI binary (maps to the SDK's codexPathOverride). */
   codexExecutablePath?: string;
 }
 
