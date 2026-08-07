@@ -25,10 +25,8 @@
     "check": "pnpm run check:registry && pnpm run typecheck && pnpm run test && pnpm run check:schemas && pnpm run check:bundle && pnpm run smoke"
   },
   "dependencies": {
-    "@ai-sdk/openai": "4.0.13",
     "@earendil-works/pi-coding-agent": "0.84.1",
     "@hono/node-server": "2.0.10",
-    "@jeremie/chat-ai-sdk": "0.2.0",
     "@jeremie/chat-client": "0.2.0",
     "@jeremie/chat-core": "0.2.0",
     "@jeremie/chat-hono": "0.2.0",

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
-
 import { createPdfReviewChatHandler } from "../dist/server/runtime.js";
+import { fakeProvider } from "./fixtures/fake-ai-provider.mjs";
 import { createReviewRepo, TEST_SOURCE_BLOCK_ID } from "./fixtures/review-repo.mjs";
 
 const validBody = {
@@ -16,31 +15,6 @@ const validBody = {
   messages: [{ id: "question-1", role: "user", parts: [{ type: "text", text: "Est-ce clair ?" }] }],
 };
 
-const WEBP_BASE64 = "UklGRiIAAABXRUJQVlA4IC4AAACwAQCdASoBAAEAAUAmJQBOgCHwAP7+5/A=";
-const WEBP_URL = `data:image/webp;base64,${WEBP_BASE64}`;
-const WEBP_BYTES = Buffer.from(WEBP_BASE64, "base64").length;
-
-const usage = {
-  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 3, text: 3, reasoning: 0 },
-};
-
-function streamingModel() {
-  return new MockLanguageModelV3({
-    doStream: async () => ({
-      stream: simulateReadableStream({
-        chunks: [
-          { type: "stream-start", warnings: [] },
-          { type: "text-start", id: "answer" },
-          { type: "text-delta", id: "answer", delta: "Oui, avec une nuance." },
-          { type: "text-end", id: "answer" },
-          { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
-        ],
-      }),
-    }),
-  });
-}
-
 function request(body, signal) {
   return new Request("http://localhost/__chat", {
     method: "POST",
@@ -50,69 +24,26 @@ function request(body, signal) {
   });
 }
 
-test("chat handler streams a published Chat SDK UI response", async (t) => {
+test("chat handler streams a published UI message response", async (t) => {
   const repoRoot = await createReviewRepo(t);
-  const model = streamingModel();
-  const handler = createPdfReviewChatHandler({ repoRoot, model });
+  const provider = fakeProvider([
+    { type: "text_delta", delta: "Oui, avec une nuance." },
+    { type: "result", sessionId: "fake-session-1", success: true },
+  ]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
   const response = await handler(request(validBody));
   const body = await response.text();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
   assert.match(body, /Oui, avec une nuance/);
   assert.equal(response.headers.get("x-request-id"), "issue-53");
-  assert.equal(model.doStreamCalls.length, 1);
-  assert.equal(model.doStreamCalls[0].tools, undefined);
+  assert.equal(provider.sessions.length, 1);
 });
 
-test("opt-in visual context reaches a multimodal model and remains optional", async (t) => {
+test("invalid and unknown resources fail before a Pi session is ever created", async (t) => {
   const repoRoot = await createReviewRepo(t);
-  const visualBody = {
-    resource: {
-      ...validBody.resource,
-      visualContext: {
-        enabled: true,
-        pages: [{
-          pageNumber: 1,
-          mediaType: "image/webp",
-          filename: "pdf-review-page-1.webp",
-          width: 1,
-          height: 1,
-          bytes: WEBP_BYTES,
-        }],
-      },
-    },
-    messages: [{
-      id: "question-visual",
-      role: "user",
-      parts: [
-        { type: "text", text: "La mise en page est-elle équilibrée ?" },
-        { type: "file", mediaType: "image/webp", filename: "pdf-review-page-1.webp", url: WEBP_URL },
-      ],
-    }],
-  };
-
-  const visualModel = streamingModel();
-  const visualResponse = await createPdfReviewChatHandler({ repoRoot, model: visualModel, visualInputEnabled: true })(request(visualBody));
-  assert.equal(visualResponse.status, 200);
-  await visualResponse.text();
-  assert.equal(visualModel.doStreamCalls.length, 1);
-  assert.match(JSON.stringify(visualModel.doStreamCalls[0].prompt), /image\/webp/);
-
-  const textOnlyModel = streamingModel();
-  const rejected = await createPdfReviewChatHandler({ repoRoot, model: textOnlyModel, visualInputEnabled: false })(request(visualBody));
-  assert.equal(rejected.status, 400);
-  assert.equal(textOnlyModel.doStreamCalls.length, 0);
-
-  const textResponse = await createPdfReviewChatHandler({ repoRoot, model: textOnlyModel, visualInputEnabled: false })(request(validBody));
-  assert.equal(textResponse.status, 200);
-  await textResponse.text();
-  assert.equal(textOnlyModel.doStreamCalls.length, 1);
-});
-
-test("invalid and unknown resources fail before contacting the provider", async (t) => {
-  const repoRoot = await createReviewRepo(t);
-  const model = streamingModel();
-  const handler = createPdfReviewChatHandler({ repoRoot, model });
+  const provider = fakeProvider([{ type: "text_delta", delta: "..." }]);
+  const handler = createPdfReviewChatHandler({ repoRoot, provider });
   const invalid = await handler(request({ ...validBody, resource: { ...validBody.resource, file: "/tmp/private.md" } }));
   assert.equal(invalid.status, 400);
   assert.equal((await invalid.json()).error.code, "invalid_request");
@@ -120,34 +51,81 @@ test("invalid and unknown resources fail before contacting the provider", async 
   const unknown = await handler(request({ ...validBody, resource: { ...validBody.resource, sourceBlockIds: ["unknown-b0001"] } }));
   assert.equal(unknown.status, 404);
   assert.equal((await unknown.json()).error.code, "resource_not_found");
-  assert.equal(model.doStreamCalls.length, 0);
+  assert.equal(provider.sessions.length, 0);
 });
 
-test("provider startup failures are safe and request cancellation reaches the model", async (t) => {
+test("a session-startup failure returns a safe, generic error without leaking diagnostics", async (t) => {
   const repoRoot = await createReviewRepo(t);
-  const failing = new MockLanguageModelV3({ doStream: async () => { throw new Error("secret provider diagnostic"); } });
+  const provider = {
+    name: "failing-provider",
+    capabilities: { fork: false, resume: false, streaming: true, tools: true },
+    async createSession() {
+      throw new Error("secret provider diagnostic");
+    },
+    async forkSession() {
+      throw new Error("n/a");
+    },
+    async resumeSession() {
+      throw new Error("n/a");
+    },
+    dispose() {},
+  };
   const originalConsoleError = console.error;
   console.error = () => {};
   try {
-    const failed = await createPdfReviewChatHandler({ repoRoot, model: failing })(request(validBody));
-    assert.equal(failed.status, 200);
-    assert.doesNotMatch(await failed.text(), /secret provider diagnostic/);
+    const response = await createPdfReviewChatHandler({ repoRoot, provider })(request(validBody));
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.doesNotMatch(JSON.stringify(body), /secret provider diagnostic/);
   } finally {
     console.error = originalConsoleError;
   }
+});
 
-  let providerSignal;
-  const cancellable = new MockLanguageModelV3({
-    doStream: async (options) => {
-      providerSignal = options.abortSignal;
-      return { stream: new ReadableStream({ start() {} }) };
+test("aborting the HTTP request reaches the Pi session's abort()", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  let sessionAborted = false;
+  let firstChunkSent = false;
+  const provider = {
+    name: "slow-provider",
+    capabilities: { fork: false, resume: false, streaming: true, tools: true },
+    async createSession() {
+      return {
+        id: "slow-session",
+        parentSessionId: null,
+        isActive: true,
+        abort: () => {
+          sessionAborted = true;
+        },
+        async *query() {
+          yield { type: "text_delta", delta: "..." };
+          firstChunkSent = true;
+          await new Promise(() => {});
+        },
+      };
     },
-  });
+    async forkSession() {
+      throw new Error("n/a");
+    },
+    async resumeSession() {
+      throw new Error("n/a");
+    },
+    dispose() {},
+  };
+
   const controller = new AbortController();
-  const response = await createPdfReviewChatHandler({ repoRoot, model: cancellable })(request(validBody, controller.signal));
+  const response = await createPdfReviewChatHandler({ repoRoot, provider })(request(validBody, controller.signal));
   assert.equal(response.status, 200);
-  for (let attempt = 0; attempt < 20 && !providerSignal; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  for (let attempt = 0; attempt < 40 && !firstChunkSent; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(firstChunkSent, true);
+
   controller.abort();
-  assert.equal(providerSignal?.aborted, true);
+  for (let attempt = 0; attempt < 40 && !sessionAborted; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(sessionAborted, true);
   await response.body?.cancel();
 });
