@@ -8,14 +8,18 @@ import { PdfViewer } from "./components/PdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
+import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
 import { useTextSelection } from "./hooks/useTextSelection";
 import { useAnnotations } from "./hooks/useAnnotations";
 import { useReviewSessions } from "./hooks/useReviewSessions";
+import { useChat } from "./hooks/useChat";
+import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleContext";
 import { orderedFiles } from "./lib/sourceMap";
 import { buildAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
+import { buildChatEntries } from "./lib/chatEntries";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -55,6 +59,48 @@ export default function App() {
   const { annotations, add: addAnnotation, edit: editAnnotation, remove: removeAnnotation } =
     useAnnotations();
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+
+  // T12: the Chat tab's live "what will be sent" context, and the chat
+  // client itself. `getResource` reads a fresh context at send time (like
+  // the legacy viewer's `getChatResource()`), not the memoized display
+  // value, so a selection made after opening the tab is still captured.
+  const visibleContext = useVisibleContext(visiblePage, sourceBlocks);
+  const { messages, status, error, sendMessage, stop } = useChat({
+    getResource: () => {
+      const context = computeVisibleContext(visiblePage, sourceBlocks);
+      // Matches the legacy viewer's own guard (chatSendEl's click handler):
+      // no visible page means nothing bounded to attach, so refuse to send
+      // rather than pretend page 0 is meaningful.
+      if (!context.pageNumber) throw new Error("Attendez qu'une page PDF soit visible.");
+      return { ...context, pageNumber: context.pageNumber, visualContext: { enabled: false, pages: [] } };
+    },
+  });
+  const chatEntries = buildChatEntries(messages, status, error);
+  const isChatStreaming = status === "submitted" || status === "streaming";
+  const chatContextSummary = visibleContext.pageNumber
+    ? [
+        `Sending: page ${visibleContext.pageNumber}`,
+        visibleContext.selectedText ? "selection" : null,
+        visibleContext.sourceBlockIds.length
+          ? `${visibleContext.sourceBlockIds.length} matched source ID(s)`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "Waiting for a visible PDF page…";
+
+  // T09's "Ask AI" (deferred there): send the draft's text as a chat
+  // question and switch to the Chat tab, same destination Plannotator's
+  // own Ask AI action in CommentPopover.tsx sends to.
+  const handleAskAI = useCallback(
+    (question: string) => {
+      sendMessage(question);
+      setRightSidebarTab("ai");
+      setIsPanelOpen(true);
+      clearSelection();
+    },
+    [sendMessage, clearSelection],
+  );
 
   // T09's draft popover submits straight into a real, persisted annotation
   // now: schema v2 assembly (buildAnnotationRecord, T10) matches the quote
@@ -172,12 +218,13 @@ export default function App() {
                 ) : null}
               </div>
             ) : (
-              <div className="space-y-3 p-4">
-                <p className="text-sm text-muted-foreground">
-                  Chat panel placeholder — the real streaming conversation (ported from
-                  DocumentAIChatPanel.tsx) arrives in T12.
-                </p>
-              </div>
+              <DocumentAIChatPanel
+                entries={chatEntries}
+                isStreaming={isChatStreaming}
+                contextSummary={chatContextSummary}
+                onAsk={sendMessage}
+                onStop={stop}
+              />
             )}
           </SidePanel>
         </div>
@@ -187,6 +234,7 @@ export default function App() {
           anchorRect={selection.anchorRect}
           contextText={selection.contextText}
           onSubmit={handleDraftSubmit}
+          onAskAI={handleAskAI}
           onClose={clearSelection}
         />
       ) : null}

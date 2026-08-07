@@ -10,18 +10,25 @@
  * Review's own logic underneath (schema v2 selection metadata instead of
  * Plannotator's block-diff model).
  *
- * Trimmed from the source for this first cut (T09 — selection → draft
- * only, not the full Annotation panel):
+ * Trimmed from the source:
  * - No "dialog" expand mode, no drag-to-move, no offscreen "jump back"
- *   indicator, no image attachments, no Ask AI wiring. All present in the
- *   source; each is a real Plannotator feature to port later (Ask AI
- *   lands with T12/T13's chat work) — deliberately deferred, not dropped.
+ *   indicator, no image attachments — all real Plannotator features,
+ *   deferred rather than dropped (no PDF Review need identified yet).
  * - Position tracks the anchor on scroll/resize exactly like the source's
  *   `computePosition`, but doesn't persist drafts across unmount
- *   (`draftStore`) since T09 doesn't have a save/list surface yet (T10).
+ *   (`draftStore`) since there's no save/list surface to resume into
+ *   beyond `AnnotationPanel` (T10) already covering that need.
+ *
+ * Ask AI (T12, deferred from T09): same textarea doubles as a question
+ * box, exactly like the source — `canAskAI` only requires typed text, no
+ * fallback to `contextText`, matching `CommentPopover.tsx`'s own
+ * `handleAskAI`. Clicking it sends the question through the same chat
+ * client feeding the Chat tab and switches to it (`App.tsx`), instead of
+ * saving a comment.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { SparklesIcon } from "./ui/sparkles-icon";
 
 const MAX_POPOVER_WIDTH = 384;
 const GAP = 8;
@@ -32,6 +39,8 @@ export interface AnnotationDraftFormProps {
   /** Truncated in the header, same 50-char cutoff as the source. */
   contextText: string;
   onSubmit: (comment: string) => void;
+  /** When provided, shows an "Ask AI" action that sends the typed text as a chat question instead of saving it. */
+  onAskAI?: ((question: string) => void) | undefined;
   onClose: () => void;
 }
 
@@ -67,6 +76,7 @@ export function AnnotationDraftForm({
   anchorRect,
   contextText,
   onSubmit,
+  onAskAI,
   onClose,
 }: AnnotationDraftFormProps) {
   const [text, setText] = useState("");
@@ -117,6 +127,14 @@ export function AnnotationDraftForm({
     if (!hasUnsavedContent) return;
     onSubmit(text.trim());
   }, [hasUnsavedContent, onSubmit, text]);
+
+  const canAskAI = !!onAskAI && text.trim().length > 0;
+  const handleAskAI = useCallback(() => {
+    const question = text.trim();
+    if (!question || !onAskAI) return;
+    onAskAI(question);
+    onClose();
+  }, [text, onAskAI, onClose]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
@@ -187,6 +205,18 @@ export function AnnotationDraftForm({
             Save
           </button>
           <span className="text-[10px] text-muted-foreground">{SUBMIT_HINT}</span>
+          {onAskAI ? (
+            <button
+              type="button"
+              onClick={handleAskAI}
+              disabled={!canAskAI}
+              title={canAskAI ? "Ask AI this question" : "Type a question to ask AI"}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <SparklesIcon className="size-3" />
+              Ask AI
+            </button>
+          ) : null}
         </div>
       </div>
     </div>,

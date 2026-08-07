@@ -1,0 +1,65 @@
+/**
+ * Chat transport — reuses PDF Review's own real chat client
+ * (`@jeremie/chat-client`, the same package `tools/pdf-review/chat/src/client.ts`
+ * bundles for the legacy viewer) instead of hand-rolling a parser for the
+ * AI SDK's UI Message Stream Protocol. Not from Plannotator: Plannotator's
+ * chat is a separate agentic-assistant system with its own transport.
+ *
+ * `ObservableChat` (built on the public `ai` package's framework-neutral
+ * `AbstractChat` + `DefaultChatTransport`) is the same "AI SDK chat, but a
+ * plain onChange callback instead of a framework-specific hook" primitive
+ * `chat/src/client.ts` uses — `hooks/useChat.ts` is this webapp's own thin
+ * React binding around it.
+ */
+import {
+  ObservableChat,
+  createPortableChatTransport,
+  type ObservableChatSnapshot,
+} from "@jeremie/chat-client";
+import type { UIMessage } from "ai";
+
+export type PdfReviewChatResource = {
+  pageNumber: number;
+  visibleText: string;
+  selectedText: string;
+  sourceBlockIds: string[];
+  visualContext: {
+    enabled: boolean;
+    pages: Array<{
+      pageNumber: number;
+      mediaType: "image/webp";
+      filename: string;
+      width: number;
+      height: number;
+      bytes: number;
+    }>;
+  };
+};
+
+export type { ObservableChatSnapshot };
+
+export interface CreatePdfReviewChatOptions {
+  api?: string;
+  getResource: () => PdfReviewChatResource | Promise<PdfReviewChatResource>;
+  onChange: (snapshot: ObservableChatSnapshot<UIMessage>) => void;
+  onObserverError?: (error: unknown) => void;
+  fetch?: typeof globalThis.fetch;
+}
+
+export function createPdfReviewChat({
+  api = "/__chat",
+  getResource,
+  onChange,
+  onObserverError,
+  fetch,
+}: CreatePdfReviewChatOptions): ObservableChat<UIMessage> {
+  return new ObservableChat({
+    transport: createPortableChatTransport({
+      api,
+      resource: getResource,
+      ...(fetch === undefined ? {} : { fetch }),
+    }),
+    onChange,
+    ...(onObserverError === undefined ? {} : { onObserverError }),
+  });
+}

@@ -102,4 +102,38 @@ describe("AnnotationDraftForm", () => {
     await user.click(screen.getByTitle("Close"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("omits the Ask AI action when no handler is provided", () => {
+    render(
+      <AnnotationDraftForm anchorRect={anchorRect()} contextText="quote" onSubmit={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByRole("button", { name: "Ask AI" })).not.toBeInTheDocument();
+  });
+
+  it("disables Ask AI until text is typed, then sends it and closes without saving", async () => {
+    const user = userEvent.setup();
+    const onAskAI = vi.fn();
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <AnnotationDraftForm
+        anchorRect={anchorRect()}
+        contextText="quote"
+        onSubmit={onSubmit}
+        onAskAI={onAskAI}
+        onClose={onClose}
+      />,
+    );
+
+    const askAI = screen.getByRole("button", { name: "Ask AI" });
+    expect(askAI).toBeDisabled();
+
+    await user.type(screen.getByPlaceholderText("Add a comment..."), "  what does this mean?  ");
+    expect(askAI).toBeEnabled();
+
+    await user.click(askAI);
+    expect(onAskAI).toHaveBeenCalledWith("what does this mean?");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

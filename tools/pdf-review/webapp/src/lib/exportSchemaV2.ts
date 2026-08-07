@@ -11,6 +11,7 @@
  * `tasks-plan.md`, not this issue's.
  */
 import { findBestMatch, assessReliability, type AnnotationMatch, type Reliability } from "./annotationMatch";
+import { pageText } from "./pageText";
 import type { SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
 
@@ -52,18 +53,6 @@ export interface AnnotationRecord {
   visual_context: null;
   reliability: Reliability;
   agent_instructions: { verify_before_editing: boolean; warnings: string[] };
-}
-
-/** Reads a rendered page's selectable text — same DOM contract PdfViewer (T08) and
- * `useVisibleSourceFiles` (T18) already rely on (`.textLayer[data-page-number]`). */
-function pageText(pageNumber: number): string {
-  const layer = document.querySelector(`.textLayer[data-page-number="${pageNumber}"]`);
-  if (!layer) return "";
-  return [...layer.querySelectorAll("span")]
-    .map((span) => span.textContent ?? "")
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function buildPdfContext(quote: string, meta: SelectionMeta): PdfContext {
