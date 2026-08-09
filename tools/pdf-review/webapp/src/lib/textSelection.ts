@@ -89,7 +89,7 @@ function getPreciseSelectionRects(range: Range): DOMRect[] {
     node = walker.nextNode();
   }
 
-  const precise: DOMRect[] = [];
+  const precise: Array<{ rect: DOMRect; char: string }> = [];
   for (const textNode of textNodes) {
     const text = textNode.textContent ?? "";
     if (!text || !range.intersectsNode(textNode)) continue;
@@ -102,12 +102,34 @@ function getPreciseSelectionRects(range: Range): DOMRect[] {
       characterRange.setStart(textNode, offset);
       characterRange.setEnd(textNode, offset + 1);
       for (const rect of characterRange.getClientRects()) {
-        if (rect.width > 0 && rect.height > 0) precise.push(rect);
+        if (rect.width > 0 && rect.height > 0) precise.push({ rect, char: text[offset] ?? "" });
       }
     }
   }
 
-  return precise.length > 0 ? mergeSelectionRects(precise) : fallback;
+  if (precise.length === 0) return fallback;
+
+  // A PDF text item can contain a trailing whitespace run used for line
+  // spacing/justification. Keep internal spaces, but never paint those runs
+  // as a visual margin after the last visible character on a line.
+  const lines = new Map<string, Array<{ rect: DOMRect; char: string }>>();
+  for (const item of precise) {
+    const key = `${Math.round(item.rect.top * 2) / 2}:${Math.round(item.rect.height * 2) / 2}`;
+    const line = lines.get(key) ?? [];
+    line.push(item);
+    lines.set(key, line);
+  }
+
+  const trimmed = [...lines.values()].flatMap((line) => {
+    line.sort((a, b) => a.rect.left - b.rect.left);
+    const firstVisible = line.findIndex((item) => item.char.trim() !== "");
+    const lastVisible = [...line].reverse().findIndex((item) => item.char.trim() !== "");
+    if (firstVisible < 0) return [];
+    const end = line.length - lastVisible;
+    return line.slice(firstVisible, end).map((item) => item.rect);
+  });
+
+  return mergeSelectionRects(trimmed);
 }
 
 /**
