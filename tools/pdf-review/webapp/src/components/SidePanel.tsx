@@ -139,7 +139,7 @@ export function SidePanel({
             ) : null}
           </div>
         </div>
-        <OverlayScrollArea className="flex-1">{children}</OverlayScrollArea>
+        <OverlayScrollArea className="flex min-h-0 flex-1 flex-col">{children}</OverlayScrollArea>
       </aside>
     </>
   );

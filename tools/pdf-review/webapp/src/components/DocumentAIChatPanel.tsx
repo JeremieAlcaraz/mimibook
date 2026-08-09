@@ -88,23 +88,25 @@ export function DocumentAIChatPanel({
         </div>
       </OverlayScrollArea>
 
-      <p className="border-t border-border/50 px-3 py-1.5 text-[10px] text-muted-foreground">
-        {contextSummary}
-      </p>
+      <div className="sticky bottom-0 z-10 bg-card shadow-[0_-8px_20px_-16px_hsl(var(--foreground)/0.5)]">
+        <p className="border-t border-border/50 px-3 py-1.5 text-[10px] text-muted-foreground">
+          {contextSummary}
+        </p>
 
-      <ChatControlBar
-        capabilities={capabilities}
-        settings={effectiveSettings}
-        onSettingsChange={updateSettings}
-      />
+        <ChatControlBar
+          capabilities={capabilities}
+          settings={effectiveSettings}
+          onSettingsChange={updateSettings}
+        />
 
-      <ChatInput
-        value={input}
-        onChange={setInput}
-        onSubmit={handleSubmit}
-        isStreaming={isStreaming}
-        onStop={onStop}
-      />
+        <ChatInput
+          value={input}
+          onChange={setInput}
+          onSubmit={handleSubmit}
+          isStreaming={isStreaming}
+          onStop={onStop}
+        />
+      </div>
     </div>
   );
 }
