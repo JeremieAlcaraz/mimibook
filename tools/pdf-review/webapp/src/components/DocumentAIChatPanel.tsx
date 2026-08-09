@@ -140,6 +140,22 @@ const ChatTurn = memo(function ChatTurn({ entry }: { entry: ChatEntry }) {
   );
 });
 
+function PiIcon({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 800 800" className={className} aria-hidden="true">
+      <path fill="currentColor" fillRule="evenodd" d="M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65Z" />
+      <path fill="currentColor" d="M517.36 400H634.72V634.72H517.36Z" />
+    </svg>
+  );
+}
+
+function ProviderIcon({ providerId, className }: { providerId: string; className?: string }) {
+  if (providerId === "pi-coding-agent") return <PiIcon className={className} />;
+  if (providerId === "codex-sdk") return <span className={className} aria-hidden="true">✦</span>;
+  if (providerId === "claude-agent-sdk") return <span className={className} aria-hidden="true">✺</span>;
+  return null;
+}
+
 function ChatControlBar({
   capabilities,
   settings,
@@ -162,9 +178,11 @@ function ChatControlBar({
 
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-border/50 px-2 py-1.5 text-xs">
-      <select
-        aria-label="AI provider"
-        value={provider?.id ?? settings.provider}
+      <div className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-1.5 py-1">
+        <ProviderIcon providerId={provider?.id ?? settings.provider} className="size-4 shrink-0 text-primary" />
+        <select
+          aria-label="AI provider"
+          value={provider?.id ?? settings.provider}
         onChange={(event) => {
           const nextProvider = capabilities?.providers.find((item) => item.id === event.target.value);
           const nextModel = nextProvider?.models.find((item) => item.default) ?? nextProvider?.models[0];
@@ -175,12 +193,13 @@ function ChatControlBar({
             reasoning: "auto",
           });
         }}
-        className="max-w-24 truncate rounded-md bg-muted px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
-      >
-        {(providers.length ? providers : [{ id: settings.provider, label: settings.provider, models: [], capabilities: { tools: true, streaming: true, fork: false, resume: false } }]).map((item) => (
-          <option key={item.id} value={item.id}>{item.label}</option>
-        ))}
-      </select>
+          className="max-w-20 truncate bg-transparent pr-1 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
+        >
+          {(providers.length ? providers : [{ id: settings.provider, label: settings.provider, models: [], capabilities: { tools: true, streaming: true, fork: false, resume: false } }]).map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+      </div>
       <select
         aria-label="AI model"
         value={model?.id ?? settings.model}
