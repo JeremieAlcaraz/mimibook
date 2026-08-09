@@ -219,6 +219,7 @@ export default function App() {
               onPageCount={setPageCount}
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
+              annotationSelections={annotations.map((annotation) => annotation.selection)}
             />
           </OverlayScrollArea>
           <SidePanel

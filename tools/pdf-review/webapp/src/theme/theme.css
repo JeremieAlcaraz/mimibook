@@ -252,14 +252,31 @@ html:not(.transitions-ready) * {
   color: transparent;
 }
 
-/* Captured selection geometry remains visible after focus moves to the
-   annotation draft form. The overlay is deliberately pointer-transparent so
-   it never steals text selection or page interactions. */
+/* Saved annotation geometry remains visible after the draft is submitted.
+   It sits below the temporary draft overlay and is deliberately
+   pointer-transparent. */
+.annotation-selection-overlay,
 .selection-overlay {
   position: absolute;
   inset: 0;
-  z-index: 3;
   pointer-events: none;
+}
+
+.annotation-selection-overlay {
+  z-index: 1;
+}
+
+.annotation-selection-overlay__rect {
+  position: absolute;
+  border-radius: 2px;
+  background: oklch(from var(--accent) l c h / 0.20);
+  box-shadow: inset 0 0 0 1px oklch(from var(--accent) l c h / 0.10);
+}
+
+/* Captured selection geometry remains visible above the saved annotation
+   highlight while the annotation draft form owns focus. */
+.selection-overlay {
+  z-index: 3;
 }
 
 .selection-overlay__rect {

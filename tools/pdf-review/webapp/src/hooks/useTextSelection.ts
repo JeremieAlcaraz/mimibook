@@ -50,6 +50,10 @@ export function useTextSelection() {
         }),
       );
       setSelection({ contextText, anchorRect, meta, pageSizes });
+      // The browser's native selection and our captured overlay would otherwise
+      // stack visually. The overlay becomes the single source of truth as soon
+      // as the draft form takes focus.
+      sel.removeAllRanges?.();
     }
 
     document.addEventListener("pointerup", handlePointerUp);

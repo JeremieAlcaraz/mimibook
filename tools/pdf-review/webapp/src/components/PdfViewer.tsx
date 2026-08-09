@@ -64,6 +64,8 @@ export interface PdfViewerProps {
   selection?: SelectionMeta | null;
   /** Page dimensions captured with the selection, for resize-safe overlay scaling. */
   selectionPageSizes?: Record<number, TextSelectionPageSize>;
+  /** Saved annotation geometry that should remain visible after the draft closes. */
+  annotationSelections?: SelectionMeta[];
   className?: string;
 }
 
@@ -84,6 +86,7 @@ export function PdfViewer({
   onPageCount,
   selection,
   selectionPageSizes,
+  annotationSelections,
   className,
 }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,8 @@ export function PdfViewer({
   selectionRef.current = selection;
   const selectionPageSizesRef = useRef(selectionPageSizes);
   selectionPageSizesRef.current = selectionPageSizes;
+  const annotationSelectionsRef = useRef(annotationSelections);
+  annotationSelectionsRef.current = annotationSelections;
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
@@ -109,9 +114,36 @@ export function PdfViewer({
     const pagesByNumber = new Map(
       currentSelection?.rects.map((page) => [page.page, page]) ?? [],
     );
+    const savedPagesByNumber = new Map<number, SelectionMeta["rects"]>();
+    for (const savedSelection of annotationSelectionsRef.current ?? []) {
+      for (const page of savedSelection.rects) {
+        const existing = savedPagesByNumber.get(page.page) ?? [];
+        savedPagesByNumber.set(page.page, [...existing, page]);
+      }
+    }
 
     for (const wrap of container.querySelectorAll<HTMLElement>(".page-wrap")) {
       const pageNumber = Number(wrap.dataset.pageNumber);
+      let savedOverlay = wrap.querySelector<HTMLDivElement>(".annotation-selection-overlay");
+      if (!savedOverlay) {
+        savedOverlay = document.createElement("div");
+        savedOverlay.className = "annotation-selection-overlay";
+        savedOverlay.style.pointerEvents = "none";
+        wrap.appendChild(savedOverlay);
+      }
+      savedOverlay.replaceChildren();
+      for (const pageSelection of savedPagesByNumber.get(pageNumber) ?? []) {
+        for (const rect of pageSelection.rects) {
+          const highlight = document.createElement("div");
+          highlight.className = "annotation-selection-overlay__rect";
+          highlight.style.left = `${rect.x}px`;
+          highlight.style.top = `${rect.y}px`;
+          highlight.style.width = `${rect.width}px`;
+          highlight.style.height = `${rect.height}px`;
+          savedOverlay.appendChild(highlight);
+        }
+      }
+
       let overlay = wrap.querySelector<HTMLDivElement>(".selection-overlay");
       if (!overlay) {
         overlay = document.createElement("div");
@@ -145,7 +177,7 @@ export function PdfViewer({
 
   useEffect(() => {
     if (containerRef.current) syncSelectionOverlay(containerRef.current);
-  }, [selection, selectionPageSizes]);
+  }, [selection, selectionPageSizes, annotationSelections]);
 
   useEffect(() => {
     const root = rootRef.current;

@@ -131,9 +131,22 @@ describe("PdfViewer", () => {
     expect(highlight.style.width).toBe("80px");
     expect(highlight.style.height).toBe("16px");
 
-    rerender(<PdfViewer src="/test-fixtures/sample.pdf" />);
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        annotationSelections={[{
+          pages: [1],
+          page_start: 1,
+          page_end: 1,
+          page_count: 1,
+          char_count: 5,
+          rects: [{ page: 1, rects: [{ x: 12, y: 22, width: 80, height: 16 }] }],
+        }]}
+      />,
+    );
     await waitFor(() => {
       expect(container.querySelector(".selection-overlay__rect")).not.toBeInTheDocument();
+      expect(container.querySelectorAll(".annotation-selection-overlay__rect")).toHaveLength(1);
     });
   });
 
