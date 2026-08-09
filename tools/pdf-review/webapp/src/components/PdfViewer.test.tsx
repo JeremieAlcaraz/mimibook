@@ -94,6 +94,49 @@ describe("PdfViewer", () => {
     ]);
   });
 
+  it("keeps captured selection rectangles visible in a pointer-transparent overlay", async () => {
+    numPages = 1;
+    failLoad = false;
+    const { container, rerender } = render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".page-wrap")).toHaveLength(1);
+    });
+
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        selection={{
+          pages: [1],
+          page_start: 1,
+          page_end: 1,
+          page_count: 1,
+          char_count: 5,
+          rects: [{ page: 1, rects: [{ x: 10, y: 20, width: 80, height: 16 }] }],
+        }}
+        selectionPageSizes={{ 1: { width: 100, height: 200 } }}
+      />,
+    );
+
+    await waitFor(() => {
+      const overlay = container.querySelector(".selection-overlay");
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).toHaveStyle({ pointerEvents: "none" });
+      expect(overlay?.querySelectorAll(".selection-overlay__rect")).toHaveLength(1);
+    });
+
+    const highlight = container.querySelector(".selection-overlay__rect") as HTMLElement;
+    expect(highlight.style.left).toBe("10px");
+    expect(highlight.style.top).toBe("20px");
+    expect(highlight.style.width).toBe("80px");
+    expect(highlight.style.height).toBe("16px");
+
+    rerender(<PdfViewer src="/test-fixtures/sample.pdf" />);
+    await waitFor(() => {
+      expect(container.querySelector(".selection-overlay__rect")).not.toBeInTheDocument();
+    });
+  });
+
   it("shows an error alert when the document fails to load", async () => {
     numPages = 1;
     failLoad = true;

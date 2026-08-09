@@ -61,6 +61,7 @@ describe("useTextSelection", () => {
     expect(result.current.selection?.contextText).toBe("hello world");
     expect(result.current.selection?.meta.pages).toEqual([1]);
     expect(result.current.selection?.anchorRect).toEqual(selectionRect);
+    expect(result.current.selection?.pageSizes).toEqual({ 1: { width: 600, height: 800 } });
   });
 
   it("ignores an empty selection", () => {

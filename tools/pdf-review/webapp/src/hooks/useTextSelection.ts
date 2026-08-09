@@ -11,12 +11,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSelectionMeta, type SelectionMeta } from "../lib/textSelection";
 
+export interface TextSelectionPageSize {
+  width: number;
+  height: number;
+}
+
 export interface TextSelectionState {
   /** The selected text, trimmed — shown truncated in the popover header. */
   contextText: string;
   /** Anchor for positioning the popover, same as Plannotator's `anchorRect`. */
   anchorRect: DOMRect;
   meta: SelectionMeta;
+  /** Page dimensions at capture time, used to keep the overlay aligned after resize. */
+  pageSizes: Record<number, TextSelectionPageSize>;
 }
 
 export function useTextSelection() {
@@ -32,7 +39,17 @@ export function useTextSelection() {
       if (!meta || meta.pages.length === 0) return;
 
       const anchorRect = sel.getRangeAt(0).getBoundingClientRect();
-      setSelection({ contextText, anchorRect, meta });
+      const pageSizes = Object.fromEntries(
+        meta.pages.flatMap((pageNumber) => {
+          const page = document.querySelector<HTMLElement>(
+            `.page-wrap[data-page-number="${pageNumber}"]`,
+          );
+          if (!page) return [];
+          const rect = page.getBoundingClientRect();
+          return [[pageNumber, { width: rect.width, height: rect.height }]] as const;
+        }),
+      );
+      setSelection({ contextText, anchorRect, meta, pageSizes });
     }
 
     document.addEventListener("pointerup", handlePointerUp);

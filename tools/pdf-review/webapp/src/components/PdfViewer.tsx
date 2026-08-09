@@ -48,6 +48,8 @@ import {
   type PDFDocumentProxy,
 } from "../lib/pdfjs";
 import { cn } from "../lib/utils";
+import type { SelectionMeta } from "../lib/textSelection";
+import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
@@ -58,6 +60,10 @@ export interface PdfViewerProps {
   onVisiblePageChange?: (pageNumber: number) => void;
   /** Called once with the document's total page count once it's loaded (Review Core session anchors, T11). */
   onPageCount?: (pageCount: number) => void;
+  /** Temporary selection geometry to keep visible while the annotation form owns focus. */
+  selection?: SelectionMeta | null;
+  /** Page dimensions captured with the selection, for resize-safe overlay scaling. */
+  selectionPageSizes?: Record<number, TextSelectionPageSize>;
   className?: string;
 }
 
@@ -76,6 +82,8 @@ export function PdfViewer({
   onStatus,
   onVisiblePageChange,
   onPageCount,
+  selection,
+  selectionPageSizes,
   className,
 }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -86,10 +94,58 @@ export function PdfViewer({
   onVisiblePageChangeRef.current = onVisiblePageChange;
   const onPageCountRef = useRef(onPageCount);
   onPageCountRef.current = onPageCount;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const selectionPageSizesRef = useRef(selectionPageSizes);
+  selectionPageSizesRef.current = selectionPageSizes;
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
   const [doc, setDoc] = useState<LoadedDoc | null>(null);
+
+  function syncSelectionOverlay(container: HTMLDivElement) {
+    const currentSelection = selectionRef.current;
+    const currentPageSizes = selectionPageSizesRef.current ?? {};
+    const pagesByNumber = new Map(
+      currentSelection?.rects.map((page) => [page.page, page]) ?? [],
+    );
+
+    for (const wrap of container.querySelectorAll<HTMLElement>(".page-wrap")) {
+      const pageNumber = Number(wrap.dataset.pageNumber);
+      let overlay = wrap.querySelector<HTMLDivElement>(".selection-overlay");
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.className = "selection-overlay";
+        overlay.style.pointerEvents = "none";
+        wrap.appendChild(overlay);
+      }
+      overlay.replaceChildren();
+      const pageSelection = pagesByNumber.get(pageNumber);
+      if (!pageSelection) continue;
+
+      const capturedSize = currentPageSizes[pageNumber];
+      const currentWidth =
+        wrap.getBoundingClientRect().width || wrap.clientWidth || Number.parseFloat(wrap.style.width) || 0;
+      const currentHeight =
+        wrap.getBoundingClientRect().height || wrap.clientHeight || Number.parseFloat(wrap.style.height) || 0;
+      const scaleX = capturedSize?.width ? currentWidth / capturedSize.width : 1;
+      const scaleY = capturedSize?.height ? currentHeight / capturedSize.height : 1;
+
+      for (const rect of pageSelection.rects) {
+        const highlight = document.createElement("div");
+        highlight.className = "selection-overlay__rect";
+        highlight.style.left = `${rect.x * scaleX}px`;
+        highlight.style.top = `${rect.y * scaleY}px`;
+        highlight.style.width = `${rect.width * scaleX}px`;
+        highlight.style.height = `${rect.height * scaleY}px`;
+        overlay.appendChild(highlight);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (containerRef.current) syncSelectionOverlay(containerRef.current);
+  }, [selection, selectionPageSizes]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -235,6 +291,7 @@ export function PdfViewer({
         // textContent, which would otherwise race the IntersectionObserver
         // firing before `textLayer.render()` resolves.
         if (isNewPage) observer.observe(wrap);
+        syncSelectionOverlay(containerEl);
         onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
       if (!cancelled) onStatus?.(`${pdf.numPages} selectable pages`);

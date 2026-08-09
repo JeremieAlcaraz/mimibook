@@ -217,6 +217,8 @@ export default function App() {
               src="/public/book.pdf"
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
+              selection={selection?.meta}
+              selectionPageSizes={selection?.pageSizes}
             />
           </OverlayScrollArea>
           <SidePanel
