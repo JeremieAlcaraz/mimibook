@@ -16,7 +16,7 @@ just pdf-review
 
 Hono is the validated default. The equivalent explicit command is `just pdf-review-hono`. This supported path builds the canonical reader PDF and source map, installs the isolated pnpm workspaces on first use, builds the webapp, browser client, and Hono server, waits for `GET /__health`, and only then opens the webapp at `/`. `Ctrl-C` or `SIGTERM` stops the complete process tree.
 
-The Hono gateway uses the Pi coding-agent SDK by default. It reuses the providers and credentials already configured for the local Pi installation (`~/.pi/agent`); no OpenAI key is required for the normal Pi path. Set `PDF_REVIEW_CHAT_ENABLED=false` to test the disabled-chat boundary. The agentic runtime is intentionally text-only for now: visual-context requests are rejected until Pi image input is wired through explicitly.
+The Hono gateway uses the Pi coding-agent SDK by default. It reuses the providers and credentials already configured for the local Pi installation (`~/.pi/agent`); no OpenAI key is required for the normal Pi path. The project-local default is `minimax/MiniMax-M3` (override with `PDF_REVIEW_PI_MODEL` without changing `~/.pi/agent`), and Codex defaults to `gpt-5.6-sol`. Set `PDF_REVIEW_CHAT_ENABLED=false` to test the disabled-chat boundary. The agentic runtime is intentionally text-only for now: visual-context requests are rejected until Pi image input is wired through explicitly.
 
 The legacy viewer remains available as an explicit rollback:
 

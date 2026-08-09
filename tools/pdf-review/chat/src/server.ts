@@ -14,7 +14,7 @@ import {
   defaultReviewDatabasePath,
   openReviewStore,
 } from "./review/index.js";
-import { createPdfReviewChatHandler } from "./runtime.js";
+import { createDefaultPdfReviewProviders, describePdfReviewProviders, createPdfReviewChatHandler } from "./runtime.js";
 
 function findRepoRoot(start: string): string {
   let candidate = resolve(start);
@@ -38,7 +38,10 @@ const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
 const chatEnabled = !["0", "false", "off"].includes(
   (process.env.PDF_REVIEW_CHAT_ENABLED ?? "true").trim().toLowerCase(),
 );
-const chatHandler = chatEnabled ? createPdfReviewChatHandler({ repoRoot }) : undefined;
+const providers = chatEnabled ? createDefaultPdfReviewProviders(repoRoot) : {};
+const chatHandler = chatEnabled
+  ? createPdfReviewChatHandler({ providers, defaultProviderId: process.env.PDF_REVIEW_DEFAULT_PROVIDER ?? "pi-coding-agent", repoRoot })
+  : undefined;
 
 // T14: which front the gateway serves at "/". Defaults to "legacy" here (not
 // "webapp") so starting server.ts directly — as existing tests/scripts do,
@@ -83,6 +86,7 @@ try {
   reviewApi = createUnavailableReviewHttpApi();
 }
 
+const providerCatalog = chatEnabled ? await describePdfReviewProviders(providers) : [];
 const shutdownController = new AbortController();
 const server = serve(
   {
@@ -93,6 +97,7 @@ const server = serve(
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
       ...(chatHandler === undefined ? {} : { chatHandler }),
       ...(webappRoot === undefined ? {} : { webappRoot }),
+      chatCapabilities: { providers: providerCatalog },
       reviewApi,
     }).fetch,
     hostname: host,

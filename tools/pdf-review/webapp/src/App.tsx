@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { Button } from "./components/ui/button";
 import { TopBar, type BuildState } from "./components/TopBar";
@@ -9,6 +9,7 @@ import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
+import { OptionsDialog } from "./components/OptionsDialog";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
@@ -20,6 +21,7 @@ import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleCont
 import { orderedFiles } from "./lib/sourceMap";
 import { buildAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
 import { buildChatEntries } from "./lib/chatEntries";
+import { fetchPdfReviewChatCapabilities, type PdfReviewChatCapabilities, type PdfReviewChatSettings } from "./lib/chatClient";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -51,6 +53,32 @@ export default function App() {
   const [pageCount, setPageCount] = useState<number | null>(null);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const [chatCapabilities, setChatCapabilities] = useState<PdfReviewChatCapabilities | undefined>(undefined);
+  const [chatSettings, setChatSettings] = useState<PdfReviewChatSettings>(() => {
+    try {
+      const stored = localStorage.getItem("pdf-review-chat-settings");
+      return stored ? JSON.parse(stored) as PdfReviewChatSettings : { provider: "pi-coding-agent", model: "", reasoning: "auto" };
+    } catch {
+      return { provider: "pi-coding-agent", model: "", reasoning: "auto" };
+    }
+  });
+  const updateChatSettings = useCallback((next: PdfReviewChatSettings) => {
+    setChatSettings(next);
+    localStorage.setItem("pdf-review-chat-settings", JSON.stringify(next));
+  }, []);
+  useEffect(() => {
+    void fetchPdfReviewChatCapabilities().then((next) => {
+      setChatCapabilities(next);
+      const provider = next.providers.find((item) => item.id === chatSettings.provider) ?? next.providers[0];
+      const model = provider?.models.find((item) => item.id === chatSettings.model) ?? provider?.models.find((item) => item.default) ?? provider?.models[0];
+      if (provider && (provider.id !== chatSettings.provider || (model?.id ?? "") !== chatSettings.model)) {
+        updateChatSettings({ ...chatSettings, provider: provider.id, model: model?.id ?? "" });
+      }
+    }).catch(() => undefined);
+    // Load capabilities once; settings are persisted locally and intentionally not global Pi config.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { blocks: sourceBlocks } = useSourceMap("/public/source-map.json");
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
@@ -64,7 +92,9 @@ export default function App() {
   // the legacy viewer's `getChatResource()`), not the memoized display
   // value, so a selection made after opening the tab is still captured.
   const visibleContext = useVisibleContext(visiblePage, sourceBlocks);
+  const getChatSettings = useMemo(() => () => chatSettings, [chatSettings]);
   const { messages, status, error, sendMessage, stop } = useChat({
+    getSettings: getChatSettings,
     getResource: () => {
       const context = computeVisibleContext(visiblePage, sourceBlocks);
       // Matches the legacy viewer's own guard (chatSendEl's click handler):
@@ -155,7 +185,7 @@ export default function App() {
           buildState={buildState}
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
-          onOptions={() => setStatusMessage("Options menu arrives in a later issue")}
+          onOptions={() => setIsOptionsOpen(true)}
           isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
           onAnnotationPanelToggle={handleAnnotationPanelToggle}
           annotationCount={annotations.length}
@@ -223,11 +253,20 @@ export default function App() {
                 contextSummary={chatContextSummary}
                 onAsk={sendMessage}
                 onStop={stop}
+                capabilities={chatCapabilities}
+                settings={chatSettings}
+                onSettingsChange={updateChatSettings}
               />
             )}
           </SidePanel>
         </div>
       </div>
+      <OptionsDialog
+        open={isOptionsOpen}
+        onClose={() => setIsOptionsOpen(false)}
+        settings={chatSettings}
+        onResetChatSettings={() => updateChatSettings({ provider: "pi-coding-agent", model: "", reasoning: "auto" })}
+      />
       {selection ? (
         <AnnotationDraftForm
           anchorRect={selection.anchorRect}

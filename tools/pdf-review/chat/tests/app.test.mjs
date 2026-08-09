@@ -68,14 +68,18 @@ test("chat capabilities keep visual input explicit and bounded", async (t) => {
       max_height: 1200,
       media_type: "image/webp",
     },
+    providers: [],
   });
 
   const enabled = await createApp({
     ...paths,
     chatHandler: async () => new Response("stream"),
     chatVisualInput: true,
+    chatCapabilities: { providers: [{ id: "pi-coding-agent", label: "Pi", models: [] }] },
   }).request("http://localhost/__chat-capabilities");
-  assert.equal((await enabled.json()).visual_input, true);
+  const enabledPayload = await enabled.json();
+  assert.equal(enabledPayload.visual_input, true);
+  assert.deepEqual(enabledPayload.providers, [{ id: "pi-coding-agent", label: "Pi", models: [] }]);
 });
 
 test("chat route delegates the untouched Web request to the portable handler", async (t) => {

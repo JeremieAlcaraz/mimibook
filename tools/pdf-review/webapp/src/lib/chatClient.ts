@@ -38,12 +38,36 @@ export type PdfReviewChatResource = {
 
 export type { ObservableChatSnapshot };
 
+export type PdfReviewChatSettings = {
+  provider: string;
+  model: string;
+  reasoning: "auto" | "minimal" | "low" | "medium" | "high" | "xhigh";
+};
+
+export type PdfReviewChatCapabilities = {
+  chat: boolean;
+  visual_input?: boolean;
+  providers: Array<{
+    id: string;
+    label: string;
+    models: Array<{ id: string; label: string; default?: boolean; reasoningEfforts?: Array<{ id: string; label: string }> }>;
+    capabilities: { tools: boolean; streaming: boolean; fork: boolean; resume: boolean };
+  }>;
+};
+
 export interface CreatePdfReviewChatOptions {
   api?: string;
   getResource: () => PdfReviewChatResource | Promise<PdfReviewChatResource>;
   onChange: (snapshot: ObservableChatSnapshot<UIMessage>) => void;
   onObserverError?: (error: unknown) => void;
   fetch?: typeof globalThis.fetch;
+  getSettings?: () => PdfReviewChatSettings | undefined;
+}
+
+export async function fetchPdfReviewChatCapabilities(api = "/__chat-capabilities"): Promise<PdfReviewChatCapabilities> {
+  const response = await fetch(api);
+  if (!response.ok) throw new Error(`Chat capabilities request failed (${response.status}).`);
+  return response.json() as Promise<PdfReviewChatCapabilities>;
 }
 
 export function createPdfReviewChat({
@@ -52,12 +76,26 @@ export function createPdfReviewChat({
   onChange,
   onObserverError,
   fetch,
+  getSettings,
 }: CreatePdfReviewChatOptions): ObservableChat<UIMessage> {
   return new ObservableChat({
     transport: createPortableChatTransport({
       api,
       resource: getResource,
       ...(fetch === undefined ? {} : { fetch }),
+      prepareRequest: async () => {
+        const settings = getSettings?.();
+        return settings
+          ? {
+              body: {},
+              headers: {
+                "x-pdf-review-provider": settings.provider,
+                "x-pdf-review-model": settings.model,
+                "x-pdf-review-reasoning": settings.reasoning,
+              },
+            }
+          : { body: {} };
+      },
     }),
     onChange,
     ...(onObserverError === undefined ? {} : { onObserverError }),

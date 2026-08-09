@@ -26,8 +26,10 @@ import { SparklesIcon } from "./ui/sparkles-icon";
 import { OverlayScrollArea } from "./ui/overlay-scroll-area";
 import { renderChatMarkdown } from "../lib/chatFormat";
 import type { ChatEntry } from "../lib/chatEntries";
+import type { PdfReviewChatCapabilities, PdfReviewChatSettings } from "../lib/chatClient";
 
 const SUBMIT_HINT = /Mac/.test(navigator.userAgent) ? "⌘↵" : "Ctrl+Enter";
+const DEFAULT_CHAT_SETTINGS: PdfReviewChatSettings = { provider: "pi-coding-agent", model: "", reasoning: "auto" };
 
 export interface DocumentAIChatPanelProps {
   entries: ChatEntry[];
@@ -36,6 +38,9 @@ export interface DocumentAIChatPanelProps {
   contextSummary: string;
   onAsk: (question: string) => void;
   onStop?: () => void;
+  capabilities?: PdfReviewChatCapabilities;
+  settings?: PdfReviewChatSettings;
+  onSettingsChange?: (settings: PdfReviewChatSettings) => void;
 }
 
 export function DocumentAIChatPanel({
@@ -44,7 +49,12 @@ export function DocumentAIChatPanel({
   contextSummary,
   onAsk,
   onStop,
+  capabilities,
+  settings,
+  onSettingsChange,
 }: DocumentAIChatPanelProps) {
+  const effectiveSettings = settings ?? DEFAULT_CHAT_SETTINGS;
+  const updateSettings = onSettingsChange ?? (() => undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState("");
   const latestResponseText = entries[entries.length - 1]?.responseText ?? "";
@@ -81,6 +91,12 @@ export function DocumentAIChatPanel({
       <p className="border-t border-border/50 px-3 py-1.5 text-[10px] text-muted-foreground">
         {contextSummary}
       </p>
+
+      <ChatControlBar
+        capabilities={capabilities}
+        settings={effectiveSettings}
+        onSettingsChange={updateSettings}
+      />
 
       <ChatInput
         value={input}
@@ -121,6 +137,69 @@ const ChatTurn = memo(function ChatTurn({ entry }: { entry: ChatEntry }) {
     </div>
   );
 });
+
+function ChatControlBar({
+  capabilities,
+  settings,
+  onSettingsChange,
+}: {
+  capabilities?: PdfReviewChatCapabilities;
+  settings: PdfReviewChatSettings;
+  onSettingsChange: (settings: PdfReviewChatSettings) => void;
+}) {
+  const provider = capabilities?.providers.find((item) => item.id === settings.provider)
+    ?? capabilities?.providers[0];
+  const models = provider?.models ?? [];
+  const model = models.find((item) => item.id === settings.model) ?? models.find((item) => item.default) ?? models[0];
+  const reasoningEfforts = model?.reasoningEfforts ?? [
+    { id: "auto", label: "Auto" },
+    { id: "low", label: "Low" },
+    { id: "medium", label: "Medium" },
+    { id: "high", label: "High" },
+  ];
+
+  return (
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-border/50 px-2 py-1.5 text-xs">
+      <select
+        aria-label="AI provider"
+        value={provider?.id ?? settings.provider}
+        onChange={(event) => {
+          const nextProvider = capabilities?.providers.find((item) => item.id === event.target.value);
+          const nextModel = nextProvider?.models.find((item) => item.default) ?? nextProvider?.models[0];
+          onSettingsChange({
+            ...settings,
+            provider: event.target.value,
+            model: nextModel?.id ?? "",
+            reasoning: "auto",
+          });
+        }}
+        className="max-w-24 truncate rounded-md bg-muted px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
+      >
+        {(capabilities?.providers ?? [{ id: settings.provider, label: settings.provider, models: [], capabilities: { tools: true, streaming: true, fork: false, resume: false } }]).map((item) => (
+          <option key={item.id} value={item.id}>{item.label}</option>
+        ))}
+      </select>
+      <select
+        aria-label="AI model"
+        value={model?.id ?? settings.model}
+        onChange={(event) => onSettingsChange({ ...settings, model: event.target.value })}
+        className="min-w-0 truncate rounded-md bg-muted px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
+      >
+        {(models.length ? models : [{ id: settings.model, label: settings.model || "Provider default" }]).map((item) => (
+          <option key={item.id} value={item.id}>{item.label}</option>
+        ))}
+      </select>
+      <select
+        aria-label="AI reasoning"
+        value={settings.reasoning}
+        onChange={(event) => onSettingsChange({ ...settings, reasoning: event.target.value as PdfReviewChatSettings["reasoning"] })}
+        className="max-w-24 truncate rounded-md bg-muted px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
+      >
+        {reasoningEfforts.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>
+    </div>
+  );
+}
 
 function ChatInput({
   value,

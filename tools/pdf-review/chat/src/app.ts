@@ -22,6 +22,7 @@ export interface GatewayOptions {
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
   chatHandler?: ChatHttpHandler;
   chatVisualInput?: boolean;
+  chatCapabilities?: { providers: unknown[] };
   reviewApi?: Hono;
   /**
    * Absolute path to the built Plannotator-style webapp (T14's `--ui webapp`
@@ -73,6 +74,7 @@ export function createApp(options: GatewayOptions): Hono {
         max_height: VISUAL_INPUT_LIMITS.maxHeight,
         media_type: VISUAL_INPUT_LIMITS.mediaType,
       },
+      providers: options.chatCapabilities?.providers ?? [],
     }),
   );
 

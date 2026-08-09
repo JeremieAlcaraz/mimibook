@@ -17,6 +17,7 @@
 import {
   createAgentSession,
   defineTool,
+  ModelRuntime,
   SessionManager,
   type AgentSessionEvent,
   type ToolDefinition,
@@ -138,16 +139,50 @@ export class PiCodingAgentProvider implements AIProvider<string> {
   };
 
   private readonly config: PiCodingAgentConfig;
+  private readonly modelRuntime: Promise<ModelRuntime>;
 
   constructor(config: PiCodingAgentConfig) {
     this.config = config;
+    this.modelRuntime = ModelRuntime.create({
+      ...(config.agentDir ? { authPath: `${config.agentDir}/auth.json`, modelsPath: `${config.agentDir}/models.json` } : {}),
+      refreshOnCreate: false,
+    });
+  }
+
+  async getModelCatalog(): Promise<ReadonlyArray<NonNullable<AIProvider<string>["models"]>[number]>> {
+    const runtime = await this.modelRuntime;
+    const models = (await runtime.getAvailable()).filter((model) => model.provider !== "openai-codex");
+    return models.map((model) => ({
+      id: `${model.provider}/${model.id}`,
+      label: `${model.name ?? model.id} (${model.provider})`,
+      default: `${model.provider}/${model.id}` === this.config.model || (this.config.model === undefined && model === models[0]),
+      reasoningEfforts: model.reasoning
+        ? [{ id: "auto", label: "Auto" }, ...["low", "medium", "high"].map((id) => ({ id, label: id.charAt(0).toUpperCase() + id.slice(1) }))]
+        : [{ id: "auto", label: "Auto" }],
+      defaultReasoningEffort: "medium",
+    }));
   }
 
   async createSession(options: CreateSessionOptions<string>): Promise<PiCodingAgentSession> {
     const cwd = options.cwd ?? this.config.cwd ?? process.cwd();
+    const runtime = await this.modelRuntime;
+    const requestedModel = options.model ?? this.config.model;
+    const separator = requestedModel?.indexOf("/") ?? -1;
+    const providerId = separator >= 0 ? requestedModel!.slice(0, separator) : undefined;
+    const modelId = separator >= 0 ? requestedModel!.slice(separator + 1) : undefined;
+    const selectedModel = requestedModel && providerId && modelId
+      ? runtime.getModel(providerId, modelId)
+      : (await runtime.getAvailable())[0];
+    if (requestedModel && !selectedModel) throw new Error(`Pi model is unavailable: ${requestedModel}`);
+    const thinkingLevel = options.reasoningEffort && options.reasoningEffort !== "auto"
+      ? options.reasoningEffort === "minimal" || options.reasoningEffort === "xhigh" ? "high" : options.reasoningEffort
+      : undefined;
     const { session } = await createAgentSession({
       cwd,
       ...(this.config.agentDir ? { agentDir: this.config.agentDir } : {}),
+      ...(selectedModel ? { model: selectedModel } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      modelRuntime: runtime,
       noTools: "builtin",
       tools: [...TOOL_NAMES],
       customTools: buildCustomTools(cwd),

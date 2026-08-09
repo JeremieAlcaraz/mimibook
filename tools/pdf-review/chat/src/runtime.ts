@@ -3,16 +3,18 @@ import { createChatHttpHandler, type ChatHttpHandler } from "@jeremie/chat-http"
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage, type UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 
+import { ClaudeAgentSDKProvider } from "./ai/providers/claude-agent-sdk.js";
+import { CodexSDKProvider } from "./ai/providers/codex-app-server.js";
 import { PiCodingAgentProvider, REBUILD_SUCCEEDED_PREFIX } from "./ai/providers/pi-coding-agent.js";
 import { writeSessionRecap } from "./ai/session-recap.js";
-import type { AIMessage, AIProvider } from "./ai/types.js";
+import type { AIMessage, AIProvider, AIProviderCapabilities } from "./ai/types.js";
 import {
   loadCanonicalReviewContext,
   pdfReviewResourceSchema,
   type PdfReviewContext,
   type PdfReviewResource,
 } from "./resources.js";
-import { validateVisualInput, visualContextSchema } from "./visual-context.js";
+import { VISUAL_INPUT_LIMITS, validateVisualInput, visualContextSchema } from "./visual-context.js";
 
 export type LocalReviewActor = { id: "local-reviewer" };
 
@@ -189,9 +191,16 @@ async function streamPiTurn(options: {
   systemPrompt: string;
   conversation: string;
   request: string;
+  model?: string;
+  reasoningEffort?: "auto" | "minimal" | "low" | "medium" | "high" | "xhigh";
   abortSignal: AbortSignal;
 }): Promise<Response> {
-  const session = await options.provider.createSession({ context: options.systemPrompt, cwd: options.repoRoot });
+  const session = await options.provider.createSession({
+    context: options.systemPrompt,
+    cwd: options.repoRoot,
+    ...(options.model ? { model: options.model } : {}),
+    ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
+  });
   if (options.abortSignal.aborted) session.abort();
   else options.abortSignal.addEventListener("abort", () => session.abort(), { once: true });
 
@@ -235,17 +244,75 @@ async function streamPiTurn(options: {
   return createUIMessageStreamResponse({ stream });
 }
 
+export type PdfReviewChatProviderMap = Readonly<Record<string, AIProvider<string>>>;
+
+export type PdfReviewChatCapabilities = {
+  chat: boolean;
+  visual_input: boolean;
+  visual_limits: typeof VISUAL_INPUT_LIMITS;
+  providers: Array<{
+    id: string;
+    label: string;
+    models: NonNullable<AIProvider<string>["models"]>;
+    capabilities: AIProviderCapabilities;
+  }>;
+};
+
+const PROVIDER_LABELS: Record<string, string> = {
+  "pi-coding-agent": "Pi",
+  "claude-agent-sdk": "Claude",
+  "codex-sdk": "Codex",
+};
+
+export async function describePdfReviewProviders(providers: PdfReviewChatProviderMap): Promise<PdfReviewChatCapabilities["providers"]> {
+  return Promise.all(Object.entries(providers).map(async ([id, provider]) => ({
+    id,
+    label: PROVIDER_LABELS[id] ?? id,
+    models: provider.getModelCatalog ? await provider.getModelCatalog() : provider.models ?? [],
+    capabilities: provider.capabilities,
+  })));
+}
+
+export function createDefaultPdfReviewProviders(repoRoot: string): PdfReviewChatProviderMap {
+  return {
+    "pi-coding-agent": new PiCodingAgentProvider({
+      type: "pi-coding-agent",
+      cwd: repoRoot,
+      model: process.env.PDF_REVIEW_PI_MODEL ?? "minimax/MiniMax-M3",
+    }),
+    "claude-agent-sdk": new ClaudeAgentSDKProvider({ type: "claude-agent-sdk", cwd: repoRoot }),
+    "codex-sdk": new CodexSDKProvider({
+      type: "codex-sdk",
+      cwd: repoRoot,
+      model: process.env.PDF_REVIEW_CODEX_MODEL ?? "gpt-5.6-sol",
+    }),
+  };
+}
+
 export function createPdfReviewChatHandler(options: {
   repoRoot: string;
   /** Injectable for tests; defaults to the real Pi provider. */
   provider?: AIProvider<string>;
+  providers?: PdfReviewChatProviderMap;
+  defaultProviderId?: string;
 }): ChatHttpHandler {
   const runtime = createPdfReviewRuntime(options.repoRoot);
-  const provider = options.provider ?? new PiCodingAgentProvider({ type: "pi-coding-agent" });
+  const providers: PdfReviewChatProviderMap = options.providers ?? { "pi-coding-agent": options.provider ?? new PiCodingAgentProvider({ type: "pi-coding-agent" }) };
+  const defaultProviderId = options.defaultProviderId ?? Object.keys(providers)[0] ?? "pi-coding-agent";
   return createChatHttpHandler({
     resourceSchema: pdfReviewResourceSchema,
     resolveActor: () => ({ id: "local-reviewer" as const }),
+    createMetadata: (request) => ({
+      provider: request.headers.get("x-pdf-review-provider") ?? undefined,
+      model: request.headers.get("x-pdf-review-model") ?? undefined,
+      reasoningEffort: request.headers.get("x-pdf-review-reasoning") ?? undefined,
+    }),
     execute: async ({ actor, resource, messages, abortSignal, metadata }) => {
+      const providerId = typeof metadata.provider === "string" ? metadata.provider : defaultProviderId;
+      const provider = providers[providerId];
+      if (!provider) throw new Error(`Unknown PDF Review provider: ${providerId}`);
+      const model = typeof metadata.model === "string" && metadata.model.length > 0 ? metadata.model : undefined;
+      const reasoningEffort = typeof metadata.reasoningEffort === "string" ? metadata.reasoningEffort as "auto" | "minimal" | "low" | "medium" | "high" | "xhigh" : undefined;
       validateVisualInput({
         messages,
         visualContext: resource.visualContext ?? { enabled: false, pages: [] },
@@ -268,6 +335,8 @@ export function createPdfReviewChatHandler(options: {
         systemPrompt: prepared.systemPrompt,
         conversation: renderConversation(prepared.messages),
         request: lastUserMessageText(prepared.messages),
+        ...(model ? { model } : {}),
+        ...(reasoningEffort ? { reasoningEffort } : {}),
         abortSignal,
       });
     },

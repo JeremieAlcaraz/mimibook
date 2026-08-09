@@ -51,6 +51,10 @@ export function mapCodexEvent(event: ThreadEvent, sessionId: string): AIMessage[
 
 export class CodexSDKProvider implements AIProvider<string> {
   readonly name = PROVIDER_NAME;
+  readonly models = [
+    { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", default: true, reasoningEfforts: [{ id: "auto", label: "Auto" }, { id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }] },
+    { id: "gpt-5.6-terra", label: "GPT-5.6 Terra", reasoningEfforts: [{ id: "auto", label: "Auto" }, { id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }] },
+  ];
   readonly capabilities: AIProviderCapabilities = {
     fork: false,
     resume: false,

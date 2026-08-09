@@ -11,11 +11,13 @@ import {
   createPdfReviewChat,
   type ObservableChatSnapshot,
   type PdfReviewChatResource,
+  type PdfReviewChatSettings,
 } from "../lib/chatClient";
 
 export interface UseChatOptions {
   api?: string;
   getResource: () => PdfReviewChatResource | Promise<PdfReviewChatResource>;
+  getSettings?: () => PdfReviewChatSettings;
 }
 
 export interface UseChatResult {
@@ -32,9 +34,11 @@ const INITIAL_SNAPSHOT: ObservableChatSnapshot<UIMessage> = {
   messages: [],
 };
 
-export function useChat({ api, getResource }: UseChatOptions): UseChatResult {
+export function useChat({ api, getResource, getSettings }: UseChatOptions): UseChatResult {
   const getResourceRef = useRef(getResource);
   getResourceRef.current = getResource;
+  const getSettingsRef = useRef(getSettings);
+  getSettingsRef.current = getSettings;
 
   const [snapshot, setSnapshot] = useState<ObservableChatSnapshot<UIMessage>>(INITIAL_SNAPSHOT);
 
@@ -43,6 +47,7 @@ export function useChat({ api, getResource }: UseChatOptions): UseChatResult {
       createPdfReviewChat({
         api,
         getResource: () => getResourceRef.current(),
+        getSettings: () => getSettingsRef.current?.(),
         onChange: setSnapshot,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- getResource intentionally excluded: read via getResourceRef so a new inline callback each render doesn't recreate the chat client (and its message history) from scratch.

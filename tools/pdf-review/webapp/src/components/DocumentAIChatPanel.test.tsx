@@ -15,6 +15,33 @@ function entry(overrides: Partial<ChatEntry> = {}): ChatEntry {
 }
 
 describe("DocumentAIChatPanel", () => {
+  it("renders provider, model, and reasoning controls and persists changes", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <DocumentAIChatPanel
+        entries={[]}
+        isStreaming={false}
+        contextSummary=""
+        onAsk={vi.fn()}
+        settings={{ provider: "pi-coding-agent", model: "minimax/MiniMax-M3", reasoning: "auto" }}
+        onSettingsChange={onSettingsChange}
+        capabilities={{
+          chat: true,
+          visual_input: false,
+          providers: [{
+            id: "pi-coding-agent",
+            label: "Pi",
+            models: [{ id: "minimax/MiniMax-M3", label: "MiniMax M3", default: true, reasoningEfforts: [{ id: "auto", label: "Auto" }, { id: "high", label: "High" }] }],
+            capabilities: { tools: true, streaming: true, fork: false, resume: false },
+          }],
+        }}
+      />,
+    );
+    await user.selectOptions(screen.getByRole("combobox", { name: "AI reasoning" }), "high");
+    expect(onSettingsChange).toHaveBeenCalledWith({ provider: "pi-coding-agent", model: "minimax/MiniMax-M3", reasoning: "high" });
+  });
+
   it("shows the empty state with no entries", () => {
     render(
       <DocumentAIChatPanel entries={[]} isStreaming={false} contextSummary="Waiting…" onAsk={vi.fn()} />,

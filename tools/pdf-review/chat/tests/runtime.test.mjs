@@ -55,6 +55,33 @@ test("review runtime builds an honest agentic system prompt (no more 'no tools' 
   assert.match(prepared.systemPrompt, new RegExp(TEST_SOURCE_BLOCK_ID));
 });
 
+test("chat controls select provider, model, and reasoning per request", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const pi = fakeProvider([{ type: "text_delta", delta: "Pi" }]);
+  const codex = fakeProvider([{ type: "text_delta", delta: "Codex" }]);
+  const handler = createPdfReviewChatHandler({
+    repoRoot,
+    providers: { pi, codex },
+    defaultProviderId: "pi",
+  });
+  const response = await handler(new Request("http://localhost/__chat", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-pdf-review-provider": "codex",
+      "x-pdf-review-model": "gpt-5.6-sol",
+      "x-pdf-review-reasoning": "high",
+    },
+    body: JSON.stringify(requestBody()),
+  }));
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.equal(pi.sessions.length, 0);
+  assert.equal(codex.sessions.length, 1);
+  assert.equal(codex.sessions[0].options.model, "gpt-5.6-sol");
+  assert.equal(codex.sessions[0].options.reasoningEffort, "high");
+});
+
 test("end-to-end: a question streams text, then an edit_file + rebuild round trip, then finishes", async (t) => {
   const repoRoot = await createReviewRepo(t);
   const provider = fakeProvider([
