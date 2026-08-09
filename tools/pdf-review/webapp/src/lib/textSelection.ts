@@ -51,11 +51,15 @@ function mergeSelectionRects(rects: DOMRect[]): DOMRect[] {
       const right = Math.max(previous.right, rect.right);
       const bottom = Math.max(previous.bottom, rect.bottom);
       merged[merged.length - 1] = {
-        ...previous,
+        x: previous.left,
+        y: previous.top,
+        left: previous.left,
+        top: previous.top,
         right,
         bottom,
         width: right - previous.left,
         height: bottom - previous.top,
+        toJSON: () => ({}),
       } as DOMRect;
     } else {
       merged.push(rect);

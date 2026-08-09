@@ -134,12 +134,17 @@ export function PdfViewer({
       savedOverlay.replaceChildren();
       for (const pageSelection of savedPagesByNumber.get(pageNumber) ?? []) {
         for (const rect of pageSelection.rects) {
+          const x = Number(rect.x ?? (rect as unknown as DOMRect).left);
+          const y = Number(rect.y ?? (rect as unknown as DOMRect).top);
+          const width = Number(rect.width);
+          const height = Number(rect.height);
+          if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
           const highlight = document.createElement("div");
           highlight.className = "annotation-selection-overlay__rect";
-          highlight.style.left = `${rect.x}px`;
-          highlight.style.top = `${rect.y}px`;
-          highlight.style.width = `${rect.width}px`;
-          highlight.style.height = `${rect.height}px`;
+          highlight.style.left = `${x}px`;
+          highlight.style.top = `${y}px`;
+          highlight.style.width = `${width}px`;
+          highlight.style.height = `${height}px`;
           savedOverlay.appendChild(highlight);
         }
       }
@@ -164,12 +169,17 @@ export function PdfViewer({
       const scaleY = capturedSize?.height ? currentHeight / capturedSize.height : 1;
 
       for (const rect of pageSelection.rects) {
+        const x = Number(rect.x ?? (rect as unknown as DOMRect).left);
+        const y = Number(rect.y ?? (rect as unknown as DOMRect).top);
+        const width = Number(rect.width);
+        const height = Number(rect.height);
+        if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
         const highlight = document.createElement("div");
         highlight.className = "selection-overlay__rect";
-        highlight.style.left = `${rect.x * scaleX}px`;
-        highlight.style.top = `${rect.y * scaleY}px`;
-        highlight.style.width = `${rect.width * scaleX}px`;
-        highlight.style.height = `${rect.height * scaleY}px`;
+        highlight.style.left = `${x * scaleX}px`;
+        highlight.style.top = `${y * scaleY}px`;
+        highlight.style.width = `${width * scaleX}px`;
+        highlight.style.height = `${height * scaleY}px`;
         overlay.appendChild(highlight);
       }
     }
