@@ -34,6 +34,78 @@ function rectIntersectsPage(rect: DOMRect, pageRect: DOMRect): boolean {
   );
 }
 
+function mergeSelectionRects(rects: DOMRect[]): DOMRect[] {
+  const sorted = [...rects].sort((a, b) => {
+    const byTop = a.top - b.top;
+    return Math.abs(byTop) > 1.5 ? byTop : a.left - b.left;
+  });
+  const merged: DOMRect[] = [];
+  for (const rect of sorted) {
+    const previous = merged.at(-1);
+    if (
+      previous &&
+      Math.abs(previous.top - rect.top) <= 1.5 &&
+      Math.abs(previous.height - rect.height) <= 2 &&
+      rect.left <= previous.right + 2.5
+    ) {
+      const right = Math.max(previous.right, rect.right);
+      const bottom = Math.max(previous.bottom, rect.bottom);
+      merged[merged.length - 1] = {
+        ...previous,
+        right,
+        bottom,
+        width: right - previous.left,
+        height: bottom - previous.top,
+      } as DOMRect;
+    } else {
+      merged.push(rect);
+    }
+  }
+  return merged;
+}
+
+/**
+ * PDF.js text spans can make a broad Range rectangle include trailing line
+ * space. Measuring the selected text node one character at a time gives us
+ * the tight glyph run bounds that the persistent overlay needs. The fallback
+ * preserves the jsdom/older-browser contract and handles non-text selections.
+ */
+function getPreciseSelectionRects(range: Range): DOMRect[] {
+  const fallback = [...range.getClientRects()];
+  if (typeof document === "undefined" || typeof NodeFilter === "undefined") return fallback;
+  if (typeof range.cloneRange !== "function" || typeof range.intersectsNode !== "function") return fallback;
+
+  const root = range.commonAncestorContainer;
+  const textNodes: Text[] = [];
+  if (root.nodeType === Node.TEXT_NODE) textNodes.push(root as Text);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    textNodes.push(node as Text);
+    node = walker.nextNode();
+  }
+
+  const precise: DOMRect[] = [];
+  for (const textNode of textNodes) {
+    const text = textNode.textContent ?? "";
+    if (!text || !range.intersectsNode(textNode)) continue;
+    const start = range.startContainer === textNode ? range.startOffset : 0;
+    const end = range.endContainer === textNode ? range.endOffset : text.length;
+    if (end <= start) continue;
+
+    for (let offset = start; offset < end; offset += 1) {
+      const characterRange = document.createRange();
+      characterRange.setStart(textNode, offset);
+      characterRange.setEnd(textNode, offset + 1);
+      for (const rect of characterRange.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) precise.push(rect);
+      }
+    }
+  }
+
+  return precise.length > 0 ? mergeSelectionRects(precise) : fallback;
+}
+
 /**
  * Computes the same shape the legacy viewer's `getSelectionMeta()` does:
  * which `.page-wrap` pages the selection covers, and the selection's
@@ -44,7 +116,7 @@ export function getSelectionMeta(selection: Selection | null): SelectionMeta | n
   if (!selection || selection.rangeCount === 0 || selection.toString().trim() === "") return null;
 
   const range = selection.getRangeAt(0);
-  const rects = [...range.getClientRects()];
+  const rects = getPreciseSelectionRects(range);
   const pageWraps = [...document.querySelectorAll<HTMLElement>(".page-wrap")];
 
   const pages = pageWraps
@@ -61,12 +133,18 @@ export function getSelectionMeta(selection: Selection | null): SelectionMeta | n
     const rectsForPage = rects
       .filter((rect) => rectIntersectsPage(rect, pageRect))
       .slice(0, 24)
-      .map((rect) => ({
-        x: Number(Math.max(0, rect.left - pageRect.left).toFixed(1)),
-        y: Number(Math.max(0, rect.top - pageRect.top).toFixed(1)),
-        width: Number(Math.min(rect.width, pageRect.width).toFixed(1)),
-        height: Number(Math.min(rect.height, pageRect.height).toFixed(1)),
-      }));
+      .map((rect) => {
+        const left = Math.max(rect.left, pageRect.left);
+        const top = Math.max(rect.top, pageRect.top);
+        const right = Math.min(rect.right, pageRect.right);
+        const bottom = Math.min(rect.bottom, pageRect.bottom);
+        return {
+          x: Number(Math.max(0, left - pageRect.left).toFixed(1)),
+          y: Number(Math.max(0, top - pageRect.top).toFixed(1)),
+          width: Number(Math.max(0, right - left).toFixed(1)),
+          height: Number(Math.max(0, bottom - top).toFixed(1)),
+        };
+      });
     if (rectsForPage.length) pageRects.push({ page: pageNumber, rects: rectsForPage });
   }
 
