@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { serve } from "@hono/node-server";
-import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
-
 import { createApp } from "../dist/server/app.js";
 import { createPdfReviewChatHandler } from "../dist/server/runtime.js";
 
@@ -32,25 +30,33 @@ await writeFile(join(publicRoot, "source-map.json"), JSON.stringify({
   }],
 }));
 
-const usage = {
-  inputTokens: { total: 12, noCache: 12, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 4, text: 4, reasoning: 0 },
+const provider = {
+  name: "cutover-smoke-provider",
+  capabilities: { fork: false, resume: false, streaming: true, tools: true },
+  sessions: [],
+  prompts: [],
+  async createSession(options) {
+    const session = {
+      id: "cutover-smoke-session",
+      parentSessionId: null,
+      isActive: false,
+      abort() {},
+      async *query(prompt) {
+        provider.prompts.push(prompt);
+        yield { type: "text_delta", delta: "Réponse de cutover contextuelle." };
+      },
+    };
+    provider.sessions.push({ options, session });
+    return session;
+  },
+  async forkSession() { throw new Error("not supported by cutover smoke provider"); },
+  async resumeSession() { throw new Error("not supported by cutover smoke provider"); },
+  dispose() {},
 };
-const model = new MockLanguageModelV3({
-  doStream: async () => ({
-    stream: simulateReadableStream({ chunks: [
-      { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "answer" },
-      { type: "text-delta", id: "answer", delta: "Réponse de cutover contextuelle." },
-      { type: "text-end", id: "answer" },
-      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
-    ] }),
-  }),
-});
 const app = createApp({
   repoRoot: fixtureRoot,
   toolRoot,
-  chatHandler: createPdfReviewChatHandler({ repoRoot: fixtureRoot, model }),
+  chatHandler: createPdfReviewChatHandler({ repoRoot: fixtureRoot, provider }),
   runWorker: async () => ({
     returncode: 0,
     stdout: JSON.stringify({ status: "ok", pdf: "public/book.pdf", source_map: "public/source-map.json" }),
@@ -90,12 +96,12 @@ try {
   assert.equal(chat.status, 200);
   assert.match(stream, /Réponse de cutover contextuelle/);
   assert.equal(chat.headers.get("x-request-id"), "cutover-smoke");
-  assert.equal(model.doStreamCalls.length, 1);
-  assert.equal(model.doStreamCalls[0].tools, undefined);
-  const providerPrompt = JSON.stringify(model.doStreamCalls[0].prompt);
-  assert.match(providerPrompt, /Le contexte Markdown canonique du cutover/);
-  assert.match(providerPrompt, /current_phase: review/);
-  assert.match(providerPrompt, new RegExp(injectFailure ? "bloc-volontairement-absent" : sourceId));
+  assert.equal(provider.sessions.length, 1);
+  assert.equal(provider.prompts.length, 1);
+  const providerContext = provider.sessions[0].options.context;
+  assert.match(providerContext, /Le contexte Markdown canonique du cutover/);
+  assert.match(providerContext, /current_phase: review/);
+  assert.match(providerContext, new RegExp(injectFailure ? "bloc-volontairement-absent" : sourceId));
 
   const unknown = await fetch(`${base}/__chat`, {
     method: "POST",
@@ -107,7 +113,7 @@ try {
   });
   assert.equal(unknown.status, 404);
   assert.equal((await unknown.json()).error.code, "resource_not_found");
-  assert.equal(model.doStreamCalls.length, 1);
+  assert.equal(provider.sessions.length, 1);
 
   const rebuild = await fetch(`${base}/__rebuild`, { method: "POST" });
   assert.equal(rebuild.status, 200);

@@ -45,15 +45,16 @@ pdf-review-chat-smoke:
 pdf-review-hono-smoke:
 	pnpm --dir tools/pdf-review/chat build
 	python3 tools/pdf-review/scripts/hono_gateway_smoke_check.py
-	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono
-	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server python
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono --ui legacy
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono --ui webapp
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server python --ui legacy
 	node tools/pdf-review/chat/scripts/cutover-smoke.mjs
 
 pdf-review-chat-dev:
 	pnpm --dir tools/pdf-review/chat dev
 
-# Isolated Plannotator-style webapp workspace (epic #87). Not yet wired into
-# the launcher; use pdf-review-webapp-dev to preview it standalone.
+# Isolated Plannotator-style webapp workspace (epic #87), built by the
+# launcher when the webapp UI is selected.
 pdf-review-webapp-install:
 	pnpm --dir tools/pdf-review/webapp install --frozen-lockfile
 

@@ -38,6 +38,8 @@ jobs:
           rm -rf tools/pdf-review/chat/node_modules "$store_dir"
           pnpm --dir tools/pdf-review/chat install --frozen-lockfile --store-dir "$store_dir"
           pnpm --dir tools/pdf-review/chat check
+          pnpm --dir tools/pdf-review/webapp install --frozen-lockfile --store-dir "$store_dir"
+          pnpm --dir tools/pdf-review/webapp check
       - name: Format check
         run: cargo fmt -- --check
       - name: Build
