@@ -14,13 +14,23 @@ From the repository root:
 just pdf-review
 ```
 
-Hono is the validated default. The equivalent explicit command is `just pdf-review-hono`. This supported Chat path builds the canonical reader PDF and source map, installs the isolated public-read pnpm workspace on first use, builds the browser client and Hono server, loads the root `.env` only into Node, waits for `GET /__health`, and only then opens the viewer. It reuses `OPENAI_API_KEY` directly through `@ai-sdk/openai`; optional `OPENAI_MODEL` defaults to `gpt-4.1-mini` (see the tracked `.env.example`). `Ctrl-C` or `SIGTERM` stops the complete process tree.
+Hono is the validated default. The equivalent explicit command is `just pdf-review-hono`. This supported path builds the canonical reader PDF and source map, installs the isolated pnpm workspaces on first use, builds the webapp, browser client, and Hono server, waits for `GET /__health`, and only then opens the webapp at `/`. `Ctrl-C` or `SIGTERM` stops the complete process tree.
 
-The Python server remains available as the documented rollback:
+The Hono gateway uses the Pi coding-agent SDK by default. It reuses the providers and credentials already configured for the local Pi installation (`~/.pi/agent`); no OpenAI key is required for the normal Pi path. The project-local default is `minimax/MiniMax-M3` (override with `PDF_REVIEW_PI_MODEL` without changing `~/.pi/agent`), and Codex defaults to `gpt-5.6-sol`. Set `PDF_REVIEW_CHAT_ENABLED=false` to test the disabled-chat boundary. The agentic runtime is intentionally text-only for now: visual-context requests are rejected until Pi image input is wired through explicitly.
+
+The legacy viewer remains available as an explicit rollback:
+
+```bash
+just pdf-review-legacy
+```
+
+The Python server remains available as the documented server rollback:
 
 ```bash
 just pdf-review-python
 ```
+
+`just pdf-review-legacy` keeps the Hono/Review Core gateway but serves the vanilla viewer. `just pdf-review-python` bypasses Node and serves the legacy viewer through the Python fallback.
 
 To review a specific existing PDF, choose the server explicitly:
 
@@ -54,9 +64,20 @@ just pdf-review-contracts
 
 Hono passed the equivalent contracts and complete review smoke suite before becoming the launcher default. The Python reference remains covered as the rollback baseline.
 
+## Architecture
+
+The supported path has four layers:
+
+1. `scripts/launch.py` prepares the reader PDF/source map, builds ignored runtime assets, selects `webapp` or `legacy`, waits for readiness, and owns process cleanup.
+2. `webapp/` is the React/Vite/Tailwind Plannotator-style front. It renders the PDF, source sidebar, Annotation panel, Review Core session controls, and Chat panel.
+3. `chat/` is the isolated Node/TypeScript Hono gateway. It serves the webapp at `/`, legacy assets at `/public/*`, the typed Review Core API at `/__review/*`, health/build routes, and `/__chat`.
+4. The Pi coding-agent SDK handles chat requests with the scoped `read_file`, `edit_file`, `rebuild`, `git_log`, and `git_diff` tools. Manuscript edits and rebuilds remain explicit user-requested actions.
+
+The supported default is `webapp` + Hono + Pi. The supported rollback is `legacy` + Hono; the Python server is an additional server-level fallback.
+
 ## Isolated Node chat workspace
 
-The contextual chat epic uses a standalone pnpm/TypeScript workspace under [`chat/`](chat/). It builds a framework-neutral browser bundle and Hono server while keeping Node entirely optional for the explicit Python fallback.
+The contextual chat epic uses a standalone pnpm/TypeScript workspace under [`chat/`](chat/). It builds the browser bundle and Hono server while keeping Node entirely optional for the explicit Python fallback.
 
 Registry authentication, exact dependency pins, commands, outputs, and isolation guarantees are documented in [`chat/README.md`](chat/README.md). Common commands from the repository root are:
 
@@ -70,7 +91,7 @@ just pdf-review-hono-smoke
 
 `tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials and is loaded lazily when the Chat tab opens.
 
-The Hono gateway provides static `/public/*`, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, and the separately configured `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown. Hono is the default; `just pdf-review-python` is the rollback.
+The Hono gateway provides `/`, static `/assets/*` for the webapp, static `/public/*` for legacy assets, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, typed `/__review/*`, and `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown.
 
 ## Review Core data contract
 
@@ -84,11 +105,13 @@ The viewer now creates, selects, closes, and resumes versioned Review Core sessi
 
 The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path.
 
-The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that will accompany the next message, streams responses through the framework-neutral browser client, and provides Stop plus safe unavailable/error states. The ignored `public/chat-client.js` bundle is loaded only when Chat is opened; if it has not been built, Annotation remains fully usable.
+The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that accompany the next message, streams Pi responses through the browser client, and provides Stop plus safe unavailable/error states. The ignored `public/chat-client.js` bundle is loaded only when Chat is opened; if it has not been built, Annotation remains fully usable.
 
-A completed assistant answer can be turned into an annotation draft with **Transformer en annotation**. The viewer restores the selection, source match, and reliability context captured when the question was sent, even if the reviewer has since scrolled or cleared the browser selection. Existing annotation text must be explicitly replaced, and conversion only prefills the Annotation form: it never appends to local storage or the export until the reviewer clicks **Save annotation**.
+The Pi runtime can explicitly read files, edit only the allowed manuscript/publication paths, rebuild the PDF, and inspect scoped Git history/diffs. It cannot run arbitrary shell commands or touch unrelated files. Every edit/rebuild remains subject to an explicit user request and human validation.
 
-Visual page context is optional and one-shot. **Inclure un aperçu visuel pour cette question** is off by default; the viewer only suggests it for likely layout questions or uncertain text mappings. When enabled, it generates at send time a single WebP preview of the visible page, capped at 900×1200 and 200 KB, displays what will be sent, and removes the file from chat history after that request so later turns cannot resend it. The server independently verifies the WebP signature, dimensions, byte size, latest-message placement, metadata, and explicit opt-in before the model is called. Set `PDF_REVIEW_VISUAL_INPUT=false` for a text-only model; Annotation and text Chat remain available.
+Chat answers are not automatically converted into annotations in the current cutover. T13's chat-to-annotation conversion and visual one-shot context remain deferred pending real-world usage feedback.
+
+The annotation/export pipeline can preserve bounded visual evidence, but the current Pi chat runtime does not forward images to the agent. Visual-context support is therefore an explicit deferred capability, not something the manual golden path should rely on.
 
 ## Annotation export package
 
@@ -134,6 +157,34 @@ just pdf-review-archive-session <session-id> <slug>
 ```
 
 The durable JSON, Markdown report, and bounded WebP assets are written under `book/editorial/review-sessions/`. SQLite remains operational state. See [`docs/review-core-archive.md`](docs/review-core-archive.md).
+
+## Manual golden path
+
+Use this sequence for the first real end-to-end review. It deliberately uses Pi's existing local authentication and does not require pasting an API key.
+
+```bash
+# From the repository root
+just pdf-review
+```
+
+1. Wait for the webapp to open at `http://127.0.0.1:8765/`.
+2. Confirm the PDF is visible, the left source sidebar opens, and the right Annotation panel opens/closes.
+3. Select a short sentence in the PDF. Confirm the annotation draft popover contains the selected quote and source context.
+4. Save the annotation. Switch to Chat and back; confirm the annotation/draft state is preserved.
+5. In Chat, ask a read-only question about the visible passage. Confirm Pi streams an answer and the page/source context is shown.
+6. Ask Pi to edit a clearly identified manuscript passage only when you explicitly want a real edit. Confirm the proposed tool activity, inspect the diff, and confirm the PDF rebuild result.
+7. Switch or create a Review Core session, confirm the annotation count, close it, then resume it.
+8. Click **Rebuild PDF** and confirm the viewer reloads with the updated PDF.
+9. Stop with `Ctrl-C`; confirm no launcher process remains.
+
+Rollback checks, if needed:
+
+```bash
+just pdf-review-legacy   # Hono + legacy viewer
+just pdf-review-python   # Python server + legacy viewer
+```
+
+Do not treat the automated smoke suite as a substitute for this manual pass: smoke tests use fixtures/mocked providers for deterministic CI, while this runbook validates the real browser, Pi installation, provider, and review workflow.
 
 ## Smoke checks
 

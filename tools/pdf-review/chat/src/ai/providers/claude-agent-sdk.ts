@@ -128,6 +128,7 @@ export function buildClaudeTools(repoRoot: string, push: PushEvent) {
 
 export class ClaudeAgentSDKProvider implements AIProvider<string> {
   readonly name = PROVIDER_NAME;
+  readonly models = [{ id: "", label: "Provider default", default: true }];
   readonly capabilities: AIProviderCapabilities = {
     fork: false,
     resume: false,
@@ -143,7 +144,10 @@ export class ClaudeAgentSDKProvider implements AIProvider<string> {
 
   async createSession(options: CreateSessionOptions<string>): Promise<ClaudeAgentSDKSession> {
     const cwd = options.cwd ?? this.config.cwd ?? process.cwd();
-    return new ClaudeAgentSDKSession(cwd, options.context, this.config);
+    return new ClaudeAgentSDKSession(cwd, options.context, {
+      ...this.config,
+      ...(options.model === undefined ? {} : { model: options.model }),
+    });
   }
 
   async forkSession(): Promise<never> {

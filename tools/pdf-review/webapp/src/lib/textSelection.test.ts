@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { getSelectionMeta } from "./textSelection";
+
+function rect(overrides: Partial<DOMRect>): DOMRect {
+  const left = overrides.left ?? 0;
+  const top = overrides.top ?? 0;
+  const right = overrides.right ?? 0;
+  const bottom = overrides.bottom ?? 0;
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+    toJSON: () => ({}),
+    ...overrides,
+  } as DOMRect;
+}
+
+function mountPage(pageNumber: number, pageRect: DOMRect): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "page-wrap";
+  el.dataset.pageNumber = String(pageNumber);
+  el.getBoundingClientRect = () => pageRect;
+  document.body.appendChild(el);
+  return el;
+}
+
+function fakeSelection(text: string, rects: DOMRect[]): Selection {
+  return {
+    rangeCount: text ? 1 : 0,
+    toString: () => text,
+    getRangeAt: () => ({ getClientRects: () => rects }) as unknown as Range,
+  } as unknown as Selection;
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("getSelectionMeta", () => {
+  it("returns null for a collapsed/empty selection", () => {
+    expect(getSelectionMeta(null)).toBeNull();
+    expect(getSelectionMeta(fakeSelection("", []))).toBeNull();
+    expect(getSelectionMeta(fakeSelection("   ", []))).toBeNull();
+  });
+
+  it("resolves a single-page selection to its page and page-relative rects", () => {
+    mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    mountPage(2, rect({ left: 0, top: 820, right: 600, bottom: 1620 }));
+
+    const selectionRect = rect({ left: 20, top: 30, right: 220, bottom: 50, width: 200, height: 20 });
+    const meta = getSelectionMeta(fakeSelection("hello world", [selectionRect]));
+
+    expect(meta).not.toBeNull();
+    expect(meta?.pages).toEqual([1]);
+    expect(meta?.page_start).toBe(1);
+    expect(meta?.page_end).toBe(1);
+    expect(meta?.page_count).toBe(1);
+    expect(meta?.char_count).toBe("hello world".length);
+    expect(meta?.rects).toEqual([
+      { page: 1, rects: [{ x: 20, y: 30, width: 200, height: 20 }] },
+    ]);
+  });
+
+  it("resolves a selection spanning two pages, with rects grouped per page", () => {
+    mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    mountPage(2, rect({ left: 0, top: 820, right: 600, bottom: 1620 }));
+
+    const onPage1 = rect({ left: 20, top: 780, right: 220, bottom: 800, width: 200, height: 20 });
+    const onPage2 = rect({ left: 20, top: 820, right: 150, bottom: 840, width: 130, height: 20 });
+    const meta = getSelectionMeta(fakeSelection("across pages", [onPage1, onPage2]));
+
+    expect(meta?.pages).toEqual([1, 2]);
+    expect(meta?.page_start).toBe(1);
+    expect(meta?.page_end).toBe(2);
+    expect(meta?.page_count).toBe(2);
+    expect(meta?.rects).toHaveLength(2);
+    expect(meta?.rects.find((r) => r.page === 1)?.rects).toEqual([
+      { x: 20, y: 780, width: 200, height: 20 },
+    ]);
+    expect(meta?.rects.find((r) => r.page === 2)?.rects).toEqual([
+      { x: 20, y: 0, width: 130, height: 20 },
+    ]);
+  });
+
+  it("ignores zero-size rects (e.g. line-wrap artifacts from getClientRects)", () => {
+    mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+
+    const real = rect({ left: 20, top: 30, right: 220, bottom: 50, width: 200, height: 20 });
+    const zero = rect({ left: 20, top: 50, right: 20, bottom: 50, width: 0, height: 0 });
+    const meta = getSelectionMeta(fakeSelection("text", [real, zero]));
+
+    expect(meta?.rects[0]?.rects).toHaveLength(1);
+  });
+
+  it("returns an empty pages array when the selection doesn't overlap any page", () => {
+    mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+
+    const offPage = rect({ left: 20, top: 900, right: 220, bottom: 920, width: 200, height: 20 });
+    const meta = getSelectionMeta(fakeSelection("text", [offPage]));
+
+    expect(meta?.pages).toEqual([]);
+    expect(meta?.page_start).toBeNull();
+    expect(meta?.page_end).toBeNull();
+    expect(meta?.rects).toEqual([]);
+  });
+});

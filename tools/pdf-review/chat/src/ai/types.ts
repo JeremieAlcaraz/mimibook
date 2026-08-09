@@ -174,7 +174,7 @@ export interface CreateSessionOptions<Context = unknown> {
    * Reasoning effort level (Codex only).
    * Controls how much thinking the model does before responding.
    */
-  reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh";
+  reasoningEffort?: "auto" | "minimal" | "low" | "medium" | "high" | "xhigh";
 }
 
 /**
@@ -205,6 +205,8 @@ export interface AIProvider<Context = unknown> {
     /** The model's default reasoning effort. */
     defaultReasoningEffort?: string;
   }>;
+  /** Optional async catalog for providers whose models come from local auth/config. */
+  getModelCatalog?(): Promise<ReadonlyArray<NonNullable<AIProvider<Context>["models"]>[number]>>;
 
   /**
    * Create a fresh session (no parent history).

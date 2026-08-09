@@ -45,6 +45,65 @@ class LaunchContractTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             launch.parse_args(["--port", "0"])
 
+    def test_webapp_is_default_and_legacy_remains_explicit_rollback(self) -> None:
+        self.assertEqual(launch.parse_args([]).ui, "webapp")
+        self.assertEqual(launch.parse_args(["--ui", "legacy"]).ui, "legacy")
+
+    def test_ui_webapp_requires_the_hono_server(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            launch.parse_args(["--server", "python", "--ui", "webapp"])
+        # Explicit legacy alongside the Python fallback stays valid.
+        self.assertEqual(launch.parse_args(["--server", "python", "--ui", "legacy"]).ui, "legacy")
+
+    def test_server_command_passes_the_ui_mode_to_the_hono_gateway(self) -> None:
+        _, webapp_env = launch.server_command("hono", "127.0.0.1", 8765, "webapp")
+        self.assertEqual(webapp_env["PDF_REVIEW_UI"], "webapp")
+        _, legacy_env = launch.server_command("hono", "127.0.0.1", 8765, "legacy")
+        self.assertEqual(legacy_env["PDF_REVIEW_UI"], "legacy")
+        # Defaults to legacy when the caller doesn't pass a ui mode explicitly.
+        _, default_env = launch.server_command("hono", "127.0.0.1", 8765)
+        self.assertEqual(default_env["PDF_REVIEW_UI"], "legacy")
+
+    def test_webapp_workspace_installs_when_needed_and_builds_expected_assets(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="pdf-review-launch-webapp-") as directory:
+            root = Path(directory)
+            node_modules = root / "node_modules"
+            index = root / "public-webapp" / "index.html"
+            commands: list[list[str]] = []
+
+            def completed(command: list[str], _label: str, env: dict[str, str]) -> None:
+                self.assertEqual(env["NPM_CONFIG_USERCONFIG"], "/dev/null")
+                commands.append(command)
+                if command[-1] == "--frozen-lockfile":
+                    node_modules.mkdir(parents=True)
+                if command[-1] == "build":
+                    index.parent.mkdir(parents=True)
+                    index.write_text("<!doctype html>", encoding="utf-8")
+
+            with (
+                mock.patch.multiple(launch, WEBAPP_NODE_MODULES=node_modules, WEBAPP_INDEX=index),
+                mock.patch.object(launch, "run_checked", side_effect=completed),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                launch.ensure_webapp_workspace()
+
+            self.assertEqual(commands[0][-2:], ["install", "--frozen-lockfile"])
+            self.assertEqual(commands[1][-1], "build")
+
+    def test_webapp_workspace_reports_a_missing_build_output_clearly(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="pdf-review-launch-webapp-missing-") as directory:
+            root = Path(directory)
+            index = root / "public-webapp" / "index.html"
+            node_modules = root / "node_modules"
+            node_modules.mkdir(parents=True)
+            with (
+                mock.patch.multiple(launch, WEBAPP_NODE_MODULES=node_modules, WEBAPP_INDEX=index),
+                mock.patch.object(launch, "run_checked"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaisesRegex(launch.LaunchError, "Webapp build did not produce"):
+                    launch.ensure_webapp_workspace()
+
     def test_hono_workspace_reports_missing_tools_without_touching_python_fallback(self) -> None:
         with mock.patch.object(launch.shutil, "which", return_value=None):
             with self.assertRaisesRegex(launch.LaunchError, "Node.js 22.14.0 or newer is required"):
@@ -126,8 +185,10 @@ class LaunchContractTest(unittest.TestCase):
             mock.patch.object(launch, "ensure_port_available"),
             mock.patch.object(launch, "prepare_assets", return_value={"mode": "fixture"}),
             mock.patch.object(launch, "ensure_hono_workspace"),
+            mock.patch.object(launch, "ensure_webapp_workspace"),
             mock.patch.object(launch, "CHAT_BUNDLE", Path(__file__)),
             mock.patch.object(launch, "CHAT_SERVER", Path(__file__)),
+            mock.patch.object(launch, "WEBAPP_INDEX", Path(__file__)),
             mock.patch.object(launch.subprocess, "Popen", return_value=process),
             mock.patch.object(launch, "wait_for_http", side_effect=lambda *_: order.append("ready")),
             mock.patch.object(launch.webbrowser, "open", side_effect=lambda *_: order.append("open")),
@@ -144,14 +205,16 @@ class LaunchContractTest(unittest.TestCase):
             mock.patch.object(launch, "ensure_port_available"),
             mock.patch.object(launch, "prepare_assets", return_value={"mode": "fixture"}),
             mock.patch.object(launch, "ensure_hono_workspace") as hono,
+            mock.patch.object(launch, "ensure_webapp_workspace") as webapp,
             mock.patch.object(launch.subprocess, "Popen", return_value=process),
             mock.patch.object(launch, "wait_for_http"),
             mock.patch.object(launch, "stop_process_tree"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            result = launch.main(["--server", "python", "--no-open"])
+            result = launch.main(["--server", "python", "--ui", "legacy", "--no-open"])
         self.assertEqual(result, 0)
         hono.assert_not_called()
+        webapp.assert_not_called()
 
     @unittest.skipUnless(os.name == "posix", "process-group signals are POSIX-specific")
     def test_stop_process_tree_escalates_to_sigkill(self) -> None:

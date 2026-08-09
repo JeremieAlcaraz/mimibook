@@ -48,12 +48,7 @@ Repository-level aliases are available through the root `justfile`. The supporte
 
 ## Read-only review chat runtime
 
-The consuming application follows the repository's validated Hono example and injects the direct OpenAI provider. The supported launcher loads the root `.env` only into the Node process:
-
-```dotenv
-OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-4.1-mini
-```
+The consuming application uses the Pi coding-agent SDK by default. Pi reuses the local provider and authentication configuration from `~/.pi/agent`; the repository does not require an OpenAI key or a provider secret in `.env`.
 
 Then run:
 
@@ -61,7 +56,7 @@ Then run:
 just pdf-review-hono
 ```
 
-`OPENAI_MODEL` is optional and defaults to `gpt-4.1-mini`. `PDF_REVIEW_VISUAL_INPUT` defaults to `true`; set it to `false` when the configured model is text-only. Without `OPENAI_API_KEY`, the endpoint returns `503 chat_unavailable`. Provider credentials remain in the Node process and are never included in the browser bundle, HTTP errors, or launcher output. Direct `pnpm dev` usage does not load the repository `.env`; export the same variables in that shell when bypassing the launcher.
+Set `PDF_REVIEW_CHAT_ENABLED=false` to exercise the disabled-chat boundary. `PDF_REVIEW_VISUAL_INPUT` is currently false because the agentic Pi session accepts text only; visual evidence remains a deferred capability until image input is wired through explicitly. Provider credentials stay in Pi's local configuration and are never sent to the browser or included in HTTP errors. Direct `pnpm dev` usage still does not load the repository `.env`; it uses the same local Pi configuration from the current environment.
 
 The Review Core API uses `tools/pdf-review/data/review.sqlite` by default. `PDF_REVIEW_DATABASE_PATH` may point automation at an isolated database, and `PDF_REVIEW_HUMAN_ID` changes the server-injected local human ID without allowing the browser to choose its actor type. The complete route and error contract is documented in [`../docs/review-core-http.md`](../docs/review-core-http.md).
 
@@ -108,8 +103,9 @@ The client bundle exposes `window.pdfReviewChatClient`, including `createPdfRevi
 - no replacement or mutation of Python workers;
 - no provider API key in browser code;
 - no React dependency;
-- the chat route is read-only and unavailable until a server-side model is configured;
+- the chat route is unavailable only when `PDF_REVIEW_CHAT_ENABLED=false` or Pi cannot start a configured provider;
 - validated block IDs are resolved to canonical Markdown server-side;
-- the chat adapter exposes no tools;
+- the Pi adapter exposes only the scoped `read_file`, `edit_file`, `rebuild`, `git_log`, and `git_diff` tools;
+- edits and rebuilds require an explicit user request and remain subject to human review;
 - rebuild behavior delegates to the unchanged Python worker;
 - existing Python review commands continue to work without Node running.

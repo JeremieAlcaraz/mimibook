@@ -144,6 +144,14 @@ test("mapPiCodingAgentEvent marks a failing tool_execution_end as an error", () 
   assert.deepEqual(messages, [{ type: "tool_result", toolUseId: "call-1", result: "[Error] oldString was not found" }]);
 });
 
+test("mapPiCodingAgentEvent surfaces provider errors instead of returning a blank answer", () => {
+  const messages = mapPiCodingAgentEvent({
+    type: "message_end",
+    message: { role: "assistant", content: [], stopReason: "error", errorMessage: "401 authentication failed" },
+  }, "session-42");
+  assert.deepEqual(messages, [{ type: "error", error: "401 authentication failed", code: "provider_error" }]);
+});
+
 test("mapPiCodingAgentEvent maps agent_end to a result message carrying the session id", () => {
   const messages = mapPiCodingAgentEvent({ type: "agent_end", messages: [], willRetry: false }, "session-42");
   assert.deepEqual(messages, [{ type: "result", sessionId: "session-42", success: true }]);

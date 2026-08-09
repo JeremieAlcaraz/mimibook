@@ -1,0 +1,404 @@
+/**
+ * Renders a PDF as a continuous, scrollable list of pages — migrated from
+ * tools/pdf-review/public/index.html's pdf.js integration (lines ~1603-1647),
+ * not from Plannotator: Plannotator has no PDF rendering surface, so there
+ * is no upstream component to port. This is a structural migration of the
+ * legacy viewer's own behavior.
+ *
+ * Kept identical to the legacy viewer on purpose:
+ * - One `.page-wrap` per page holding a `<canvas>` (the rendered bitmap) and
+ *   a `.textLayer` (invisible, selectable text positioned over the canvas)
+ *   — same class names and `data-page-number` attribute the legacy viewer
+ *   used, since later issues (T09+) query by them.
+ * - `IntersectionObserver`-based visible-page tracking (legacy `pageObserver`
+ *   / `getVisibleContext`), exposed here as `onVisiblePageChange` so a future
+ *   issue can wire it into AI context the same way the legacy viewer did.
+ *
+ * Deliberate divergence (per reviewer request): the legacy viewer renders at
+ * a fixed 1.35 scale with no zoom control, but that meant PDF Review's own
+ * scene (T-scene) either overflowed a side panel or had to be horizontally
+ * scrolled to reach — visually reading as "the margin disappeared". Fit to
+ * width instead: a `ResizeObserver` on the outer element tracks the space
+ * the surrounding chrome actually leaves, and pages render at
+ * `min(PDF_MAX_RENDER_SCALE, availableWidth / naturalPageWidth)` — capped so
+ * the page never renders larger than the legacy fixed size on a wide screen,
+ * floored so it never shrinks to illegibility on a very narrow one. Not a
+ * zoom control (still no UI, no user-chosen scale) — the same automatic
+ * fit-to-width behavior as Plannotator's own main scene.
+ *
+ * Loading the document (network/parse) and rescaling already-loaded pages
+ * are split into two effects: a resize only recomputes `scale` and resizes
+ * the *existing* canvas/text-layer elements in place, instead of tearing
+ * down and rebuilding the whole page list from empty on every settled
+ * resize. The first version did the latter and visibly flashed blank on
+ * every panel drag/toggle; reusing the DOM nodes (and a `.page-wrap`
+ * width/height CSS transition, theme.css) makes a resize read as a resize
+ * instead of a reload.
+ *
+ * Page rendering isn't testable under jsdom (no real `<canvas>` 2D context),
+ * so `PdfViewer.test.tsx` mocks `lib/pdfjs` and asserts structure/sequencing;
+ * the actual pixel output is checked visually (baseline screenshot).
+ */
+import { useEffect, useRef, useState } from "react";
+
+import {
+  pdfjsLib,
+  PDF_MAX_RENDER_SCALE,
+  PDF_MIN_RENDER_SCALE,
+  type PDFDocumentProxy,
+} from "../lib/pdfjs";
+import { cn } from "../lib/utils";
+import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection";
+import { reflowSelectionFromQuote } from "../lib/textSelection";
+import type { TextSelectionPageSize } from "../hooks/useTextSelection";
+import type { AnnotationRecord } from "../lib/exportSchemaV2";
+
+export interface PdfViewerProps {
+  /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
+  src: string;
+  /** Called with a short human-readable status as loading/rendering progresses. */
+  onStatus?: (status: string) => void;
+  /** Called with the page number that's most visible in the scroll container. */
+  onVisiblePageChange?: (pageNumber: number) => void;
+  /** Called once with the document's total page count once it's loaded (Review Core session anchors, T11). */
+  onPageCount?: (pageCount: number) => void;
+  /** Temporary selection geometry to keep visible while the annotation form owns focus. */
+  selection?: SelectionMeta | null;
+  /** Page dimensions captured with the selection, for resize-safe overlay scaling. */
+  selectionPageSizes?: Record<number, TextSelectionPageSize>;
+  /** Saved annotation geometry that should remain visible after the draft closes. */
+  annotationSelections?: SelectionMeta[];
+  /** Existing annotations to reflow against the current PDF text layer. */
+  annotations?: AnnotationRecord[];
+  /** Called when an existing annotation receives fresh geometry after a rebuild/resize. */
+  onAnnotationGeometryChange?: (id: string, selection: SelectionMeta) => void;
+  className?: string;
+}
+
+// Debounces re-render on width change so a side-panel drag (which can fire
+// many resize events per second, see useResizablePanel's rAF-throttled
+// setWidth) doesn't rescale every page on every animation frame.
+const RESIZE_SETTLE_MS = 120;
+
+interface LoadedDoc {
+  pdf: PDFDocumentProxy;
+  naturalWidth: number;
+}
+
+export function PdfViewer({
+  src,
+  onStatus,
+  onVisiblePageChange,
+  onPageCount,
+  selection,
+  selectionPageSizes,
+  annotationSelections,
+  annotations,
+  onAnnotationGeometryChange,
+  className,
+}: PdfViewerProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const observedRatiosRef = useRef(new Map<Element, number>());
+  const onVisiblePageChangeRef = useRef(onVisiblePageChange);
+  onVisiblePageChangeRef.current = onVisiblePageChange;
+  const onPageCountRef = useRef(onPageCount);
+  onPageCountRef.current = onPageCount;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const selectionPageSizesRef = useRef(selectionPageSizes);
+  selectionPageSizesRef.current = selectionPageSizes;
+  const annotationSelectionsRef = useRef(annotationSelections);
+  annotationSelectionsRef.current = annotationSelections;
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  const onAnnotationGeometryChangeRef = useRef(onAnnotationGeometryChange);
+  onAnnotationGeometryChangeRef.current = onAnnotationGeometryChange;
+
+  const [error, setError] = useState<string | null>(null);
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  const [doc, setDoc] = useState<LoadedDoc | null>(null);
+
+  function syncSelectionOverlay(container: HTMLDivElement) {
+    const currentSelection = selectionRef.current;
+    const currentPageSizes = selectionPageSizesRef.current ?? {};
+    const pagesByNumber = new Map(
+      currentSelection?.rects.map((page) => [page.page, page]) ?? [],
+    );
+    const savedPagesByNumber = new Map<number, SelectionMeta["rects"]>();
+    for (const savedSelection of annotationSelectionsRef.current ?? []) {
+      for (const page of savedSelection.rects) {
+        const existing = savedPagesByNumber.get(page.page) ?? [];
+        savedPagesByNumber.set(page.page, [...existing, page]);
+      }
+    }
+
+    for (const wrap of container.querySelectorAll<HTMLElement>(".page-wrap")) {
+      const pageNumber = Number(wrap.dataset.pageNumber);
+      let savedOverlay = wrap.querySelector<HTMLDivElement>(".annotation-selection-overlay");
+      if (!savedOverlay) {
+        savedOverlay = document.createElement("div");
+        savedOverlay.className = "annotation-selection-overlay";
+        savedOverlay.style.pointerEvents = "none";
+        wrap.appendChild(savedOverlay);
+      }
+      savedOverlay.replaceChildren();
+      for (const pageSelection of savedPagesByNumber.get(pageNumber) ?? []) {
+        for (const rect of pageSelection.rects) {
+          const x = Number(rect.x ?? (rect as unknown as DOMRect).left);
+          const y = Number(rect.y ?? (rect as unknown as DOMRect).top);
+          const width = Number(rect.width);
+          const height = Number(rect.height);
+          if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
+          const highlight = document.createElement("div");
+          highlight.className = "annotation-selection-overlay__rect";
+          highlight.style.left = `${x}px`;
+          highlight.style.top = `${y}px`;
+          highlight.style.width = `${width}px`;
+          highlight.style.height = `${height}px`;
+          savedOverlay.appendChild(highlight);
+        }
+      }
+
+      let overlay = wrap.querySelector<HTMLDivElement>(".selection-overlay");
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.className = "selection-overlay";
+        overlay.style.pointerEvents = "none";
+        wrap.appendChild(overlay);
+      }
+      overlay.replaceChildren();
+      const pageSelection = pagesByNumber.get(pageNumber);
+      if (!pageSelection) continue;
+
+      const capturedSize = currentPageSizes[pageNumber];
+      const currentWidth =
+        wrap.getBoundingClientRect().width || wrap.clientWidth || Number.parseFloat(wrap.style.width) || 0;
+      const currentHeight =
+        wrap.getBoundingClientRect().height || wrap.clientHeight || Number.parseFloat(wrap.style.height) || 0;
+      const scaleX = capturedSize?.width ? currentWidth / capturedSize.width : 1;
+      const scaleY = capturedSize?.height ? currentHeight / capturedSize.height : 1;
+
+      for (const rect of pageSelection.rects) {
+        const x = Number(rect.x ?? (rect as unknown as DOMRect).left);
+        const y = Number(rect.y ?? (rect as unknown as DOMRect).top);
+        const width = Number(rect.width);
+        const height = Number(rect.height);
+        if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
+        const highlight = document.createElement("div");
+        highlight.className = "selection-overlay__rect";
+        highlight.style.left = `${x * scaleX}px`;
+        highlight.style.top = `${y * scaleY}px`;
+        highlight.style.width = `${width * scaleX}px`;
+        highlight.style.height = `${height * scaleY}px`;
+        overlay.appendChild(highlight);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (containerRef.current) syncSelectionOverlay(containerRef.current);
+  }, [selection, selectionPageSizes, annotationSelections]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let timeout: number | undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width === undefined) return;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => setFitWidth(width), RESIZE_SETTLE_MS);
+    });
+    observer.observe(root);
+    return () => {
+      window.clearTimeout(timeout);
+      observer.disconnect();
+    };
+  }, []);
+
+  // Loads the document once per `src`. This is the only place that tears
+  // down the page list and the visible-page observer — a genuinely new
+  // document, not a rescale, warrants starting from empty.
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setDoc(null);
+    containerRef.current?.replaceChildren();
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    observedRatiosRef.current.clear();
+
+    onStatus?.("Loading…");
+
+    void (async () => {
+      let pdf: PDFDocumentProxy;
+      try {
+        pdf = await pdfjsLib.getDocument(src).promise;
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load PDF");
+        return;
+      }
+      if (cancelled) return;
+      const naturalWidth = (await pdf.getPage(1)).getViewport({ scale: 1 }).width;
+      if (cancelled) return;
+      setDoc({ pdf, naturalWidth });
+      onPageCountRef.current?.(pdf.numPages);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src, onStatus]);
+
+  // Renders (or rescales) pages once the document is loaded and the
+  // available width is known. Reuses each page's existing wrap/canvas/text
+  // layer across rescales instead of recreating them, so a resize updates
+  // element sizes in place rather than emptying and refilling the container.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !doc || fitWidth === null) return;
+    const containerEl = container;
+    const { pdf, naturalWidth } = doc;
+    const scale = Math.min(
+      PDF_MAX_RENDER_SCALE,
+      Math.max(PDF_MIN_RENDER_SCALE, fitWidth / naturalWidth),
+    );
+
+    let cancelled = false;
+    if (!observerRef.current) {
+      observerRef.current = new IntersectionObserver(
+        (entries) => {
+          const visiblePages = observedRatiosRef.current;
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              visiblePages.set(entry.target, entry.intersectionRatio);
+            } else {
+              visiblePages.delete(entry.target);
+            }
+          }
+          if (!onVisiblePageChangeRef.current || visiblePages.size === 0) return;
+          const sorted = [...visiblePages.entries()].sort((a, b) => b[1] - a[1]);
+          const mostVisible = sorted[0];
+          if (!mostVisible) return;
+          const pageNumber = Number((mostVisible[0] as HTMLElement).dataset.pageNumber);
+          if (Number.isFinite(pageNumber)) onVisiblePageChangeRef.current(pageNumber);
+        },
+        { threshold: [0, 0.25, 0.5, 0.75, 1] },
+      );
+    }
+    const observer = observerRef.current;
+
+    async function renderAtScale() {
+      onStatus?.(`Rendering ${pdf.numPages} pages`);
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        if (cancelled) return;
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale });
+
+        let wrap = containerEl.querySelector<HTMLDivElement>(
+          `.page-wrap[data-page-number="${pageNum}"]`,
+        );
+        const isNewPage = !wrap;
+        let canvas: HTMLCanvasElement;
+        let textLayerEl: HTMLDivElement;
+        if (wrap) {
+          canvas = wrap.querySelector("canvas") as HTMLCanvasElement;
+          textLayerEl = wrap.querySelector(".textLayer") as HTMLDivElement;
+          textLayerEl.replaceChildren();
+        } else {
+          wrap = document.createElement("div");
+          wrap.className = "page-wrap";
+          wrap.dataset.pageNumber = String(pageNum);
+          canvas = document.createElement("canvas");
+          wrap.appendChild(canvas);
+          textLayerEl = document.createElement("div");
+          textLayerEl.className = "textLayer";
+          textLayerEl.dataset.pageNumber = String(pageNum);
+          wrap.appendChild(textLayerEl);
+          containerEl.appendChild(wrap);
+        }
+
+        wrap.style.width = `${Math.floor(viewport.width)}px`;
+        wrap.style.height = `${Math.floor(viewport.height)}px`;
+        // PDF.js text-layer spans express their font size through
+        // `--scale-factor`; without this explicit value Chromium falls back
+        // to 16px and the selectable text geometry drifts away from the PDF
+        // canvas, producing apparent right-side margins in highlights.
+        textLayerEl.style.setProperty("--scale-factor", String(scale));
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.style.width = wrap.style.width;
+        canvas.style.height = wrap.style.height;
+
+        const canvasContext = canvas.getContext("2d");
+        if (canvasContext) {
+          await page.render({ canvasContext, viewport }).promise;
+        }
+        const textContent = await page.getTextContent();
+        const textLayer = new pdfjsLib.TextLayer({
+          textContentSource: textContent,
+          container: textLayerEl,
+          viewport,
+        });
+        await textLayer.render();
+        if (cancelled) return;
+        // Observed only once its text layer has real content, and only the
+        // first time a page is created: consumers of `onVisiblePageChange`
+        // (T18's source-file matching) read the rendered `.textLayer`'s
+        // textContent, which would otherwise race the IntersectionObserver
+        // firing before `textLayer.render()` resolves.
+        if (isNewPage) observer.observe(wrap);
+        syncSelectionOverlay(containerEl);
+        onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
+      }
+      if (!cancelled) {
+        for (const annotation of annotationsRef.current ?? []) {
+          let result: SelectionReflowResult = reflowSelectionFromQuote(
+            annotation.quote,
+            annotation.selection.pages,
+          );
+          if (result.status === "not-found") {
+            // Pagination may have moved the quote to a different page after
+            // a font, size, or leading change; retry across the whole text layer.
+            result = reflowSelectionFromQuote(annotation.quote);
+          }
+          if (result.status !== "matched" || !onAnnotationGeometryChangeRef.current) continue;
+          if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
+          onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+        }
+        onStatus?.(`${pdf.numPages} selectable pages`);
+      }
+    }
+
+    void renderAtScale();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
+  }, [doc, fitWidth]);
+
+  // Cleans up the visible-page observer on unmount (the loading effect
+  // already disconnects+nulls it on every `src` change).
+  useEffect(() => {
+    return () => observerRef.current?.disconnect();
+  }, []);
+
+  return (
+    <div ref={rootRef} className={cn("relative", className)}>
+      {/*
+        Never given JSX children: pages are appended imperatively above, and
+        React must not have any virtual-DOM opinion about this node's
+        contents or a re-render (e.g. when `error` flips) would wipe them.
+      */}
+      <div ref={containerRef} data-pdf-viewer="true" />
+      {error ? (
+        <p role="alert" className="absolute inset-x-0 top-0 p-4 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

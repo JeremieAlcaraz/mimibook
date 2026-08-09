@@ -22,7 +22,17 @@ export interface GatewayOptions {
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
   chatHandler?: ChatHttpHandler;
   chatVisualInput?: boolean;
+  chatCapabilities?: { providers: unknown[] };
   reviewApi?: Hono;
+  /**
+   * Absolute path to the built Plannotator-style webapp (T14's `--ui webapp`
+   * mode; `tools/pdf-review/webapp`'s Vite `outDir`). When set, its
+   * `index.html` is served at `/` and its bundle at `/assets/*`, alongside
+   * the existing `/public/*` route the webapp also uses for book.pdf/
+   * source-map.json. When absent, `/` is unrouted, matching today's legacy
+   * behavior (the legacy viewer is opened directly at `/public/index.html`).
+   */
+  webappRoot?: string;
 }
 
 function jsonResponse(payload: object, status = 200): Response {
@@ -64,6 +74,7 @@ export function createApp(options: GatewayOptions): Hono {
         max_height: VISUAL_INPUT_LIMITS.maxHeight,
         media_type: VISUAL_INPUT_LIMITS.mediaType,
       },
+      providers: options.chatCapabilities?.providers ?? [],
     }),
   );
 
@@ -149,6 +160,19 @@ export function createApp(options: GatewayOptions): Hono {
   });
 
   app.use("/public/*", serveStatic({ root: options.toolRoot }));
+
+  if (options.webappRoot) {
+    const webappRoot = options.webappRoot;
+    app.use("/assets/*", serveStatic({ root: webappRoot }));
+    app.get("/", async (context) => {
+      try {
+        const html = await readFile(join(webappRoot, "index.html"), "utf8");
+        return context.html(html);
+      } catch {
+        return context.text("Not Found", 404);
+      }
+    });
+  }
 
   return app;
 }

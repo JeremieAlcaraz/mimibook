@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "repo_root": "book-generator (fixture)",
+  "blocks": [
+    {
+      "id": "00-introduction-b0001",
+      "file": "book/manuscript/chapters/00-introduction-avant-meme-de-sortir-du-lit.md",
+      "chapter_order": 1,
+      "block_index": 1,
+      "text": "PDF Review test fixture",
+      "normalized": "pdf review test fixture"
+    },
+    {
+      "id": "01-pagination-b0001",
+      "file": "book/manuscript/chapters/01-organiser-sa-vie-puis-s-y-perdre.md",
+      "chapter_order": 2,
+      "block_index": 1,
+      "text": "Second page for pagination",
+      "normalized": "second page for pagination"
+    },
+    {
+      "id": "02-conclusion-b0001",
+      "file": "book/manuscript/chapters/10-conclusion-habiter-a-nouveau-sa-vie.md",
+      "chapter_order": 3,
+      "block_index": 1,
+      "text": "Third and final page",
+      "normalized": "third and final page"
+    }
+  ]
+}

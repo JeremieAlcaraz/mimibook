@@ -1,0 +1,62 @@
+/**
+ * Annotation list state + localStorage persistence — ported from the
+ * legacy viewer's own pattern (`public/index.html`: an in-memory array
+ * mirrored to `localStorage['pdf-review-poc-annotations']` on every
+ * mutation, surviving a page reload; no server round-trip). Own storage
+ * key (`pdf-review-webapp-annotations`) so this isolated workspace never
+ * collides with the legacy viewer's saved annotations.
+ */
+import { useCallback, useState } from "react";
+import type { AnnotationRecord } from "../lib/exportSchemaV2";
+import type { SelectionMeta } from "../lib/textSelection";
+
+const STORAGE_KEY = "pdf-review-webapp-annotations";
+
+function readStored(): AnnotationRecord[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AnnotationRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useAnnotations() {
+  const [annotations, setAnnotations] = useState<AnnotationRecord[]>(readStored);
+
+  const persist = useCallback((next: AnnotationRecord[]) => {
+    setAnnotations(next);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  }, []);
+
+  const add = useCallback(
+    (record: AnnotationRecord) => persist([...readStored(), record]),
+    [persist],
+  );
+
+  const edit = useCallback(
+    (id: string, comment: string) => {
+      persist(annotations.map((a) => (a.id === id ? { ...a, comment } : a)));
+    },
+    [annotations, persist],
+  );
+
+  const remove = useCallback(
+    (id: string) => persist(annotations.filter((a) => a.id !== id)),
+    [annotations, persist],
+  );
+
+  const clear = useCallback(() => persist([]), [persist]);
+
+  const updateSelection = useCallback(
+    (id: string, selection: SelectionMeta) => {
+      persist(annotations.map((annotation) => (
+        annotation.id === id ? { ...annotation, selection } : annotation
+      )));
+    },
+    [annotations, persist],
+  );
+
+  return { annotations, add, edit, remove, clear, updateSelection };
+}

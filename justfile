@@ -13,14 +13,19 @@ review: pdf-review
 review-check: check pdf-review-smoke
 
 # Hono is the validated default; Python remains the explicit rollback path.
+# The Plannotator-style webapp (T14) is the default UI; pdf-review-legacy is
+# the explicit, tested rollback to the vanilla viewer.
 pdf-review:
-	python3 tools/pdf-review/scripts/launch.py --build --server hono
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui webapp
+
+pdf-review-legacy:
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui legacy
 
 pdf-review-python:
 	python3 tools/pdf-review/scripts/launch.py --build --server python
 
 pdf-review-hono:
-	python3 tools/pdf-review/scripts/launch.py --build --server hono
+	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui webapp
 
 pdf-review-build:
 	python3 tools/pdf-review/scripts/rebuild_pdf.py
@@ -40,12 +45,27 @@ pdf-review-chat-smoke:
 pdf-review-hono-smoke:
 	pnpm --dir tools/pdf-review/chat build
 	python3 tools/pdf-review/scripts/hono_gateway_smoke_check.py
-	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono
-	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server python
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono --ui legacy
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server hono --ui webapp
+	python3 tools/pdf-review/scripts/launcher_smoke_check.py --server python --ui legacy
 	node tools/pdf-review/chat/scripts/cutover-smoke.mjs
 
 pdf-review-chat-dev:
 	pnpm --dir tools/pdf-review/chat dev
+
+# Isolated Plannotator-style webapp workspace (epic #87), built by the
+# launcher when the webapp UI is selected.
+pdf-review-webapp-install:
+	pnpm --dir tools/pdf-review/webapp install --frozen-lockfile
+
+pdf-review-webapp-build:
+	pnpm --dir tools/pdf-review/webapp build
+
+pdf-review-webapp-check:
+	pnpm --dir tools/pdf-review/webapp check
+
+pdf-review-webapp-dev:
+	pnpm --dir tools/pdf-review/webapp dev
 
 pdf-review-handoff batch:
 	python3 tools/pdf-review/scripts/prepare_ai_handoff.py {{batch}}
