@@ -147,8 +147,8 @@ function ChatControlBar({
   settings: PdfReviewChatSettings;
   onSettingsChange: (settings: PdfReviewChatSettings) => void;
 }) {
-  const provider = capabilities?.providers.find((item) => item.id === settings.provider)
-    ?? capabilities?.providers[0];
+  const providers = capabilities?.providers ?? [];
+  const provider = providers.find((item) => item.id === settings.provider) ?? providers[0];
   const models = provider?.models ?? [];
   const model = models.find((item) => item.id === settings.model) ?? models.find((item) => item.default) ?? models[0];
   const reasoningEfforts = model?.reasoningEfforts ?? [
@@ -175,7 +175,7 @@ function ChatControlBar({
         }}
         className="max-w-24 truncate rounded-md bg-muted px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-primary/60"
       >
-        {(capabilities?.providers ?? [{ id: settings.provider, label: settings.provider, models: [], capabilities: { tools: true, streaming: true, fork: false, resume: false } }]).map((item) => (
+        {(providers.length ? providers : [{ id: settings.provider, label: settings.provider, models: [], capabilities: { tools: true, streaming: true, fork: false, resume: false } }]).map((item) => (
           <option key={item.id} value={item.id}>{item.label}</option>
         ))}
       </select>
