@@ -309,6 +309,17 @@ export function mapPiCodingAgentEvent(event: AgentSessionEvent, sessionId: strin
       }
       return [];
     }
+    case "message_end": {
+      const message = event.message;
+      if (message.role === "assistant" && message.stopReason === "error") {
+        return [{
+          type: "error",
+          error: message.errorMessage ?? "Pi could not get a response from the selected model.",
+          code: "provider_error",
+        }];
+      }
+      return [];
+    }
     case "tool_execution_start": {
       return [
         {
