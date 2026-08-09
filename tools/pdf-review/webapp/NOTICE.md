@@ -9,8 +9,23 @@ This is a **reappropriation**, not a package dependency: the adapted code become
 part of `book-generator` and is maintained here going forward, with no automated
 sync against future Plannotator releases.
 
-Specific attributions are added file-by-file as components/tokens are ported,
-starting with the theme system (issue #90) and core UI primitives (issue #91).
+The adapted areas include:
+
+- Catppuccin theme tokens and theme plumbing (T03 / issue #90);
+- Button, Tabs, Tooltip, OverlayScrollArea, SparklesIcon, and class-name
+  primitives (T04 / issue #91);
+- the top-bar and resizable side-panel patterns (T05–T07 / issues #92–#94);
+- Annotation and Chat panel presentation patterns, adapted to PDF Review's
+  schema and server contracts (T10 / issue #97 and T12 / issue #99).
+
+The PDF renderer, source sidebar, Review Core client, and PDF Review-specific
+workflow are original integration code or migrations from the existing legacy
+viewer, not copied Plannotator components. Deliberate divergences are documented
+near their call sites when they are needed for PDF Review.
+
+This notice covers the current committed adaptation. Future changes must retain
+this attribution and must not imply that `book-generator` is an official
+Plannotator distribution.
 
 See `_factory/epic-pdf-review-plannotator-ui/spec.md` for the full migration
 rationale and scope.
