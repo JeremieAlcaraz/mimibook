@@ -70,6 +70,7 @@ describe("PdfViewer", () => {
       expect((textLayer as HTMLElement).dataset.pageNumber).toBe(
         (wrap as HTMLElement).dataset.pageNumber,
       );
+      expect((textLayer as HTMLElement).style.getPropertyValue("--scale-factor")).toBe("1.35");
     }
     expect(renderPage).toHaveBeenCalledTimes(3);
     expect(textLayerRender).toHaveBeenCalledTimes(3);

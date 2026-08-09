@@ -310,6 +310,11 @@ export function PdfViewer({
 
         wrap.style.width = `${Math.floor(viewport.width)}px`;
         wrap.style.height = `${Math.floor(viewport.height)}px`;
+        // PDF.js text-layer spans express their font size through
+        // `--scale-factor`; without this explicit value Chromium falls back
+        // to 16px and the selectable text geometry drifts away from the PDF
+        // canvas, producing apparent right-side margins in highlights.
+        textLayerEl.style.setProperty("--scale-factor", String(scale));
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         canvas.style.width = wrap.style.width;
