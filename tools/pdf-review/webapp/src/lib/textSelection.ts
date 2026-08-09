@@ -138,10 +138,9 @@ function getPreciseSelectionRects(range: Range): DOMRect[] {
  * client rects translated into page-relative coordinates for each of them.
  * Returns `null` for an empty/collapsed selection, same as the source.
  */
-export function getSelectionMeta(selection: Selection | null): SelectionMeta | null {
-  if (!selection || selection.rangeCount === 0 || selection.toString().trim() === "") return null;
+export function getSelectionMetaFromRange(range: Range, selectedText = range.toString()): SelectionMeta | null {
+  if (!selectedText.trim()) return null;
 
-  const range = selection.getRangeAt(0);
   const rects = getPreciseSelectionRects(range);
   const pageWraps = [...document.querySelectorAll<HTMLElement>(".page-wrap")];
 
@@ -179,7 +178,91 @@ export function getSelectionMeta(selection: Selection | null): SelectionMeta | n
     page_start: uniquePages[0] ?? null,
     page_end: uniquePages.at(-1) ?? null,
     page_count: uniquePages.length,
-    char_count: selection.toString().trim().length,
+    char_count: selectedText.trim().length,
     rects: pageRects,
   };
+}
+
+export function getSelectionMeta(selection: Selection | null): SelectionMeta | null {
+  if (!selection || selection.rangeCount === 0 || selection.toString().trim() === "") return null;
+  return getSelectionMetaFromRange(selection.getRangeAt(0), selection.toString());
+}
+
+export type SelectionReflowResult =
+  | { status: "matched"; meta: SelectionMeta }
+  | { status: "not-found" | "ambiguous"; meta: null };
+
+interface TextPosition {
+  node: Text;
+  offset: number;
+}
+
+function normalizedText(value: string): string {
+  return value.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
+function getTextNodesForPages(pageNumbers: number[]): Text[] {
+  const wanted = new Set(pageNumbers);
+  const nodes: Text[] = [];
+  for (const page of [...document.querySelectorAll<HTMLElement>(".page-wrap")]) {
+    const pageNumber = Number(page.dataset.pageNumber);
+    if (wanted.size > 0 && !wanted.has(pageNumber)) continue;
+    const textLayer = page.querySelector<HTMLElement>(".textLayer");
+    if (!textLayer || typeof NodeFilter === "undefined") continue;
+    const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      if ((node.textContent ?? "").length > 0) nodes.push(node as Text);
+      node = walker.nextNode();
+    }
+  }
+  return nodes;
+}
+
+/** Rebuilds selection rectangles from the current PDF.js text layer after a PDF reflow. */
+export function reflowSelectionFromQuote(quote: string, pageNumbers: number[] = []): SelectionReflowResult {
+  const target = normalizedText(quote);
+  if (!target) return { status: "not-found", meta: null };
+
+  const positions: TextPosition[] = [];
+  let text = "";
+  for (const node of getTextNodesForPages(pageNumbers)) {
+    for (let offset = 0; offset < (node.textContent ?? "").length; offset += 1) {
+      const char = node.textContent?.[offset] ?? "";
+      if (/\s/.test(char)) {
+        if (text && !text.endsWith(" ")) {
+          text += " ";
+          positions.push({ node, offset });
+        }
+      } else {
+        text += char.normalize("NFC");
+        positions.push({ node, offset });
+      }
+    }
+  }
+
+  const matches: number[] = [];
+  let from = 0;
+  while (from <= text.length - target.length) {
+    const index = text.indexOf(target, from);
+    if (index < 0) break;
+    matches.push(index);
+    from = index + 1;
+  }
+  if (matches.length !== 1) {
+    return { status: matches.length === 0 ? "not-found" : "ambiguous", meta: null };
+  }
+
+  const matchIndex = matches[0];
+  if (matchIndex === undefined) return { status: "not-found", meta: null };
+  const start = positions[matchIndex];
+  const end = positions[matchIndex + target.length - 1];
+  if (!start || !end) return { status: "not-found", meta: null };
+  const range = document.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset + 1);
+  const meta = getSelectionMetaFromRange(range, quote);
+  return meta && meta.rects.length > 0
+    ? { status: "matched", meta }
+    : { status: "not-found", meta: null };
 }

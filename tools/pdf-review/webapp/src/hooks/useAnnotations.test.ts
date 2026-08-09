@@ -57,6 +57,23 @@ describe("useAnnotations", () => {
     expect(result.current.annotations[0]?.comment).toBe("updated");
   });
 
+  it("updates only an annotation's selection geometry", () => {
+    const { result } = renderHook(() => useAnnotations());
+    act(() => result.current.add(makeRecord("ann-1")));
+    const selection = {
+      pages: [2],
+      page_start: 2,
+      page_end: 2,
+      page_count: 1,
+      char_count: 5,
+      rects: [{ page: 2, rects: [{ x: 10, y: 20, width: 30, height: 12 }] }],
+    };
+    act(() => result.current.updateSelection("ann-1", selection));
+
+    expect(result.current.annotations[0]?.selection).toEqual(selection);
+    expect(result.current.annotations[0]?.comment).toBe("comment");
+  });
+
   it("removes an annotation", () => {
     const { result } = renderHook(() => useAnnotations());
     act(() => result.current.add(makeRecord("ann-1")));

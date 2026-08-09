@@ -83,8 +83,14 @@ export default function App() {
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
-  const { annotations, add: addAnnotation, edit: editAnnotation, remove: removeAnnotation, clear: clearAnnotations } =
-    useAnnotations();
+  const {
+    annotations,
+    add: addAnnotation,
+    edit: editAnnotation,
+    remove: removeAnnotation,
+    clear: clearAnnotations,
+    updateSelection: updateAnnotationSelection,
+  } = useAnnotations();
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
   // T12: the Chat tab's live "what will be sent" context, and the chat
@@ -220,6 +226,8 @@ export default function App() {
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
               annotationSelections={annotations.map((annotation) => annotation.selection)}
+              annotations={annotations}
+              onAnnotationGeometryChange={updateAnnotationSelection}
             />
           </OverlayScrollArea>
           <SidePanel

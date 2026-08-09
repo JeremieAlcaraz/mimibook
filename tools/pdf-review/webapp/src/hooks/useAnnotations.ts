@@ -8,6 +8,7 @@
  */
 import { useCallback, useState } from "react";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
+import type { SelectionMeta } from "../lib/textSelection";
 
 const STORAGE_KEY = "pdf-review-webapp-annotations";
 
@@ -48,5 +49,14 @@ export function useAnnotations() {
 
   const clear = useCallback(() => persist([]), [persist]);
 
-  return { annotations, add, edit, remove, clear };
+  const updateSelection = useCallback(
+    (id: string, selection: SelectionMeta) => {
+      persist(annotations.map((annotation) => (
+        annotation.id === id ? { ...annotation, selection } : annotation
+      )));
+    },
+    [annotations, persist],
+  );
+
+  return { annotations, add, edit, remove, clear, updateSelection };
 }

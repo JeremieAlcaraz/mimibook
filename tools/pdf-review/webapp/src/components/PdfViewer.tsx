@@ -48,8 +48,10 @@ import {
   type PDFDocumentProxy,
 } from "../lib/pdfjs";
 import { cn } from "../lib/utils";
-import type { SelectionMeta } from "../lib/textSelection";
+import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection";
+import { reflowSelectionFromQuote } from "../lib/textSelection";
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
+import type { AnnotationRecord } from "../lib/exportSchemaV2";
 
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
@@ -66,6 +68,10 @@ export interface PdfViewerProps {
   selectionPageSizes?: Record<number, TextSelectionPageSize>;
   /** Saved annotation geometry that should remain visible after the draft closes. */
   annotationSelections?: SelectionMeta[];
+  /** Existing annotations to reflow against the current PDF text layer. */
+  annotations?: AnnotationRecord[];
+  /** Called when an existing annotation receives fresh geometry after a rebuild/resize. */
+  onAnnotationGeometryChange?: (id: string, selection: SelectionMeta) => void;
   className?: string;
 }
 
@@ -87,6 +93,8 @@ export function PdfViewer({
   selection,
   selectionPageSizes,
   annotationSelections,
+  annotations,
+  onAnnotationGeometryChange,
   className,
 }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -103,6 +111,10 @@ export function PdfViewer({
   selectionPageSizesRef.current = selectionPageSizes;
   const annotationSelectionsRef = useRef(annotationSelections);
   annotationSelectionsRef.current = annotationSelections;
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  const onAnnotationGeometryChangeRef = useRef(onAnnotationGeometryChange);
+  onAnnotationGeometryChangeRef.current = onAnnotationGeometryChange;
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
@@ -341,7 +353,23 @@ export function PdfViewer({
         syncSelectionOverlay(containerEl);
         onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
-      if (!cancelled) onStatus?.(`${pdf.numPages} selectable pages`);
+      if (!cancelled) {
+        for (const annotation of annotationsRef.current ?? []) {
+          let result: SelectionReflowResult = reflowSelectionFromQuote(
+            annotation.quote,
+            annotation.selection.pages,
+          );
+          if (result.status === "not-found") {
+            // Pagination may have moved the quote to a different page after
+            // a font, size, or leading change; retry across the whole text layer.
+            result = reflowSelectionFromQuote(annotation.quote);
+          }
+          if (result.status !== "matched" || !onAnnotationGeometryChangeRef.current) continue;
+          if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
+          onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+        }
+        onStatus?.(`${pdf.numPages} selectable pages`);
+      }
     }
 
     void renderAtScale();
