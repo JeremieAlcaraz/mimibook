@@ -46,5 +46,7 @@ export function useAnnotations() {
     [annotations, persist],
   );
 
-  return { annotations, add, edit, remove };
+  const clear = useCallback(() => persist([]), [persist]);
+
+  return { annotations, add, edit, remove, clear };
 }

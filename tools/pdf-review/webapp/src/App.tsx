@@ -83,7 +83,7 @@ export default function App() {
   const sourceFiles = orderedFiles(sourceBlocks);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
-  const { annotations, add: addAnnotation, edit: editAnnotation, remove: removeAnnotation } =
+  const { annotations, add: addAnnotation, edit: editAnnotation, remove: removeAnnotation, clear: clearAnnotations } =
     useAnnotations();
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
@@ -238,6 +238,10 @@ export default function App() {
                   onDelete={(id) => {
                     removeAnnotation(id);
                     if (selectedAnnotationId === id) setSelectedAnnotationId(null);
+                  }}
+                  onDeleteAll={() => {
+                    clearAnnotations();
+                    setSelectedAnnotationId(null);
                   }}
                   onEdit={editAnnotation}
                 />

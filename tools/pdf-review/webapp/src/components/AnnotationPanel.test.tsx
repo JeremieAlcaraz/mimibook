@@ -86,6 +86,28 @@ describe("AnnotationPanel", () => {
     expect(onEdit).toHaveBeenCalledWith("ann-1", "updated");
   });
 
+  it("confirms before clearing all annotations", async () => {
+    const user = userEvent.setup();
+    const onDeleteAll = vi.fn();
+    render(
+      <AnnotationPanel
+        annotations={[makeRecord()]}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteAll={onDeleteAll}
+        onEdit={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Clear all annotations" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("This removes all local annotations and cannot be undone.");
+    expect(onDeleteAll).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(onDeleteAll).toHaveBeenCalledOnce();
+  });
+
   it("marks the selected annotation's card", () => {
     render(
       <AnnotationPanel annotations={[makeRecord()]} selectedId="ann-1" onSelect={vi.fn()} onDelete={vi.fn()} onEdit={vi.fn()} />,

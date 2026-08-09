@@ -196,11 +196,13 @@ export interface AnnotationPanelProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onDeleteAll?: () => void;
   onEdit: (id: string, comment: string) => void;
 }
 
-export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, onEdit }: AnnotationPanelProps) {
+export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, onDeleteAll, onEdit }: AnnotationPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [isConfirmingDeleteAll, setIsConfirmingDeleteAll] = useState(false);
 
   useEffect(() => {
     if (!selectedId || !listRef.current) return;
@@ -211,6 +213,30 @@ export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, o
   return (
     <OverlayScrollArea className="min-h-0 flex-1">
       <div ref={listRef} className="flex flex-col gap-1.5 p-2">
+        {annotations.length > 0 ? (
+          <div className="border-b border-border/50 px-1 pb-2">
+            {isConfirmingDeleteAll ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5" role="alertdialog" aria-label="Clear all annotations confirmation">
+                <p className="text-xs font-medium text-foreground">Clear all annotations?</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">This removes all local annotations and cannot be undone.</p>
+                <div className="mt-2 flex justify-end gap-1.5">
+                  <Button variant="ghost" size="xxs" onClick={() => setIsConfirmingDeleteAll(false)}>Cancel</Button>
+                  <Button variant="destructive" size="xxs" onClick={() => { onDeleteAll?.(); setIsConfirmingDeleteAll(false); }}>Clear all</Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="ghost"
+                size="xxs"
+                className="w-full justify-center text-muted-foreground hover:text-destructive"
+                onClick={() => setIsConfirmingDeleteAll(true)}
+              >
+                <TrashIcon />
+                Clear all annotations
+              </Button>
+            )}
+          </div>
+        ) : null}
         {annotations.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
             <p className="text-xs text-muted-foreground/60">No annotations yet</p>
