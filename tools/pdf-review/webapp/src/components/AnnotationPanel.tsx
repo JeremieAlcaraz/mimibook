@@ -8,8 +8,8 @@
  * - PDF Review's schema v2 has no annotation `type` (deletion/comment/
  *   global-comment) — every annotation is a quote + comment, so the card
  *   always shows the "Comment" type word instead of switching on `type`.
- * - No author/multi-user (`isMe`), no image attachments, no host footer
- *   slot, no code/editor-annotation timelines, no direct-edits cards —
+ * - No author/multi-user (`isMe`), no host footer slot, no
+ *   code/editor-annotation timelines, no direct-edits cards —
  *   none of those exist in PDF Review's simpler, local-only review model.
  *   All are real Plannotator features; skipped here because there is
  *   nothing on the PDF Review side for them to represent.
@@ -155,8 +155,15 @@ function AnnotationCard({ annotation, isSelected, onSelect, onDelete, onEdit }: 
         </div>
       </div>
 
+      {annotation.visual_context?.crops[0]?.data_url ? (
+        <img
+          src={annotation.visual_context.crops[0].data_url}
+          alt={`Captured region from page ${annotation.visual_context.crops[0].page}`}
+          className="mb-2 max-h-28 w-full rounded-md border border-border/60 object-contain"
+        />
+      ) : null}
       <p className="mb-1.5 line-clamp-2 whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-muted-foreground/80">
-        "{annotation.quote}"
+        {annotation.quote ? `"${annotation.quote}"` : "Visual region annotation"}
       </p>
 
       {isEditing ? (

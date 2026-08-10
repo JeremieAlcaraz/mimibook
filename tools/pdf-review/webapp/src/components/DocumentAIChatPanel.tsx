@@ -120,6 +120,13 @@ const ChatTurn = memo(function ChatTurn({ entry }: { entry: ChatEntry }) {
   return (
     <div data-ai-message data-question-id={entry.id} className="flex flex-col gap-1.5">
       <div className="rounded-lg border border-transparent p-2.5 transition-colors hover:bg-muted/30">
+        {entry.visualAttachment ? (
+          <img
+            src={entry.visualAttachment.url}
+            alt="Captured PDF region sent to the agent"
+            className="mb-2 max-h-44 max-w-full rounded-md border border-border/60 object-contain"
+          />
+        ) : null}
         <p className="whitespace-pre-wrap text-xs text-foreground/80">{entry.questionText}</p>
       </div>
       <div className="relative rounded-lg border border-border/50 bg-popover/50 p-2.5 transition-colors hover:bg-muted/30">

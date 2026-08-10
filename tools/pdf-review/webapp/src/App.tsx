@@ -8,6 +8,7 @@ import { PdfViewer } from "./components/PdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
 import { VisualCaptureDialog, type VisualCaptureAction } from "./components/VisualCaptureDialog";
+import { CaptureDock } from "./components/CaptureDock";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
@@ -238,8 +239,6 @@ export default function App() {
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
           onOptions={() => setIsOptionsOpen(true)}
-          onCapture={() => setCaptureMode((current) => !current)}
-          isCaptureMode={captureMode}
           isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
           onAnnotationPanelToggle={handleAnnotationPanelToggle}
           annotationCount={annotations.length}
@@ -259,6 +258,10 @@ export default function App() {
             element="main"
             className="bg-grid min-w-0 flex-1 px-5 py-5 md:px-8 md:py-8 lg:px-10 lg:py-10 xl:px-12 xl:py-12"
           >
+            <CaptureDock
+              captureMode={captureMode}
+              onCapture={() => setCaptureMode((current) => !current)}
+            />
             {/*
               Plain padding is enough here: PdfViewer now fits the page to
               whatever width it measures itself (ResizeObserver, capped at
