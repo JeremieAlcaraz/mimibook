@@ -24,7 +24,7 @@
  * Presentational only — every action is an optional callback. Wiring Rebuild
  * to `POST /__rebuild` and Options to a real menu belongs to later issues.
  */
-import { RefreshCw, Menu, Files } from "lucide-react";
+import { RefreshCw, Menu, Files, Camera } from "lucide-react";
 
 import { Button } from "./ui/button";
 import { SparklesIcon } from "./ui/sparkles-icon";
@@ -41,6 +41,9 @@ export interface TopBarProps {
   statusMessage?: string;
   onRebuild?: (() => void) | undefined;
   onOptions?: (() => void) | undefined;
+  /** Starts a page-region visual capture. */
+  onCapture?: (() => void) | undefined;
+  isCaptureMode?: boolean;
   /** Whether the review panel is open on the Annotation tab. */
   isAnnotationPanelOpen?: boolean;
   onAnnotationPanelToggle?: (() => void) | undefined;
@@ -76,6 +79,8 @@ export function TopBar({
   statusMessage,
   onRebuild,
   onOptions,
+  onCapture,
+  isCaptureMode = false,
   isAnnotationPanelOpen = false,
   onAnnotationPanelToggle,
   annotationCount = 0,
@@ -141,6 +146,22 @@ export function TopBar({
         </Button>
 
         <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-border/50 md:block" />
+
+        {onCapture ? (
+          <button
+            type="button"
+            onClick={onCapture}
+            className={cn(
+              "rounded-md p-1.5 text-xs font-medium transition-all",
+              isCaptureMode ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+            title={isCaptureMode ? "Cancel visual capture" : "Capture a PDF region"}
+            aria-label={isCaptureMode ? "Cancel visual capture" : "Capture a PDF region"}
+            aria-pressed={isCaptureMode}
+          >
+            <Camera className="size-4" />
+          </button>
+        ) : null}
 
         {onAnnotationPanelToggle ? (
           <button

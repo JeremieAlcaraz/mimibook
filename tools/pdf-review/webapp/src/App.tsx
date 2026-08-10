@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { Button } from "./components/ui/button";
 import { TopBar, type BuildState } from "./components/TopBar";
@@ -7,6 +7,7 @@ import { SourceSidebar } from "./components/SourceSidebar";
 import { PdfViewer } from "./components/PdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
+import { VisualCaptureDialog, type VisualCaptureAction } from "./components/VisualCaptureDialog";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
@@ -19,9 +20,10 @@ import { useReviewSessions } from "./hooks/useReviewSessions";
 import { useChat } from "./hooks/useChat";
 import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleContext";
 import { orderedFiles } from "./lib/sourceMap";
-import { buildAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
+import { buildAnnotationRecord, buildVisualAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
 import { buildChatEntries } from "./lib/chatEntries";
 import { fetchPdfReviewChatCapabilities, type PdfReviewChatCapabilities, type PdfReviewChatSettings } from "./lib/chatClient";
+import type { VisualCapture } from "./lib/visualCapture";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -54,6 +56,9 @@ export default function App() {
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  const [captureMode, setCaptureMode] = useState(false);
+  const [visualCapture, setVisualCapture] = useState<VisualCapture | null>(null);
+  const captureForChatRef = useRef<VisualCapture | null>(null);
   const [chatCapabilities, setChatCapabilities] = useState<PdfReviewChatCapabilities | undefined>(undefined);
   const [chatSettings, setChatSettings] = useState<PdfReviewChatSettings>(() => {
     try {
@@ -103,16 +108,25 @@ export default function App() {
     getSettings: getChatSettings,
     getResource: () => {
       const context = computeVisibleContext(visiblePage, sourceBlocks);
-      // Matches the legacy viewer's own guard (chatSendEl's click handler):
-      // no visible page means nothing bounded to attach, so refuse to send
-      // rather than pretend page 0 is meaningful.
-      if (!context.pageNumber) throw new Error("Attendez qu'une page PDF soit visible.");
-      return { ...context, pageNumber: context.pageNumber, visualContext: { enabled: false, pages: [] } };
+      const capture = captureForChatRef.current;
+      const pageNumber = capture?.region.page ?? context.pageNumber;
+      if (!pageNumber) throw new Error("Attendez qu'une page PDF soit visible.");
+      return {
+        ...context,
+        pageNumber,
+        visibleText: capture?.pageText || context.visibleText,
+        sourceBlockIds: context.pageNumber === pageNumber ? context.sourceBlockIds : [],
+        visualContext: capture
+          ? { enabled: true, pages: [{ pageNumber, mediaType: capture.mediaType, filename: capture.filename, width: capture.width, height: capture.height, bytes: capture.bytes }] }
+          : { enabled: false, pages: [] },
+      };
     },
   });
   const chatEntries = buildChatEntries(messages, status, error);
   const isChatStreaming = status === "submitted" || status === "streaming";
-  const chatContextSummary = visibleContext.pageNumber
+  const chatContextSummary = visualCapture
+    ? `Capture ready: page ${visualCapture.region.page}, ${visualCapture.width}×${visualCapture.height} WebP`
+    : visibleContext.pageNumber
     ? [
         `Sending: page ${visibleContext.pageNumber}`,
         visibleContext.selectedText ? "selection" : null,
@@ -136,6 +150,38 @@ export default function App() {
     },
     [sendMessage, clearSelection],
   );
+
+  const handleVisualCapture = useCallback((capture: VisualCapture) => {
+    setCaptureMode(false);
+    setVisualCapture(capture);
+  }, []);
+
+  const handleVisualCaptureAction = useCallback((action: VisualCaptureAction, comment: string) => {
+    if (!visualCapture) return;
+    if (action === "annotation" || action === "both") {
+      addAnnotation(buildVisualAnnotationRecord({
+        id: `ann-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+        comment,
+        capture: visualCapture,
+        blocks: sourceBlocks,
+      }));
+    }
+    if (action === "chat" || action === "both") {
+      captureForChatRef.current = visualCapture;
+      sendMessage(comment, {
+        type: "file",
+        mediaType: visualCapture.mediaType,
+        filename: visualCapture.filename,
+        url: visualCapture.dataUrl,
+      });
+      setRightSidebarTab("ai");
+      setIsPanelOpen(true);
+      window.setTimeout(() => {
+        captureForChatRef.current = null;
+      }, 1000);
+    }
+    setVisualCapture(null);
+  }, [addAnnotation, sendMessage, sourceBlocks, visualCapture]);
 
   // T09's draft popover submits straight into a real, persisted annotation
   // now: schema v2 assembly (buildAnnotationRecord, T10) matches the quote
@@ -192,6 +238,8 @@ export default function App() {
           statusMessage={statusMessage}
           onRebuild={simulateRebuild}
           onOptions={() => setIsOptionsOpen(true)}
+          onCapture={() => setCaptureMode((current) => !current)}
+          isCaptureMode={captureMode}
           isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
           onAnnotationPanelToggle={handleAnnotationPanelToggle}
           annotationCount={annotations.length}
@@ -225,8 +273,11 @@ export default function App() {
               onPageCount={setPageCount}
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
-              annotationSelections={annotations.map((annotation) => annotation.selection)}
-              annotations={annotations}
+              annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
+              visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
+              annotations={annotations.filter((annotation) => annotation.selection.page_count > 0)}
+              captureMode={captureMode}
+              onVisualCapture={handleVisualCapture}
               onAnnotationGeometryChange={updateAnnotationSelection}
             />
           </OverlayScrollArea>
@@ -276,6 +327,13 @@ export default function App() {
           </SidePanel>
         </div>
       </div>
+      {visualCapture ? (
+        <VisualCaptureDialog
+          capture={visualCapture}
+          onAction={handleVisualCaptureAction}
+          onClose={() => setVisualCapture(null)}
+        />
+      ) : null}
       <OptionsDialog
         open={isOptionsOpen}
         onClose={() => setIsOptionsOpen(false)}

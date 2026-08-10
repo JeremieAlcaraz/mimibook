@@ -52,6 +52,7 @@ import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection"
 import { reflowSelectionFromQuote } from "../lib/textSelection";
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
+import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
 
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
@@ -72,6 +73,12 @@ export interface PdfViewerProps {
   annotations?: AnnotationRecord[];
   /** Called when an existing annotation receives fresh geometry after a rebuild/resize. */
   onAnnotationGeometryChange?: (id: string, selection: SelectionMeta) => void;
+  /** Enables the camera-style page-region capture mode. */
+  captureMode?: boolean;
+  /** Called after a bounded visual crop is created from one PDF page. */
+  onVisualCapture?: (capture: VisualCapture) => void;
+  /** Saved page-relative regions that should remain visible. */
+  visualAnnotations?: Array<{ id: string; region: VisualRegion }>;
   className?: string;
 }
 
@@ -95,6 +102,9 @@ export function PdfViewer({
   annotationSelections,
   annotations,
   onAnnotationGeometryChange,
+  captureMode = false,
+  onVisualCapture,
+  visualAnnotations,
   className,
 }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -115,6 +125,13 @@ export function PdfViewer({
   annotationsRef.current = annotations;
   const onAnnotationGeometryChangeRef = useRef(onAnnotationGeometryChange);
   onAnnotationGeometryChangeRef.current = onAnnotationGeometryChange;
+  const captureModeRef = useRef(captureMode);
+  captureModeRef.current = captureMode;
+  const onVisualCaptureRef = useRef(onVisualCapture);
+  onVisualCaptureRef.current = onVisualCapture;
+  const visualAnnotationsRef = useRef(visualAnnotations);
+  visualAnnotationsRef.current = visualAnnotations;
+  const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(null);
@@ -144,6 +161,17 @@ export function PdfViewer({
         wrap.appendChild(savedOverlay);
       }
       savedOverlay.replaceChildren();
+      for (const visualAnnotation of visualAnnotationsRef.current ?? []) {
+        if (visualAnnotation.region.page !== pageNumber) continue;
+        const regionOverlay = document.createElement("div");
+        regionOverlay.className = "visual-annotation-overlay__rect";
+        regionOverlay.dataset.annotationId = visualAnnotation.id;
+        regionOverlay.style.left = `${visualAnnotation.region.x * wrap.clientWidth}px`;
+        regionOverlay.style.top = `${visualAnnotation.region.y * wrap.clientHeight}px`;
+        regionOverlay.style.width = `${visualAnnotation.region.width * wrap.clientWidth}px`;
+        regionOverlay.style.height = `${visualAnnotation.region.height * wrap.clientHeight}px`;
+        savedOverlay.appendChild(regionOverlay);
+      }
       for (const pageSelection of savedPagesByNumber.get(pageNumber) ?? []) {
         for (const rect of pageSelection.rects) {
           const x = Number(rect.x ?? (rect as unknown as DOMRect).left);
@@ -199,7 +227,78 @@ export function PdfViewer({
 
   useEffect(() => {
     if (containerRef.current) syncSelectionOverlay(containerRef.current);
-  }, [selection, selectionPageSizes, annotationSelections]);
+  }, [selection, selectionPageSizes, annotationSelections, visualAnnotations]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const preview = (wrap: HTMLElement, x: number, y: number, width: number, height: number) => {
+      let overlay = wrap.querySelector<HTMLDivElement>(".visual-capture-overlay");
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.className = "visual-capture-overlay";
+        overlay.style.pointerEvents = "none";
+        wrap.appendChild(overlay);
+      }
+      overlay.style.display = "block";
+      overlay.style.left = `${x}px`;
+      overlay.style.top = `${y}px`;
+      overlay.style.width = `${width}px`;
+      overlay.style.height = `${height}px`;
+    };
+    const clearPreview = () => {
+      container.querySelectorAll<HTMLElement>(".visual-capture-overlay").forEach((overlay) => {
+        overlay.style.display = "none";
+      });
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!captureModeRef.current) return;
+      const wrap = (event.target as HTMLElement | null)?.closest<HTMLElement>(".page-wrap");
+      if (!wrap) return;
+      const bounds = wrap.getBoundingClientRect();
+      captureStartRef.current = {
+        wrap,
+        page: Number(wrap.dataset.pageNumber),
+        x: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)),
+        y: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)),
+      };
+      event.preventDefault();
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const start = captureStartRef.current;
+      if (!start || !captureModeRef.current) return;
+      const bounds = start.wrap.getBoundingClientRect();
+      const endX = Math.max(0, Math.min(bounds.width, event.clientX - bounds.left));
+      const endY = Math.max(0, Math.min(bounds.height, event.clientY - bounds.top));
+      preview(start.wrap, Math.min(start.x, endX), Math.min(start.y, endY), Math.abs(endX - start.x), Math.abs(endY - start.y));
+      event.preventDefault();
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const start = captureStartRef.current;
+      captureStartRef.current = null;
+      if (!start || !captureModeRef.current) return;
+      const bounds = start.wrap.getBoundingClientRect();
+      const endX = Math.max(0, Math.min(bounds.width, event.clientX - bounds.left));
+      const endY = Math.max(0, Math.min(bounds.height, event.clientY - bounds.top));
+      const rect = { x: Math.min(start.x, endX), y: Math.min(start.y, endY), width: Math.abs(endX - start.x), height: Math.abs(endY - start.y) };
+      const canvas = start.wrap.querySelector<HTMLCanvasElement>("canvas");
+      const pageText = start.wrap.querySelector<HTMLElement>(".textLayer")?.innerText ?? "";
+      const capture = canvas ? cropCanvasToWebp(canvas, rect, start.page, pageText) : null;
+      clearPreview();
+      if (capture) onVisualCaptureRef.current?.(capture);
+      event.preventDefault();
+    };
+    container.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointermove", onPointerMove, true);
+    document.addEventListener("pointerup", onPointerUp, true);
+    return () => {
+      container.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointermove", onPointerMove, true);
+      document.removeEventListener("pointerup", onPointerUp, true);
+      captureStartRef.current = null;
+      clearPreview();
+    };
+  }, []);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -322,6 +421,7 @@ export function PdfViewer({
 
         wrap.style.width = `${Math.floor(viewport.width)}px`;
         wrap.style.height = `${Math.floor(viewport.height)}px`;
+        wrap.style.cursor = captureModeRef.current ? "crosshair" : "";
         // PDF.js text-layer spans express their font size through
         // `--scale-factor`; without this explicit value Chromium falls back
         // to 16px and the selectable text geometry drifts away from the PDF

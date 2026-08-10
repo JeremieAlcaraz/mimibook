@@ -6,7 +6,7 @@
  * to what `DocumentAIChatPanel` actually needs.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { UIMessage } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import {
   createPdfReviewChat,
   type ObservableChatSnapshot,
@@ -24,7 +24,7 @@ export interface UseChatResult {
   messages: readonly UIMessage[];
   status: ObservableChatSnapshot<UIMessage>["status"];
   error: Error | undefined;
-  sendMessage: (text: string) => void;
+  sendMessage: (text: string, visualFile?: FileUIPart) => void;
   stop: () => void;
 }
 
@@ -61,8 +61,8 @@ export function useChat({ api, getResource, getSettings }: UseChatOptions): UseC
   }, [chat]);
 
   const sendMessage = useCallback(
-    (text: string) => {
-      void chat.sendMessage({ text });
+    (text: string, visualFile?: FileUIPart) => {
+      void chat.sendMessage(visualFile ? { text, files: [visualFile] } : { text });
     },
     [chat],
   );

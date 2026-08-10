@@ -62,6 +62,20 @@ describe("TopBar", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("exposes and toggles the visual capture action", async () => {
+    const user = userEvent.setup();
+    const onCapture = vi.fn();
+    const { rerender } = render(<TopBar documentTitle="doc.pdf" onCapture={onCapture} />);
+
+    const capture = screen.getByRole("button", { name: "Capture a PDF region" });
+    expect(capture).toHaveAttribute("aria-pressed", "false");
+    await user.click(capture);
+    expect(onCapture).toHaveBeenCalledTimes(1);
+
+    rerender(<TopBar documentTitle="doc.pdf" onCapture={onCapture} isCaptureMode />);
+    expect(screen.getByRole("button", { name: "Cancel visual capture" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("calls onOptions when the Options entry point is clicked", async () => {
     const user = userEvent.setup();
     const onOptions = vi.fn();

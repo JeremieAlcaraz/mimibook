@@ -14,6 +14,7 @@ import { findBestMatch, assessReliability, type AnnotationMatch, type Reliabilit
 import { pageText } from "./pageText";
 import type { SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
+import type { VisualCapture, VisualRegion } from "./visualCapture";
 
 export interface SourceContextBlock {
   id: string;
@@ -40,6 +41,24 @@ export interface PdfContext {
   pages: PdfContextPage[];
 }
 
+export interface VisualContextCrop {
+  page: number;
+  status: "available" | "unavailable";
+  mime_type: "image/webp";
+  data_url?: string;
+  source_rect: { x: number; y: number; width: number; height: number };
+  output_size?: { width: number; height: number };
+}
+
+export interface AnnotationVisualContext {
+  pages: number[];
+  rects: Array<{ page: number; rects: Array<{ x: number; y: number; width: number; height: number }> }>;
+  crop_status: "available" | "unavailable";
+  crops: VisualContextCrop[];
+  warnings: string[];
+  note: string;
+}
+
 export interface AnnotationRecord {
   id: string;
   created_at: string;
@@ -47,10 +66,11 @@ export interface AnnotationRecord {
   quote: string;
   comment: string;
   selection: SelectionMeta;
+  visual_region?: VisualRegion;
   source: AnnotationMatch | null;
   source_context: SourceContext | null;
   pdf_context: PdfContext;
-  visual_context: null;
+  visual_context: AnnotationVisualContext | null;
   reliability: Reliability;
   agent_instructions: { verify_before_editing: boolean; warnings: string[] };
 }
@@ -95,6 +115,35 @@ export interface BuildAnnotationRecordInput {
   blocks: SourceBlock[];
 }
 
+function emptySelection(): SelectionMeta {
+  return { pages: [], page_start: null, page_end: null, page_count: 0, char_count: 0, rects: [] };
+}
+
+function buildVisualContext(capture: VisualCapture): AnnotationVisualContext {
+  return {
+    pages: [capture.region.page],
+    rects: [{ page: capture.region.page, rects: [{ x: capture.region.x, y: capture.region.y, width: capture.region.width, height: capture.region.height }] }],
+    crop_status: "available",
+    crops: [{
+      page: capture.region.page,
+      status: "available",
+      mime_type: capture.mediaType,
+      data_url: capture.dataUrl,
+      source_rect: capture.region,
+      output_size: { width: capture.width, height: capture.height },
+    }],
+    warnings: [],
+    note: "Crop generated from a rendered PDF canvas; coordinates are normalized page-relative evidence, not stable source anchors.",
+  };
+}
+
+export interface BuildVisualAnnotationRecordInput {
+  id: string;
+  comment: string;
+  capture: VisualCapture;
+  blocks: SourceBlock[];
+}
+
 export function buildAnnotationRecord({
   id,
   quote,
@@ -120,6 +169,36 @@ export function buildAnnotationRecord({
       verify_before_editing: reliability.status !== "reliable",
       warnings: reliability.warnings,
     },
+  };
+}
+
+export function buildVisualAnnotationRecord({
+  id,
+  comment,
+  capture,
+  blocks,
+}: BuildVisualAnnotationRecordInput): AnnotationRecord {
+  const quote = capture.pageText;
+  const source = findBestMatch(quote, blocks);
+  const meta = emptySelection();
+  const reliability: Reliability = {
+    status: "unsupported",
+    warnings: ["Visual region has no guaranteed text-to-source mapping; verify before editing."],
+  };
+  return {
+    id,
+    created_at: new Date().toISOString(),
+    schema_version: 2,
+    quote,
+    comment,
+    selection: meta,
+    visual_region: capture.region,
+    source,
+    source_context: buildSourceContext(source, blocks),
+    pdf_context: { selected_text: "", page_start: capture.region.page, page_end: capture.region.page, page_count: 1, pages: [{ page: capture.region.page, text_excerpt: quote.slice(0, 3000) }] },
+    visual_context: buildVisualContext(capture),
+    reliability,
+    agent_instructions: { verify_before_editing: true, warnings: reliability.warnings },
   };
 }
 
