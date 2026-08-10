@@ -90,9 +90,9 @@ export function cropCanvasToWebp(
   let dataUrl = "";
   for (const quality of [0.82, 0.68, 0.52, 0.38]) {
     dataUrl = cropCanvas.toDataURL("image/webp", quality);
-    if (dataUrl.startsWith("data:image/webp,") && dataUrlBytes(dataUrl) <= VISUAL_CAPTURE_LIMITS.maxBytes) break;
+    if (dataUrl.startsWith("data:image/webp;base64,") && dataUrlBytes(dataUrl) <= VISUAL_CAPTURE_LIMITS.maxBytes) break;
   }
-  if (!dataUrl.startsWith("data:image/webp,")) return null;
+  if (!dataUrl.startsWith("data:image/webp;base64,")) return null;
   const bytes = dataUrlBytes(dataUrl);
   if (bytes <= 0 || bytes > VISUAL_CAPTURE_LIMITS.maxBytes) return null;
   return {
