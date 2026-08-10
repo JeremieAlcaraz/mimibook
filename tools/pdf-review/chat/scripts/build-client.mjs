@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 const workspaceRoot = new URL("../", import.meta.url);
-const outputFile = new URL("../../public/chat-client.js", import.meta.url);
+const outputFile = new URL("../../_legacy/chat-client.js", import.meta.url);
 const metadataFile = new URL("../dist/meta/client-meta.json", import.meta.url);
 
 await mkdir(new URL("../dist/meta/", import.meta.url), { recursive: true });

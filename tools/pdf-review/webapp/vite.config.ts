@@ -33,7 +33,7 @@ function serveRealBook(): Plugin {
 
 // Isolated PDF Review webapp workspace (Plannotator-style UI, epic #87).
 // Builds into ../public-webapp/ so the launcher can serve it separately from
-// the legacy tools/pdf-review/public/index.html viewer during the migration.
+// the legacy tools/pdf-review/_legacy/index.html viewer during the migration.
 export default defineConfig({
   plugins: [react(), tailwindcss(), serveRealBook()],
   server: {

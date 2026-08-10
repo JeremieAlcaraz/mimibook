@@ -1,7 +1,7 @@
 /**
  * Assembles and exports the schema v2 annotation object — ported from the
  * legacy viewer's `buildAnnotationPackage()`/`exportPayload()`
- * (`public/index.html`), the format `scripts/prepare_ai_handoff.py` and the
+ * (`_legacy/index.html`), the format `scripts/prepare_ai_handoff.py` and the
  * Review Core session-export path both consume. Not from Plannotator:
  * Plannotator has its own annotation schema entirely, unrelated to PDF
  * Review's backend.

@@ -1,7 +1,7 @@
 /**
  * Review session card — pinned above the Annotation list, ported from the
  * legacy viewer's `<section id="reviewSessionControls">`
- * (`public/index.html`, driven by `public/review-sessions.js`). No
+ * (`_legacy/index.html`, driven by `_legacy/review-sessions.js`). No
  * Plannotator source: Plannotator has no concept of a review session
  * anchored to a PDF/source-map/Git commit, so this is entirely PDF
  * Review's own feature, built on the primitives already ported (T04) and

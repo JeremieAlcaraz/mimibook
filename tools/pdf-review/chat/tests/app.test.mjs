@@ -12,7 +12,8 @@ async function fixture(t) {
   const repoRoot = await mkdtemp(join(tmpdir(), "pdf-review-gateway-"));
   const toolRoot = join(repoRoot, "tools", "pdf-review");
   await mkdir(join(toolRoot, "public"), { recursive: true });
-  await writeFile(join(toolRoot, "public", "index.html"), "<!doctype html><title>fixture</title>\n");
+  await mkdir(join(toolRoot, "_legacy"), { recursive: true });
+  await writeFile(join(toolRoot, "_legacy", "index.html"), "<!doctype html><title>fixture</title>\n");
   await writeFile(join(toolRoot, "public", "asset.txt"), "public asset\n");
   await mkdir(join(toolRoot, "scripts"));
   await writeFile(join(toolRoot, "scripts", "private.py"), "do not serve\n");
@@ -123,7 +124,7 @@ test("gateway shutdown cancellation reaches the chat handler", async (t) => {
 test("static serving is limited to public assets and ignores cache-busting queries", async (t) => {
   const paths = await fixture(t);
   const app = createApp(paths);
-  const index = await app.request("http://localhost/public/index.html?pdfBust=123");
+  const index = await app.request("http://localhost/legacy/index.html?pdfBust=123");
   assert.equal(index.status, 200);
   assert.match(index.headers.get("content-type") ?? "", /^text\/html/);
   assert.match(await index.text(), /fixture/);
@@ -157,8 +158,8 @@ test("T14: webappRoot serves the built webapp's index.html at '/' and its bundle
   assert.equal(asset.status, 200);
   assert.match(await asset.text(), /webapp bundle/);
 
-  // The legacy /public/* route (book.pdf/source-map.json, shared by both UIs) still works unchanged.
-  assert.equal((await app.request("http://localhost/public/index.html")).status, 200);
+  // The archived legacy route is separate from the shared /public/* assets.
+  assert.equal((await app.request("http://localhost/legacy/index.html")).status, 200);
 });
 
 test("build status matches the Python fallback shape", async (t) => {

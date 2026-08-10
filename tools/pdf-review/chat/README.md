@@ -2,7 +2,7 @@
 
 Isolated Node/TypeScript workspace for the contextual chat epic. It builds a browser-only client bundle and the default Hono gateway that serves public viewer assets and orchestrates the canonical Python rebuild worker. The existing Python server remains available through the explicit rollback command.
 
-The gateway implements `/__health`, `/__build-status`, `/__rebuild`, the typed local `/__review/*` API, and a separately configured read-only `/__chat`. It does not change `public/index.html` or replace any Python transformation.
+The gateway implements `/__health`, `/__build-status`, `/__rebuild`, the typed local `/__review/*` API, and a separately configured read-only `/__chat`. It does not change `_legacy/index.html` or replace any Python transformation.
 
 ## Requirements
 
@@ -90,7 +90,7 @@ The pull-request workflow installs pnpm `11.5.0`, clears `node_modules`, uses an
 
 ## Outputs
 
-- `tools/pdf-review/public/chat-client.js`: ignored generated browser bundle, built as an IIFE without React;
+- `tools/pdf-review/_legacy/chat-client.js`: ignored generated browser bundle for the legacy viewer, built as an IIFE without React;
 - `tools/pdf-review/chat/dist/server/`: ignored compiled server output;
 - `tools/pdf-review/chat/dist/meta/client-meta.json`: ignored esbuild dependency metadata.
 

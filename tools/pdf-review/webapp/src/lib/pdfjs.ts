@@ -1,5 +1,5 @@
 /**
- * PDF.js setup — migrated from tools/pdf-review/public/index.html (the
+ * PDF.js setup — migrated from tools/pdf-review/_legacy/index.html (the
  * legacy viewer), not from Plannotator: PDF rendering is not something
  * Plannotator has, so there is no upstream component to port here.
  *
@@ -17,7 +17,7 @@ import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
 
 /**
- * The legacy viewer renders at a fixed 1.35 scale (public/index.html:1614) —
+ * The legacy viewer renders at a fixed 1.35 scale (_legacy/index.html:1614) —
  * there is no zoom control in the source to port. PDF Review's own scene
  * (T-scene) instead fits the page to whatever width the main area has once
  * the side panels take their share, capped at the legacy scale so the page

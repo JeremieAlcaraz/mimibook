@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 CHAT_ROOT = TOOL_ROOT / "chat"
 CHAT_NODE_MODULES = CHAT_ROOT / "node_modules"
 CHAT_SERVER = CHAT_ROOT / "dist" / "server" / "server.js"
-CHAT_BUNDLE = TOOL_ROOT / "public" / "chat-client.js"
+CHAT_BUNDLE = TOOL_ROOT / "_legacy" / "chat-client.js"
 WEBAPP_ROOT = TOOL_ROOT / "webapp"
 WEBAPP_NODE_MODULES = WEBAPP_ROOT / "node_modules"
 WEBAPP_DIST = TOOL_ROOT / "public-webapp"
@@ -232,7 +232,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.ui == "webapp" and not WEBAPP_INDEX.is_file():
             raise LaunchError("Webapp assets are missing. Run without --skip-chat-build or use --ui legacy.")
 
-        url = f"http://{args.host}:{args.port}/" if args.ui == "webapp" else f"http://{args.host}:{args.port}/public/index.html"
+        url = f"http://{args.host}:{args.port}/" if args.ui == "webapp" else f"http://{args.host}:{args.port}/legacy/index.html"
         health_url = f"http://{args.host}:{args.port}/__health" if args.server == "hono" else url
         command, env = server_command(args.server, args.host, args.port, args.ui)
         print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")

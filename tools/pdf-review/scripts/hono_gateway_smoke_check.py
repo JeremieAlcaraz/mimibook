@@ -121,11 +121,11 @@ def main() -> int:
     try:
         python_base = f"http://127.0.0.1:{python_port}"
         hono_base = f"http://127.0.0.1:{hono_port}"
-        wait_http(f"{python_base}/public/index.html")
+        wait_http(f"{python_base}/legacy/index.html")
         wait_http(f"{hono_base}/__health")
 
-        py_static = request(f"{python_base}/public/index.html?pdfBust=1")
-        hono_static = request(f"{hono_base}/public/index.html?pdfBust=1")
+        py_static = request(f"{python_base}/legacy/index.html?pdfBust=1")
+        hono_static = request(f"{hono_base}/legacy/index.html?pdfBust=1")
         if py_static[0] != 200 or hono_static[0] != 200 or py_static[2] != hono_static[2]:
             raise RuntimeError("Python and Hono did not serve identical viewer HTML")
         if not py_static[1].startswith("text/html") or not hono_static[1].startswith("text/html"):

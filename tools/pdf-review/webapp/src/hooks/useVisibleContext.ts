@@ -1,6 +1,6 @@
 /**
  * Live bounded reading context — ported from the legacy viewer's
- * `getVisibleContext()`/`getChatResource()` (`public/index.html`): the
+ * `getVisibleContext()`/`getChatResource()` (`_legacy/index.html`): the
  * primarily visible page's text (or the current selection's page, if
  * there's a live selection), trimmed to `buildVisibleContext`'s bounds,
  * with matched source-map block IDs attached. This is what both the

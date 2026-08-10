@@ -204,7 +204,7 @@ html:not(.transitions-ready) * {
   cursor: pointer;
 }
 
-/* PDF page + text layer — migrated from tools/pdf-review/public/index.html's
+/* PDF page + text layer — migrated from tools/pdf-review/_legacy/index.html's
    pdf.js setup (T08). Pages stay literal white "paper" regardless of theme
    (like any PDF/document viewer); only the selection tint and elevation
    shadow are theme-driven, replacing the legacy viewer's hardcoded values.

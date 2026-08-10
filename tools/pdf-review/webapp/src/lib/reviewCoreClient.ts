@@ -1,7 +1,7 @@
 /**
  * Review Core HTTP client — ported from the legacy viewer's
  * `createReviewSessionsController()` request/session-state logic
- * (`public/review-sessions.js`), against the real `/__review/*` API
+ * (`_legacy/review-sessions.js`), against the real `/__review/*` API
  * documented in `docs/review-core-schema.md` (`chat/src/review/schema.ts`
  * is the runtime source of truth). Not from Plannotator: Plannotator has
  * no concept of a review session anchored to a PDF/source-map/Git commit.
@@ -53,7 +53,7 @@ export class ReviewCoreRequestError extends Error {
   }
 }
 
-/** Ported verbatim from `reviewSessionStaleReasons()` (public/review-sessions.js). */
+/** Ported verbatim from `reviewSessionStaleReasons()` (_legacy/review-sessions.js). */
 export function reviewSessionStaleReasons(
   session: ReviewSession | null,
   currentInputs: ReviewCurrentInputs | null,

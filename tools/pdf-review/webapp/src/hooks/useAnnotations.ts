@@ -1,6 +1,6 @@
 /**
  * Annotation list state + localStorage persistence — ported from the
- * legacy viewer's own pattern (`public/index.html`: an in-memory array
+ * legacy viewer's own pattern (`_legacy/index.html`: an in-memory array
  * mirrored to `localStorage['pdf-review-poc-annotations']` on every
  * mutation, surviving a page reload; no server round-trip). Own storage
  * key (`pdf-review-webapp-annotations`) so this isolated workspace never

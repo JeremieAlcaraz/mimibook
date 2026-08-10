@@ -30,7 +30,7 @@ export interface GatewayOptions {
    * `index.html` is served at `/` and its bundle at `/assets/*`, alongside
    * the existing `/public/*` route the webapp also uses for book.pdf/
    * source-map.json. When absent, `/` is unrouted, matching today's legacy
-   * behavior (the legacy viewer is opened directly at `/public/index.html`).
+   * behavior (the legacy viewer is opened directly at `/legacy/index.html`).
    */
   webappRoot?: string;
 }
@@ -160,6 +160,10 @@ export function createApp(options: GatewayOptions): Hono {
   });
 
   app.use("/public/*", serveStatic({ root: options.toolRoot }));
+  app.use("/legacy/*", serveStatic({
+    root: join(options.toolRoot, "_legacy"),
+    rewriteRequestPath: (path) => path.replace(/^\/legacy/, ""),
+  }));
 
   if (options.webappRoot) {
     const webappRoot = options.webappRoot;

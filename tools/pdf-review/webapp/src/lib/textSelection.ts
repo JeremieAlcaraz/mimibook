@@ -1,6 +1,6 @@
 /**
  * Selection metadata capture — ported verbatim from
- * `tools/pdf-review/public/index.html`'s `getSelectionMeta()` (the legacy
+ * `tools/pdf-review/_legacy/index.html`'s `getSelectionMeta()` (the legacy
  * viewer's "Use selected text" handler). Not from Plannotator: Plannotator's
  * selection surface is HTML block content, not PDF pages, so there is no
  * page/rect metadata to port from there — this is the actual data PDF

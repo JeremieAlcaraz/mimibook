@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,9 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 self.send_json(200, {"status": "unknown", "message": "No rebuild has run yet."})
             return
+        parsed = urlsplit(self.path)
+        if parsed.path == "/legacy" or parsed.path.startswith("/legacy/"):
+            self.path = urlunsplit(("", "", "/_legacy" + parsed.path[len("/legacy"):], parsed.query, ""))
         super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib API name
@@ -79,7 +83,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     server = http.server.ThreadingHTTPServer((args.host, args.port), DevHandler)
-    print(f"Serving {TOOL_ROOT} at http://{args.host}:{args.port}/public/index.html")
+    print(f"Serving {TOOL_ROOT} at http://{args.host}:{args.port}/legacy/index.html")
     print("Rebuild endpoint: POST /__rebuild")
     try:
         server.serve_forever()

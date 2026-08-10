@@ -5,7 +5,7 @@ import {
   VISIBLE_CONTEXT_LIMITS,
   buildVisibleContext,
   selectPrimaryVisiblePage,
-} from "../../public/context.js";
+} from "../../_legacy/context.js";
 
 test("primary page selection is deterministic", () => {
   assert.equal(selectPrimaryVisiblePage([

@@ -19,7 +19,7 @@ import { createDefaultPdfReviewProviders, describePdfReviewProviders, createPdfR
 function findRepoRoot(start: string): string {
   let candidate = resolve(start);
   while (true) {
-    if (existsSync(join(candidate, "tools", "pdf-review", "public", "index.html"))) return candidate;
+    if (existsSync(join(candidate, "tools", "pdf-review", "_legacy", "index.html"))) return candidate;
     const parent = dirname(candidate);
     if (parent === candidate) throw new Error(`Could not find the PDF Review repository root from ${start}`);
     candidate = parent;
@@ -60,7 +60,7 @@ if (workerTimeoutMs !== undefined && (!Number.isSafeInteger(workerTimeoutMs) || 
   throw new Error(`Invalid PDF_REVIEW_WORKER_TIMEOUT_MS: ${process.env.PDF_REVIEW_WORKER_TIMEOUT_MS}`);
 }
 
-await access(join(toolRoot, "public", "index.html"));
+await access(join(toolRoot, "_legacy", "index.html"));
 await access(join(repoRoot, "tools", "pdf-review", "scripts", "rebuild_pdf.py"));
 if (webappRoot) await access(join(webappRoot, "index.html"));
 

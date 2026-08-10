@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { reviewSessionStaleReasons } from "../../public/review-sessions.js";
+import { reviewSessionStaleReasons } from "../../_legacy/review-sessions.js";
 
 const inputs = {
   pdf: {

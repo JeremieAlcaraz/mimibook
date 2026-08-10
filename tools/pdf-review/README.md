@@ -18,11 +18,13 @@ Hono is the validated default. The equivalent explicit command is `just pdf-revi
 
 The Hono gateway uses the Pi coding-agent SDK by default. It reuses the providers and credentials already configured for the local Pi installation (`~/.pi/agent`); no OpenAI key is required for the normal Pi path. The project-local default is `minimax/MiniMax-M3` (override with `PDF_REVIEW_PI_MODEL` without changing `~/.pi/agent`), and Codex defaults to `gpt-5.6-sol`. Set `PDF_REVIEW_CHAT_ENABLED=false` to test the disabled-chat boundary. The agentic runtime is intentionally text-only for now: visual-context requests are rejected until Pi image input is wired through explicitly.
 
-The legacy viewer remains available as an explicit rollback:
+The legacy viewer is archived under `tools/pdf-review/_legacy/` and remains available as an explicit consultation/rollback path:
 
 ```bash
 just pdf-review-legacy
 ```
+
+The active webapp and the archived viewer intentionally use separate roots; shared generated assets remain under `tools/pdf-review/public/`.
 
 The Python server remains available as the documented server rollback:
 
@@ -89,7 +91,7 @@ just pdf-review-chat-smoke
 just pdf-review-hono-smoke
 ```
 
-`tools/pdf-review/public/chat-client.js` is an ignored generated browser artifact. It exposes the Chat SDK client primitives without React or credentials and is loaded lazily when the Chat tab opens.
+`tools/pdf-review/_legacy/chat-client.js` is an ignored generated browser artifact for the archived viewer. It exposes the Chat SDK client primitives without React or credentials and is loaded lazily when the Chat tab opens.
 
 The Hono gateway provides `/`, static `/assets/*` for the webapp, static `/public/*` for legacy assets, `GET /__health`, `GET /__build-status`, `POST /__rebuild`, typed `/__review/*`, and `POST /__chat`. The launcher validates its port and prerequisites, builds the ignored assets, waits for readiness before opening the browser, and owns child-process shutdown.
 
@@ -105,7 +107,7 @@ The viewer now creates, selects, closes, and resumes versioned Review Core sessi
 
 The viewer tracks the principally visible PDF page and displays a small context summary in the sidepanel. `window.pdfReviewPoc.getVisibleContext()` returns only a bounded page-text excerpt, an optional bounded PDF selection, and validated source block IDs. It never returns a manuscript path.
 
-The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that accompany the next message, streams Pi responses through the browser client, and provides Stop plus safe unavailable/error states. The ignored `public/chat-client.js` bundle is loaded only when Chat is opened; if it has not been built, Annotation remains fully usable.
+The sidepanel now has accessible Annotation and Chat tabs. Annotation remains the default and preserves draft quote/comment state across mode changes. Chat displays the exact page, selection size, and source IDs that accompany the next message, streams Pi responses through the browser client, and provides Stop plus safe unavailable/error states. The ignored `_legacy/chat-client.js` bundle is loaded only by the archived viewer when Chat is opened; if it has not been built, Annotation remains fully usable.
 
 The Pi runtime can explicitly read files, edit only the allowed manuscript/publication paths, rebuild the PDF, and inspect scoped Git history/diffs. It cannot run arbitrary shell commands or touch unrelated files. Every edit/rebuild remains subject to an explicit user request and human validation.
 

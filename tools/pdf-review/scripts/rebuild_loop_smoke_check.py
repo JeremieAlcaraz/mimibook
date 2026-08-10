@@ -126,7 +126,7 @@ def main() -> int:
     failures: list[str] = []
 
     try:
-        readiness_url = f"http://{DEFAULT_HOST}:{server_port}/__health" if args.server == "hono" else f"http://{DEFAULT_HOST}:{server_port}/public/index.html"
+        readiness_url = f"http://{DEFAULT_HOST}:{server_port}/__health" if args.server == "hono" else f"http://{DEFAULT_HOST}:{server_port}/legacy/index.html"
         wait_http(readiness_url, timeout=15)
         rebuild = request_json(f"http://{DEFAULT_HOST}:{server_port}/__rebuild", method="POST", timeout=120)
         if args.inject_smoke_failure:
@@ -155,7 +155,7 @@ def main() -> int:
         cdp = CDPWebSocket(page_target["webSocketDebuggerUrl"])
         cdp.call("Runtime.enable")
         cdp.call("Page.enable")
-        url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?pdfBust={int(time.time() * 1000)}"
+        url = f"http://{DEFAULT_HOST}:{server_port}/legacy/index.html?pdfBust={int(time.time() * 1000)}"
         cdp.call("Page.navigate", {"url": url}, timeout=60)
         readiness_script = """
             new Promise((resolve, reject) => {

@@ -196,7 +196,7 @@ If the Review Store cannot open during gateway startup, Hono keeps Chat, rebuild
 
 ## Viewer integration
 
-The Hono viewer consumes the current-input, session, annotation-count, close, and resume routes through `public/review-sessions.js`. The selected session ID is the only Review Core value stored in browser storage; canonical session records remain in SQLite. If the API is unavailable, the controls disable safely while existing local Annotation drafts, Chat, rebuild, static serving, and the Python rollback remain usable.
+The Hono viewer consumes the current-input, session, annotation-count, close, and resume routes through `_legacy/review-sessions.js` and its webapp adaptation. The selected session ID is the only Review Core value stored in browser storage; canonical session records remain in SQLite. If the API is unavailable, the controls disable safely while existing local Annotation drafts, Chat, rebuild, static serving, and the Python rollback remain usable.
 
 ## Validation
 

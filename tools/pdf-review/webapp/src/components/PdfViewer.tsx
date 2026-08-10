@@ -1,6 +1,6 @@
 /**
  * Renders a PDF as a continuous, scrollable list of pages — migrated from
- * tools/pdf-review/public/index.html's pdf.js integration (lines ~1603-1647),
+ * tools/pdf-review/_legacy/index.html's pdf.js integration (lines ~1603-1647),
  * not from Plannotator: Plannotator has no PDF rendering surface, so there
  * is no upstream component to port. This is a structural migration of the
  * legacy viewer's own behavior.

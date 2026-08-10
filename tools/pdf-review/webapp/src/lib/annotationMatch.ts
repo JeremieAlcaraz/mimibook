@@ -1,7 +1,7 @@
 /**
  * Matches an annotation's quote back to its source markdown block, and
  * assesses how much to trust that match — a deliberately simplified stand-in
- * for the legacy viewer's `findMatch()`/`assessMatch()` (`public/index.html`).
+ * for the legacy viewer's `findMatch()`/`assessMatch()` (`_legacy/index.html`).
  *
  * The legacy engine (`prepareQuote`, `findBestSingleBlock`, `findBestRange`,
  * `scorePrepared`, ...) solves a harder problem than this first cut needs:
@@ -58,7 +58,7 @@ const SEVERITY: Record<Reliability["status"], number> = {
   unsupported: 2,
 };
 
-/** Ported from `assessMatch()`'s scoring conditions (public/index.html:430), minus the
+/** Ported from `assessMatch()`'s scoring conditions (_legacy/index.html:430), minus the
  * `generated_toc_heading`/multi-block-range checks — not applicable to `findBestMatch`'s
  * single-block matching. */
 export function assessReliability(

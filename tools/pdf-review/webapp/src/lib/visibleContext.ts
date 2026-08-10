@@ -1,6 +1,6 @@
 /**
  * Bounded visible-reading context — ported verbatim from
- * `tools/pdf-review/public/context.js` (`buildVisibleContext`,
+ * `tools/pdf-review/_legacy/context.js` (`buildVisibleContext`,
  * `selectPrimaryVisiblePage`, `VISIBLE_CONTEXT_LIMITS`), the same module
  * both the Annotation and Chat tabs' "what will be sent" cards use in the
  * legacy viewer. Not from Plannotator: Plannotator has no notion of a

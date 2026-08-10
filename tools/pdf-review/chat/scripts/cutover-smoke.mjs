@@ -11,13 +11,15 @@ const injectFailure = process.argv.includes("--inject-failure");
 const fixtureRoot = await mkdtemp(join(tmpdir(), "pdf-review-cutover-"));
 const toolRoot = join(fixtureRoot, "tools", "pdf-review");
 const publicRoot = join(toolRoot, "public");
+const legacyRoot = join(toolRoot, "_legacy");
 const sourceId = "cutover-chapter-b0001";
 
 await mkdir(publicRoot, { recursive: true });
+await mkdir(legacyRoot, { recursive: true });
 await mkdir(join(fixtureRoot, "book", "manuscript", "chapters"), { recursive: true });
 await mkdir(join(fixtureRoot, "book", "project"), { recursive: true });
-const realViewer = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
-await writeFile(join(publicRoot, "index.html"), realViewer);
+const realViewer = await readFile(new URL("../../_legacy/index.html", import.meta.url), "utf8");
+await writeFile(join(legacyRoot, "index.html"), realViewer);
 await writeFile(join(fixtureRoot, "book", "manuscript", "chapters", "chapter.md"), "# Fixture\n\nLe contexte Markdown canonique du cutover.\n");
 await writeFile(join(fixtureRoot, "book", "project", "workflows.md"), "---\ncurrent_phase: review\n---\n\n## Phase active : review\n\nL'humain garde la validation finale.\n\n## Suite\n");
 await writeFile(join(fixtureRoot, "book", "project", "voice.md"), "# book/project/voice.md — Voix\n\nDirecte et tendre.\n");
@@ -73,7 +75,7 @@ try {
     server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, ({ port }) => resolve(port));
   });
   const base = `http://127.0.0.1:${listeningPort}`;
-  const viewer = await fetch(`${base}/public/index.html`);
+  const viewer = await fetch(`${base}/legacy/index.html`);
   const viewerHtml = await viewer.text();
   assert.equal(viewer.status, 200);
   assert.match(viewerHtml, /id="annotationTab"/);

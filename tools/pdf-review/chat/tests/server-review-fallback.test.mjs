@@ -42,7 +42,7 @@ test("gateway keeps health and static routes when Review persistence cannot open
     }
     assert.ok(url, stderr || stdout);
     assert.equal((await fetch(`${url}/__health`)).status, 200);
-    assert.equal((await fetch(`${url}/public/index.html`)).status, 200);
+    assert.equal((await fetch(`${url}/legacy/index.html`)).status, 200);
     const review = await fetch(`${url}/__review/capabilities`);
     assert.equal(review.status, 503);
     assert.deepEqual(await review.json(), {

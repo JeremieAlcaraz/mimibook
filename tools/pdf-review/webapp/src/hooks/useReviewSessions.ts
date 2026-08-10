@@ -1,6 +1,6 @@
 /**
  * React port of the legacy viewer's session-state machine
- * (`createReviewSessionsController`, `public/review-sessions.js`): load
+ * (`createReviewSessionsController`, `_legacy/review-sessions.js`): load
  * sessions + current inputs, remember the active selection across reloads
  * (localStorage, same key), create/close/resume. The DOM-manipulating
  * controller becomes state a component renders instead, but the request

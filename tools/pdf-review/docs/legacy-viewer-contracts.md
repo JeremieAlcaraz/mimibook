@@ -1,8 +1,8 @@
 # Legacy PDF Review viewer contracts
 
 This document freezes the observable visual and functional behavior of the current
-vanilla HTML/JS viewer (`tools/pdf-review/public/index.html`, served by the Hono/Python
-gateway at `GET /public/index.html`) **before** the Plannotator-style React/Vite/Tailwind
+vanilla HTML/JS viewer (`tools/pdf-review/_legacy/index.html`, served by the Hono/Python
+gateway at `GET /legacy/index.html`) **before** the Plannotator-style React/Vite/Tailwind
 migration (epic #87). It is the baseline the new webapp workspace must match functionally,
 and the reference the visual redesign is measured against.
 
@@ -74,7 +74,7 @@ Only one of `#annotationPanel` / `#chatPanel` is visible at a time; the other ha
 | Font | `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` | entire document |
 
 There is no theme system: colors are hardcoded in a single `<style>` block (lines 9-75 of
-`public/index.html`). This is the primary thing the migration replaces with the adapted
+`_legacy/index.html`). This is the primary thing the migration replaces with the adapted
 Plannotator `theme.css` / `themes/*.css` token system.
 
 ## Annotation tab — functional contract
@@ -92,7 +92,7 @@ Plannotator `theme.css` / `themes/*.css` token system.
   supported; annotations survive a page reload via localStorage.
 - **Annotation list**: `renderAnnotations()` renders each saved annotation as a card in
   `#annotations`, with per-card actions (implementation detail: edit/delete are handled
-  inline; see `renderAnnotations()` in `public/index.html`).
+  inline; see `renderAnnotations()` in `_legacy/index.html`).
 - **Export JSON**: `Export JSON` serializes the full `annotations` array
   (`schema_version: 2`) as a downloadable file. This is the format
   `prepare_ai_handoff.py` and the Review Core session-export path both consume.
@@ -149,7 +149,7 @@ This document does not freeze:
 
 - exact pixel positions/spacing (expected to change with the new chrome);
 - the specific color palette (expected to be replaced by adapted Plannotator tokens);
-- internal function names or file organization of `public/index.html` (expected to be
+- internal function names or file organization of `_legacy/index.html` (expected to be
   replaced by componentized React code under `tools/pdf-review/webapp/`).
 
 What must be preserved through the migration is every functional contract listed above:

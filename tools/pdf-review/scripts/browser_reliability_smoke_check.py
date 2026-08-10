@@ -308,7 +308,7 @@ def main() -> int:
             query += "&injectConsoleError=1"
         if args.inject_export_smoke_failure:
             query += "&injectExportSmokeFailure=1"
-        url = f"http://{DEFAULT_HOST}:{server_port}/public/index.html?{query}"
+        url = f"http://{DEFAULT_HOST}:{server_port}/_legacy/index.html?{query}"
         cdp.call("Page.navigate", {"url": url}, timeout=60)
 
         wait_expression = """

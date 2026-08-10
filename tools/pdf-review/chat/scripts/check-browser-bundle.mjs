@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-const bundleUrl = new URL("../../public/chat-client.js", import.meta.url);
+const bundleUrl = new URL("../../_legacy/chat-client.js", import.meta.url);
 const metadataUrl = new URL("../dist/meta/client-meta.json", import.meta.url);
 const [bundle, metadataText] = await Promise.all([
   readFile(bundleUrl, "utf8"),

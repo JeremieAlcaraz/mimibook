@@ -32,7 +32,8 @@ class DevServerContractTest(unittest.TestCase):
         self.tool_root = Path(self.temp_dir.name) / "tools" / "pdf-review"
         self.public = self.tool_root / "public"
         self.public.mkdir(parents=True)
-        (self.public / "index.html").write_text("<!doctype html><title>PDF Review fixture</title>\n", encoding="utf-8")
+        (self.tool_root / "_legacy").mkdir(parents=True)
+        (self.tool_root / "_legacy" / "index.html").write_text("<!doctype html><title>PDF Review fixture</title>\n", encoding="utf-8")
         (self.public / "asset.txt").write_text("contract fixture\n", encoding="utf-8")
         self.status = self.public / "build-status.json"
         self.repo_root = Path(self.temp_dir.name)
@@ -74,7 +75,7 @@ class DevServerContractTest(unittest.TestCase):
         return next(value for key, value in headers.items() if key.lower() == name.lower())
 
     def test_static_public_assets_are_served_with_query_strings(self) -> None:
-        status, headers, body = self.request("/public/index.html?pdfBust=123")
+        status, headers, body = self.request("/legacy/index.html?pdfBust=123")
         self.assertEqual(status, 200)
         self.assertTrue(self.header(headers, "Content-Type").startswith("text/html"))
         self.assertIn(b"PDF Review fixture", body)

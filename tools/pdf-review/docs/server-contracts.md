@@ -17,7 +17,7 @@ python3 tools/pdf-review/scripts/dev_server.py --host 127.0.0.1 --port 8765
 | Server | Python `ThreadingHTTPServer` |
 | Default bind | `127.0.0.1:8765` |
 | Static root | `tools/pdf-review/` |
-| Viewer URL | `/public/index.html` |
+| Viewer URL | `/legacy/index.html` |
 | Worker command | `[sys.executable, "tools/pdf-review/scripts/rebuild_pdf.py"]` |
 | Worker `cwd` | Repository root |
 | Worker I/O | Text mode, stdout and stderr captured |
@@ -132,7 +132,7 @@ Worker failures are represented as JSON and do not expose a Python traceback thr
 
 The gateway must preserve these intended behaviors:
 
-- `/public/index.html` returns the viewer HTML with `200`;
+- `/legacy/index.html` returns the archived viewer HTML with `200`;
 - cache-busting query strings such as `?pdfBust=...` do not change file resolution;
 - `/public/book.pdf`, `/public/source-map.json`, and other viewer assets remain accessible;
 - missing static files return `404`;

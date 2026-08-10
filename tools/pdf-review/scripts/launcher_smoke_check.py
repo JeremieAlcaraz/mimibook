@@ -97,7 +97,7 @@ def main() -> int:
         launch_command.extend(["--ui", args.ui])
         if args.ui == "legacy":
             # This branch of the check exercises the legacy content-shape contract
-            # (/public/index.html, chat_unavailable, Review Core API) and doesn't
+            # (/legacy/index.html, chat_unavailable, Review Core API) and doesn't
             # need a fresh chat/webapp build every run.
             launch_command.append("--skip-chat-build")
             env["PDF_REVIEW_CHAT_ENABLED"] = "0"
@@ -112,9 +112,9 @@ def main() -> int:
     )
     base = f"http://127.0.0.1:{port}"
     try:
-        readiness_url = f"{base}/__health" if args.server == "hono" else f"{base}/public/index.html"
+        readiness_url = f"{base}/__health" if args.server == "hono" else f"{base}/legacy/index.html"
         wait_ready(readiness_url, process)
-        viewer_path = "/" if args.ui == "webapp" else "/public/index.html"
+        viewer_path = "/" if args.ui == "webapp" else "/legacy/index.html"
         status, html = request(f"{base}{viewer_path}")
         if args.ui == "webapp":
             if status != 200 or b'<div id="root"></div>' not in html or b"/assets/" not in html:

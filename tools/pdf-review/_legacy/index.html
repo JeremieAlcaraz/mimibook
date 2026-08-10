@@ -1,0 +1,1654 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PDF Review POC</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs" type="module"></script>
+  <style>
+    :root { color-scheme: light; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; background: #d8d5ce; color: #1f1d1a; }
+    header { position: sticky; top: 0; z-index: 5; display:flex; gap:12px; align-items:center; padding:10px 14px; background:#161412; color:white; box-shadow:0 2px 16px #0004; }
+    header h1 { font-size: 15px; margin:0 12px 0 0; font-weight:650; }
+    button { border: 0; border-radius: 9px; padding: 8px 10px; background:#f4efe6; color:#1f1d1a; cursor:pointer; font-weight:600; }
+    button:hover { background:#fff8eb; }
+    main { display:grid; grid-template-columns: minmax(520px, 1fr) 390px; min-height: calc(100vh - 52px); }
+    #viewer { padding: 28px 0 80px; overflow:auto; }
+    .page-wrap { position:relative; width: fit-content; margin: 0 auto 22px; box-shadow:0 8px 28px #0005; background:white; }
+    canvas { display:block; }
+    .textLayer { position:absolute; inset:0; overflow:hidden; opacity:1; line-height:1; text-align:initial; z-index:2; }
+    .textLayer :is(span, br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0% 0%; }
+    .textLayer span::selection { background:rgba(255, 196, 87, .42); color:transparent; }
+    .textLayer .highlight { margin:-1px; padding:1px; background-color:rgba(180, 0, 170, .18); border-radius:4px; }
+    .page-label { position:absolute; left:-54px; top:8px; background:#161412; color:#fff; font-size:12px; padding:4px 7px; border-radius:6px; z-index:3; }
+    aside { position: sticky; top: 52px; height: calc(100vh - 52px); overflow:auto; background:#fffaf1; border-left:1px solid #cfc7b8; padding:16px; box-sizing:border-box; }
+    label { display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; margin:14px 0 6px; color:#6e6254; }
+    textarea, input { width:100%; box-sizing:border-box; border:1px solid #cfc7b8; border-radius:10px; padding:10px; font: 14px/1.35 ui-sans-serif, system-ui; background:white; }
+    textarea { min-height:86px; resize:vertical; }
+    .match { margin-top:12px; padding:10px; border-radius:12px; background:#efe7d8; font-size:13px; }
+    .match code { font-size:12px; }
+    .annotation { margin:12px 0; padding:10px; border-radius:12px; background:white; border:1px solid #eadfce; }
+    .quote { font-style:italic; color:#665c50; max-height:88px; overflow:auto; }
+    .tiny { color:#7d7163; font-size:12px; }
+    .danger { color:#9b261b; }
+    .warning { margin-top:8px; padding:8px 10px; border-radius:10px; background:#fff0cf; color:#7a4c00; font-size:12px; }
+    .ok { color:#1f7a3a; }
+    .smoke-results { margin-top:12px; padding:12px; border-radius:12px; background:#161412; color:#f8f1e7; font-size:12px; white-space:pre-wrap; max-height:260px; overflow:auto; }
+    .context-card { margin:8px 0 14px; padding:10px; border:1px solid #d9cfbf; border-radius:12px; background:#fff; font-size:13px; }
+    .context-card strong { color:#3d352d; }
+    .review-session-card { margin:0 0 14px; padding:12px; border:1px solid #d9cfbf; border-radius:12px; background:#fff; }
+    .review-session-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .review-session-heading strong { font-size:13px; }
+    .review-session-actions { display:flex; gap:6px; }
+    .review-session-actions button { padding:6px 8px; font-size:12px; }
+    .review-session-select { margin-top:10px; width:100%; border:1px solid #cfc7b8; border-radius:9px; padding:8px; background:#fff; color:#1f1d1a; }
+    .review-session-create { margin-top:8px; padding:8px; border-radius:10px; background:#f7efe3; }
+    .review-session-create label { margin-top:0; }
+    .review-session-create-actions { display:flex; gap:8px; margin-top:8px; }
+    .review-session-details { margin:8px 0 0; overflow-wrap:anywhere; }
+    .review-session-warning[hidden], .review-session-create[hidden] { display:none; }
+    .mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:10px 0 14px; padding:4px; border-radius:12px; background:#e8dfd1; }
+    .mode-tab { background:transparent; color:#6e6254; }
+    .mode-tab[aria-selected="true"] { background:#fff; color:#1f1d1a; box-shadow:0 1px 5px #0002; }
+    .mode-tab:focus-visible, button:focus-visible, textarea:focus-visible { outline:3px solid #c25731; outline-offset:2px; }
+    .mode-panel[hidden] { display:none; }
+    .chat-context { word-break:break-word; }
+    .chat-visual-option { display:flex; align-items:flex-start; gap:8px; margin:10px 0 4px; font-size:13px; font-weight:600; }
+    .chat-visual-option input { width:auto; margin-top:2px; }
+    .chat-visual-status { min-height:34px; margin-bottom:8px; padding:6px 8px; border-radius:8px; background:#f7efe3; color:#665a4d; line-height:1.35; }
+    .chat-history { display:flex; flex-direction:column; gap:10px; min-height:180px; max-height:calc(100vh - 500px); overflow:auto; padding:4px 1px 12px; }
+    .chat-empty { margin:auto 8px; text-align:center; color:#7d7163; font-size:13px; }
+    .chat-message { max-width:92%; padding:10px 12px; border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.42; }
+    .chat-message.user { align-self:flex-end; background:#2f2923; color:#fff; border-bottom-right-radius:4px; }
+    .chat-message.assistant { align-self:flex-start; background:#fff; border:1px solid #e2d7c7; border-bottom-left-radius:4px; }
+    .chat-message-text { white-space:pre-wrap; }
+    .chat-message-actions { display:flex; justify-content:flex-start; margin-top:9px; }
+    .chat-message-actions button { width:auto; padding:7px 10px; background:#f3eadc; color:#4a4035; font-size:12px; }
+    .chat-compose { position:sticky; bottom:-16px; padding:10px 0 16px; background:#fffaf1; }
+    .chat-actions { display:flex; gap:8px; margin-top:8px; }
+    .chat-actions button { flex:1; }
+    .chat-stop { background:#f6d8d2; color:#84261c; }
+    .chat-status { min-height:18px; margin-top:7px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>PDF Review POC</h1>
+  <button id="useSelection">Use selected text</button>
+  <button id="save">Save annotation</button>
+  <button id="export">Export JSON</button>
+  <button id="rebuildPdf" title="Requires scripts/dev_server.py">Rebuild PDF</button>
+  <button id="resetAnnotations" title="Clear all saved local annotations">Reset annotations</button>
+  <span id="status" class="tiny"></span>
+</header>
+<main>
+  <section id="viewer"></section>
+  <aside>
+    <p class="tiny">V1: exact PDF viewer + assisted source matching from selected text. Not a perfect source map.</p>
+    <section id="reviewSessionControls" class="review-session-card" aria-labelledby="reviewSessionHeading">
+      <div class="review-session-heading">
+        <strong id="reviewSessionHeading">Session de revue</strong>
+        <div class="review-session-actions">
+          <button type="button" data-review-session-refresh title="Actualiser les sessions">Actualiser</button>
+          <button type="button" data-review-session-create-toggle>Nouvelle</button>
+        </div>
+      </div>
+      <select class="review-session-select" data-review-session-select aria-label="Session de revue active" disabled>
+        <option>Chargement…</option>
+      </select>
+      <form class="review-session-create" data-review-session-create-form hidden>
+        <label for="reviewSessionTitle">Titre de la session</label>
+        <input id="reviewSessionTitle" data-review-session-title maxlength="240" required placeholder="Ex. Relecture finale du chapitre 4">
+        <div class="review-session-create-actions">
+          <button type="submit">Créer</button>
+          <button type="button" data-review-session-create-cancel>Annuler</button>
+        </div>
+      </form>
+      <p class="tiny review-session-details" data-review-session-details>Connexion au Review Core…</p>
+      <div class="warning review-session-warning" data-review-session-warning role="alert" hidden></div>
+      <div class="review-session-actions">
+        <button type="button" data-review-session-action hidden></button>
+      </div>
+      <div class="tiny" data-review-session-status aria-live="polite"></div>
+    </section>
+    <div class="mode-tabs" role="tablist" aria-label="Mode du panneau latéral">
+      <button id="annotationTab" class="mode-tab" role="tab" aria-selected="true" aria-controls="annotationPanel">Annotation</button>
+      <button id="chatTab" class="mode-tab" role="tab" aria-selected="false" aria-controls="chatPanel" tabindex="-1">Chat</button>
+    </div>
+    <section id="annotationPanel" class="mode-panel" role="tabpanel" aria-labelledby="annotationTab">
+      <label>Contexte de lecture</label>
+      <div id="readingContext" class="context-card">Contexte en préparation…</div>
+      <label>Selected quote</label>
+      <textarea id="quote" placeholder="Select text in the PDF, then click Use selected text"></textarea>
+      <label>Comment</label>
+      <textarea id="comment" placeholder="What should the AI change?"></textarea>
+      <div id="match" class="match">No source match yet.</div>
+      <h2>Annotations</h2>
+      <div id="annotations"></div>
+    </section>
+    <section id="chatPanel" class="mode-panel" role="tabpanel" aria-labelledby="chatTab" hidden>
+      <label>Contexte joint au prochain message</label>
+      <div id="chatContext" class="context-card chat-context">Contexte en préparation…</div>
+      <label class="chat-visual-option" for="chatVisualInput">
+        <input id="chatVisualInput" type="checkbox" disabled>
+        <span>Inclure un aperçu visuel pour cette question</span>
+      </label>
+      <div id="chatVisualStatus" class="tiny chat-visual-status" aria-live="polite">Aucune image ne sera envoyée.</div>
+      <div id="chatHistory" class="chat-history" aria-live="polite">
+        <p class="chat-empty">Posez une question sur la page ou le passage sélectionné.</p>
+      </div>
+      <div class="chat-compose">
+        <label for="chatInput">Votre question</label>
+        <textarea id="chatInput" placeholder="Ce passage est-il clair ?"></textarea>
+        <div class="chat-actions">
+          <button id="chatSend">Envoyer</button>
+          <button id="chatStop" class="chat-stop" hidden>Stop</button>
+        </div>
+        <div id="chatStatus" class="tiny chat-status" aria-live="polite"></div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="module">
+  import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs';
+  import { RELIABILITY_FIXTURES, runReliabilityFixtures } from './reliability-fixtures.js';
+  import { buildVisibleContext, selectPrimaryVisiblePage } from './context.js';
+  import { createReviewSessionsController } from './review-sessions.js';
+  window.__pdfReviewConsoleErrors = [];
+  const originalConsoleError = console.error.bind(console);
+  console.error = (...args) => {
+    window.__pdfReviewConsoleErrors.push(args.map((arg) => {
+      if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+      if (typeof arg === 'object') {
+        try { return JSON.stringify(arg); } catch { return String(arg); }
+      }
+      return String(arg);
+    }).join(' '));
+    originalConsoleError(...args);
+  };
+  window.addEventListener('error', (event) => window.__pdfReviewConsoleErrors.push(event.message || String(event.error || event)));
+  window.addEventListener('unhandledrejection', (event) => window.__pdfReviewConsoleErrors.push(String(event.reason || event)));
+  if (new URLSearchParams(location.search).has('injectConsoleError')) {
+    console.error('intentional smoke console.error test');
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+
+  const viewer = document.getElementById('viewer');
+  const statusEl = document.getElementById('status');
+  const quoteEl = document.getElementById('quote');
+  const commentEl = document.getElementById('comment');
+  const matchEl = document.getElementById('match');
+  const annotationsEl = document.getElementById('annotations');
+  const readingContextEl = document.getElementById('readingContext');
+  const annotationTabEl = document.getElementById('annotationTab');
+  const chatTabEl = document.getElementById('chatTab');
+  const annotationPanelEl = document.getElementById('annotationPanel');
+  const chatPanelEl = document.getElementById('chatPanel');
+  const chatContextEl = document.getElementById('chatContext');
+  const chatVisualInputEl = document.getElementById('chatVisualInput');
+  const chatVisualStatusEl = document.getElementById('chatVisualStatus');
+  const chatHistoryEl = document.getElementById('chatHistory');
+  const chatInputEl = document.getElementById('chatInput');
+  const chatSendEl = document.getElementById('chatSend');
+  const chatStopEl = document.getElementById('chatStop');
+  const chatStatusEl = document.getElementById('chatStatus');
+  let sourceMap = {blocks: []};
+  let blockGroups = new Map();
+  let currentMatch = null;
+  let currentSelectionMeta = null;
+  let lastMatchCache = {quote: null, match: null};
+  let annotations = JSON.parse(localStorage.getItem('pdf-review-poc-annotations') || '[]');
+  let visiblePageNumber = null;
+  const visiblePageEntries = new Map();
+  let contextRenderQueued = false;
+  let activeSidepanelMode = 'annotation';
+  let chatClient = null;
+  let chatClientLoadPromise = null;
+  let chatSnapshot = {status: 'ready', error: undefined, messages: []};
+  let pendingChatAnnotationContext = null;
+  const chatAnnotationContexts = new Map();
+  let chatCapabilities = {loaded: false, chat: false, visual_input: false, visual_limits: null};
+  let chatCapabilitiesPromise = null;
+  let pendingChatVisualContext = null;
+  let reviewSessionsController = null;
+  const urlParams = new URLSearchParams(location.search);
+  const pdfBust = urlParams.get('pdfBust') || '';
+  const assetUrl = (path) => {
+    const base = path === 'chat-client.js' ? '/legacy/' : '/public/';
+    const url = `${base}${path}`;
+    return pdfBust ? `${url}?pdfBust=${encodeURIComponent(pdfBust)}` : url;
+  };
+
+  const normalize = (text) => String(text || '').toLowerCase()
+    .replace(/[\u00ad]/g, '')
+    .replace(/[ﬁ]/g, 'fi').replace(/[ﬂ]/g, 'fl')
+    .replace(/[’]/g, "'").replace(/[“”«»]/g, '"')
+    .replace(/[–—]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/[^\wÀ-ÿ'" -]+/g, '')
+    .trim();
+
+  const compact = (text) => normalize(text).replace(/[ '\"-]+/g, '');
+  const significantWords = (text) => normalize(text).split(' ').filter(w => w.length > 3 && !/^\d+$/.test(w));
+
+  function prepareSourceMap(rawMap) {
+    const blocks = (rawMap.blocks || []).map(block => ({
+      ...block,
+      _normalized: normalize(block.text || block.normalized || ''),
+      _compact: compact(block.text || block.normalized || ''),
+    }));
+    blockGroups = new Map();
+    for (const block of blocks) {
+      if (!blockGroups.has(block.file)) blockGroups.set(block.file, []);
+      blockGroups.get(block.file).push(block);
+    }
+    for (const blocksForFile of blockGroups.values()) {
+      blocksForFile.sort((a, b) => a.block_index - b.block_index);
+      for (let i = 0; i < blocksForFile.length; i++) blocksForFile[i]._fileArrayIndex = i;
+    }
+    return {...rawMap, blocks};
+  }
+
+  function prepareQuote(quote) {
+    const normalized = normalize(quote);
+    const words = [...new Set(significantWords(normalized))];
+    return {raw: quote, normalized, compacted: compact(normalized), words};
+  }
+
+  function scorePrepared(prepared, text, compactedText = null) {
+    const q = prepared.normalized;
+    if (!q || q.length < 8) return 0;
+    const hay = text;
+    if (!hay) return 0;
+    if (hay.includes(q)) return Math.min(1, q.length / Math.max(30, hay.length) + 0.65);
+    if ((compactedText || compact(hay)).includes(prepared.compacted)) return 0.92;
+
+    const words = prepared.words;
+    if (!words.length) return 0;
+    const hits = words.filter(w => hay.includes(w)).length;
+    let score = hits / words.length * 0.72;
+
+    // Reward any contiguous phrase fragment that survived PDF line selection.
+    for (let size = Math.min(10, words.length); size >= 2; size--) {
+      for (let i = 0; i <= words.length - size; i++) {
+        const phrase = words.slice(i, i + size).join(' ');
+        if (hay.includes(phrase)) {
+          score = Math.max(score, Math.min(0.9, 0.38 + size * 0.055));
+          break;
+        }
+      }
+      if (score >= 0.75) break;
+    }
+    return score;
+  }
+
+  const scoreBlock = (prepared, block) => scorePrepared(prepared, block._normalized, block._compact);
+
+  function asSourceMatch(blocks, score, matchType) {
+    const first = blocks[0];
+    const last = blocks[blocks.length - 1];
+    return {
+      id: blocks.length === 1 ? first.id : `${first.id}..${last.id}`,
+      file: first.file,
+      line_start: first.line_start,
+      line_end: last.line_end,
+      score,
+      match_type: matchType,
+      blocks: blocks.map(block => ({
+        id: block.id,
+        line_start: block.line_start,
+        line_end: block.line_end,
+        block_index: block.block_index,
+      })),
+      text: blocks.map(block => block.text).join('\n\n'),
+    };
+  }
+
+  function findBestSingleBlock(prepared) {
+    let best = null;
+    const topCandidates = [];
+    for (const block of sourceMap.blocks) {
+      const score = scoreBlock(prepared, block);
+      if (!best || score > best.score) best = asSourceMatch([block], score, 'single_block');
+      if (score > 0.05) topCandidates.push({block, score});
+    }
+    topCandidates.sort((a, b) => b.score - a.score);
+    return {best, topCandidates: topCandidates.slice(0, 8)};
+  }
+
+  function findBestShortRange(prepared) {
+    if (prepared.words.length < 4 || prepared.compacted.length < 20) return null;
+    let best = null;
+    for (const blocks of blockGroups.values()) {
+      for (let start = 0; start < blocks.length; start++) {
+        const maxEnd = Math.min(blocks.length - 1, start + 4);
+        for (let end = start + 1; end <= maxEnd; end++) {
+          const window = blocks.slice(start, end + 1);
+          const compactedText = window.map(block => block._compact).join('');
+          if (!compactedText.includes(prepared.compacted)) continue;
+          const normalizedText = window.map(block => block._normalized).join(' ');
+          const score = Math.min(1, Math.max(0.92, scorePrepared(prepared, normalizedText, compactedText)) + prepared.words.length * 0.01);
+          if (!best || score > best.score || (score === best.score && window.length < best.blocks.length)) {
+            best = asSourceMatch(window, score, 'multi_block');
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  function findBestRange(prepared, topCandidates) {
+    if (prepared.words.length < 12) return findBestShortRange(prepared);
+    if (!topCandidates.length) return null;
+    let best = null;
+    const seen = new Set();
+    for (const candidate of topCandidates) {
+      const blocks = blockGroups.get(candidate.block.file) || [];
+      const center = candidate.block._fileArrayIndex;
+      if (center == null) continue;
+      const minStart = Math.max(0, center - 6);
+      const maxStart = center;
+      for (let start = minStart; start <= maxStart; start++) {
+        const maxEnd = Math.min(blocks.length - 1, start + 10);
+        for (let end = Math.max(start + 1, center); end <= maxEnd; end++) {
+          const key = `${candidate.block.file}:${start}:${end}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const window = blocks.slice(start, end + 1);
+          const activeBlocks = window.filter(block => scoreBlock(prepared, block) > 0.08).length;
+          if (activeBlocks < 2) continue;
+          const normalizedText = window.map(block => block._normalized).join(' ');
+          const compactedText = window.map(block => block._compact).join('');
+          const baseScore = scorePrepared(prepared, normalizedText, compactedText);
+          const spanPenalty = Math.max(0, window.length - activeBlocks) * 0.018;
+          const score = Math.max(0, baseScore - spanPenalty);
+          if (!best || score > best.score) best = asSourceMatch(window, score, 'multi_block');
+        }
+      }
+    }
+    return best;
+  }
+
+  function looksLikeGeneratedToc(quote) {
+    const normalized = String(quote || '');
+    const dotLeaderish = /[.·•]\s*[.·•]\s*[.·•]/.test(normalized);
+    const pageNumberish = /\b\d{1,3}\b/.test(normalized);
+    return dotLeaderish && pageNumberish;
+  }
+
+  function findMatch(quote, {includeLowConfidence = false} = {}) {
+    if (quote === lastMatchCache.quote) return lastMatchCache.match;
+    const prepared = prepareQuote(quote);
+    const {best: single, topCandidates} = findBestSingleBlock(prepared);
+    const range = findBestRange(prepared, topCandidates);
+    let best = single;
+    if (range && (!best || range.score >= Math.max(0.58, best.score - 0.04))) {
+      best = range;
+    }
+    if (best && looksLikeGeneratedToc(quote)) {
+      best = {...best, match_type: 'generated_toc_heading'};
+    }
+    const match = best && (best.score > 0.34 || includeLowConfidence) ? best : null;
+    lastMatchCache = {quote, match};
+    return match;
+  }
+
+  function getSelectionMeta(selection = window.getSelection()) {
+    if (!selection || selection.rangeCount === 0 || selection.toString().trim() === '') return null;
+    const range = selection.getRangeAt(0);
+    const rects = [...range.getClientRects()];
+    const pages = [...document.querySelectorAll('.page-wrap')]
+      .filter(page => {
+        const pageRect = page.getBoundingClientRect();
+        return rects.some(rect => rect.width > 0 && rect.height > 0 && !(rect.right < pageRect.left || rect.left > pageRect.right || rect.bottom < pageRect.top || rect.top > pageRect.bottom));
+      })
+      .map(page => Number(page.dataset.pageNumber))
+      .filter(Number.isFinite);
+    const uniquePages = [...new Set(pages)].sort((a, b) => a - b);
+    const pageRects = [];
+    for (const page of document.querySelectorAll('.page-wrap')) {
+      const pageNumber = Number(page.dataset.pageNumber);
+      if (!uniquePages.includes(pageNumber)) continue;
+      const pageRect = page.getBoundingClientRect();
+      const rectsForPage = rects
+        .filter(rect => rect.width > 0 && rect.height > 0 && !(rect.right < pageRect.left || rect.left > pageRect.right || rect.bottom < pageRect.top || rect.top > pageRect.bottom))
+        .slice(0, 24)
+        .map(rect => ({
+          x: Number(Math.max(0, rect.left - pageRect.left).toFixed(1)),
+          y: Number(Math.max(0, rect.top - pageRect.top).toFixed(1)),
+          width: Number(Math.min(rect.width, pageRect.width).toFixed(1)),
+          height: Number(Math.min(rect.height, pageRect.height).toFixed(1)),
+        }));
+      if (rectsForPage.length) pageRects.push({page: pageNumber, rects: rectsForPage});
+    }
+    return {
+      pages: uniquePages,
+      page_start: uniquePages[0] || null,
+      page_end: uniquePages.at(-1) || null,
+      page_count: uniquePages.length,
+      char_count: selection.toString().trim().length,
+      rects: pageRects,
+    };
+  }
+
+  function assessMatch(match, quote, selectionMeta = null) {
+    const warnings = [];
+    const severity = {reliable: 0, verify: 1, unsupported: 2};
+    let status = 'reliable';
+    const raiseStatus = (nextStatus) => {
+      if (severity[nextStatus] > severity[status]) status = nextStatus;
+    };
+    if (!match) {
+      return {status: 'unsupported', warnings: ['No source match found.']};
+    }
+    if (match.score < 0.75) {
+      raiseStatus('verify');
+      warnings.push(`Confidence is ${match.score.toFixed(2)}; verify before editing.`);
+    }
+    if (match.match_type === 'generated_toc_heading') {
+      raiseStatus('verify');
+      warnings.push('Selection looks like generated table-of-contents text; mapped to a likely heading, not body prose.');
+    }
+    if (selectionMeta?.page_count > 1) {
+      raiseStatus('verify');
+      warnings.push(`Cross-page selection (${selectionMeta.page_count} pages); verify the source range.`);
+    }
+    if (selectionMeta?.page_count > 2) {
+      raiseStatus('unsupported');
+      warnings.push('Selection spans more than 2 pages; split it into smaller annotations for V1.');
+    }
+    if ((quote || '').length > 4000) {
+      raiseStatus(selectionMeta?.page_count > 2 ? 'unsupported' : 'verify');
+      warnings.push('Very long selection; source range may be incomplete.');
+    }
+    if (match.match_type === 'multi_block' && match.blocks?.length > 10) {
+      raiseStatus('verify');
+      warnings.push(`Large Markdown range (${match.blocks.length} blocks); verify before editing.`);
+    }
+    return {status, warnings};
+  }
+
+  function renderReliability(match, quote, selectionMeta = currentSelectionMeta) {
+    const assessment = assessMatch(match, quote, selectionMeta);
+    if (assessment.status === 'reliable') return '<br><span class="tiny ok">reliable for V1</span>';
+    return `<div class="warning"><strong>${assessment.status === 'unsupported' ? 'Unsupported / split selection' : 'Needs verification'}</strong><br>${assessment.warnings.map(escapeHtml).join('<br>')}</div>`;
+  }
+
+  function renderMatch() {
+    if (!currentMatch) {
+      const low = findMatch(quoteEl.value, {includeLowConfidence: true});
+      matchEl.innerHTML = low && low.score > 0
+        ? `<span class="danger">No confident source match yet.</span><br><span class="tiny">Best candidate: <code>${low.file}:${low.line_start}-${low.line_end}</code> ${low.match_type || 'candidate'} confidence ${low.score.toFixed(2)}</span>${renderReliability(low, quoteEl.value)}`
+        : '<span class="danger">No source match yet.</span>';
+      return;
+    }
+    const typeLabel = currentMatch.match_type === 'multi_block'
+      ? 'Probable source range'
+      : currentMatch.match_type === 'generated_toc_heading'
+        ? 'Generated TOC heading candidate'
+        : 'Probable source';
+    const blocksLabel = currentMatch.match_type === 'multi_block'
+      ? `<br><span class="tiny">${currentMatch.blocks.length} Markdown blocks · multi-block range</span>`
+      : currentMatch.match_type === 'generated_toc_heading'
+        ? '<br><span class="tiny">Selection looks like generated table-of-contents text; mapped to the likely Markdown heading.</span>'
+        : '';
+    matchEl.innerHTML = `<strong>${typeLabel}</strong><br><code>${currentMatch.file}:${currentMatch.line_start}-${currentMatch.line_end}</code><br><span class="tiny">confidence ${currentMatch.score.toFixed(2)} · ${currentMatch.match_type || 'single_block'}</span>${blocksLabel}${renderReliability(currentMatch, quoteEl.value)}`;
+  }
+
+  function sourceBlocksFor(match) {
+    if (!match?.file) return [];
+    const blocks = (blockGroups.get(match.file) || []);
+    return blocks.filter(block => block.line_end >= match.line_start && block.line_start <= match.line_end);
+  }
+
+  function serializeBlock(block) {
+    return {
+      id: block.id,
+      file: block.file,
+      line_start: block.line_start,
+      line_end: block.line_end,
+      block_index: block.block_index,
+      text: block.text,
+    };
+  }
+
+  function serializeSource(match) {
+    if (!match) return null;
+    return {
+      file: match.file,
+      line_start: match.line_start,
+      line_end: match.line_end,
+      score: Number(match.score.toFixed(4)),
+      match_type: match.match_type || 'single_block',
+      block_id: match.id,
+      blocks: match.blocks || [],
+    };
+  }
+
+  function buildSourceContext(match, radius = 2) {
+    if (!match?.file) return null;
+    const blocks = blockGroups.get(match.file) || [];
+    const matched = sourceBlocksFor(match);
+    if (!matched.length) return null;
+    const firstIndex = blocks.findIndex(block => block.id === matched[0].id);
+    const lastIndex = blocks.findIndex(block => block.id === matched[matched.length - 1].id);
+    const before = blocks.slice(Math.max(0, firstIndex - radius), firstIndex).map(serializeBlock);
+    const after = blocks.slice(lastIndex + 1, lastIndex + 1 + radius).map(serializeBlock);
+    return {
+      file: match.file,
+      line_start: match.line_start,
+      line_end: match.line_end,
+      before,
+      matched: matched.map(serializeBlock),
+      after,
+      text_before: before.map(block => block.text).join('\n\n'),
+      text_matched: matched.map(block => block.text).join('\n\n'),
+      text_after: after.map(block => block.text).join('\n\n'),
+    };
+  }
+
+  function pageText(pageNumber) {
+    const layer = document.querySelector(`.textLayer[data-page-number="${pageNumber}"]`);
+    if (!layer) return '';
+    return [...layer.querySelectorAll('span')]
+      .map(span => span.textContent || '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function sourceBlockIdsFor(match) {
+    if (!match) return [];
+    if (match.blocks?.length) return match.blocks.map(block => block.id);
+    return match.id ? [match.id] : [];
+  }
+
+  function getVisibleContext() {
+    const selection = window.getSelection();
+    const selectionMeta = getSelectionMeta(selection);
+    const selectedText = selectionMeta ? selection.toString().trim() : '';
+    const pageNumber = visiblePageNumber || selectionMeta?.page_start || null;
+    const visibleText = pageNumber ? pageText(pageNumber) : '';
+    const matchText = selectedText || visibleText.slice(0, 1800);
+    const match = matchText ? findMatch(matchText, {includeLowConfidence: true}) : null;
+    return buildVisibleContext({
+      pageNumber,
+      visibleText,
+      selectedText,
+      sourceBlockIds: sourceBlockIdsFor(match),
+    });
+  }
+
+  function getChatResource() {
+    return {
+      ...getVisibleContext(),
+      visualContext: pendingChatVisualContext || {enabled: false, pages: []},
+    };
+  }
+
+  const CHAT_VISUAL_LIMITS = Object.freeze({
+    max_pages: 1,
+    max_width: 900,
+    max_height: 1200,
+    max_bytes: 200000,
+    mime_type: 'image/webp',
+    quality: 0.72,
+  });
+
+  function dataUrlByteLength(dataUrl) {
+    const base64 = String(dataUrl || '').split(',', 2)[1] || '';
+    const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+    return Math.max(0, Math.floor(base64.length * 3 / 4) - padding);
+  }
+
+  function createChatPagePreview(pageNumber) {
+    const pageWrap = document.querySelector(`.page-wrap[data-page-number="${pageNumber}"]`);
+    const sourceCanvas = pageWrap?.querySelector('canvas');
+    if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) {
+      return {status: 'unavailable', reason: 'Le canvas de cette page n’est pas encore disponible.'};
+    }
+    const serverLimits = chatCapabilities.visual_limits || {};
+    const limits = {
+      max_width: Math.min(CHAT_VISUAL_LIMITS.max_width, serverLimits.max_width || Infinity),
+      max_height: Math.min(CHAT_VISUAL_LIMITS.max_height, serverLimits.max_height || Infinity),
+      max_bytes: Math.min(CHAT_VISUAL_LIMITS.max_bytes, serverLimits.max_bytes || Infinity),
+    };
+    let scale = Math.min(1, limits.max_width / sourceCanvas.width, limits.max_height / sourceCanvas.height);
+    let quality = CHAT_VISUAL_LIMITS.quality;
+    let lastBytes = 0;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const outputWidth = Math.max(1, Math.round(sourceCanvas.width * scale));
+      const outputHeight = Math.max(1, Math.round(sourceCanvas.height * scale));
+      const previewCanvas = document.createElement('canvas');
+      previewCanvas.width = outputWidth;
+      previewCanvas.height = outputHeight;
+      const context = previewCanvas.getContext('2d');
+      context.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, 0, 0, outputWidth, outputHeight);
+      const dataUrl = previewCanvas.toDataURL(CHAT_VISUAL_LIMITS.mime_type, quality);
+      if (!dataUrl.startsWith(`data:${CHAT_VISUAL_LIMITS.mime_type};base64,`)) {
+        return {status: 'unavailable', reason: 'Ce navigateur ne peut pas générer un aperçu WebP.'};
+      }
+      lastBytes = dataUrlByteLength(dataUrl);
+      if (lastBytes <= limits.max_bytes) {
+        return {
+          status: 'available',
+          pageNumber,
+          mediaType: CHAT_VISUAL_LIMITS.mime_type,
+          filename: `pdf-review-page-${pageNumber}.webp`,
+          width: outputWidth,
+          height: outputHeight,
+          bytes: lastBytes,
+          dataUrl,
+        };
+      }
+      const sizeRatio = Math.sqrt(limits.max_bytes / Math.max(1, lastBytes));
+      scale *= Math.min(0.88, sizeRatio * 0.94);
+      quality = Math.max(0.45, quality - 0.06);
+    }
+    return {status: 'unavailable', reason: `L’aperçu reste trop lourd (${Math.round(lastBytes / 1024)} Ko).`};
+  }
+
+  function visualContextSuggestion() {
+    if (!chatCapabilities.visual_input || chatVisualInputEl.checked) return '';
+    const question = chatInputEl.value.trim();
+    if (/mise en page|espacement|espace vide|marge|saut de page|orphelin|orpheline|densit|alignement|hiérarchie visuelle|image|illustration|tableau|titre|layout/i.test(question)) {
+      return 'Cette question semble concerner la mise en page. Vous pouvez joindre un aperçu visuel.';
+    }
+    const context = getVisibleContext();
+    if (context.selectedText) {
+      const match = findMatch(context.selectedText, {includeLowConfidence: true});
+      if (assessMatch(match, context.selectedText, getSelectionMeta(window.getSelection())).status !== 'reliable') {
+        return 'Le mapping textuel est incertain. Un aperçu visuel peut aider, mais il ne sera pas ajouté automatiquement.';
+      }
+    }
+    return '';
+  }
+
+  function renderChatVisualStatus() {
+    chatVisualInputEl.disabled = !chatCapabilities.visual_input;
+    if (!chatCapabilities.loaded) {
+      chatVisualStatusEl.textContent = 'Vérification de la capacité visuelle du serveur…';
+      return;
+    }
+    if (!chatCapabilities.visual_input) {
+      chatVisualInputEl.checked = false;
+      chatVisualStatusEl.textContent = 'Contexte visuel indisponible. Le chat texte reste pleinement utilisable.';
+      return;
+    }
+    if (chatVisualInputEl.checked) {
+      const page = getVisibleContext().pageNumber;
+      chatVisualStatusEl.textContent = page
+        ? `Un aperçu WebP borné de la page ${page} sera généré uniquement pour cette question.`
+        : 'Attendez qu’une page PDF soit visible avant l’envoi.';
+      return;
+    }
+    chatVisualStatusEl.textContent = visualContextSuggestion() || 'Aucune image ne sera envoyée.';
+  }
+
+  async function loadChatCapabilities() {
+    if (chatCapabilities.loaded) return chatCapabilities;
+    if (chatCapabilitiesPromise) return chatCapabilitiesPromise;
+    chatCapabilitiesPromise = fetch('/__chat-capabilities')
+      .then(async response => response.ok ? response.json() : Promise.reject(new Error('capabilities unavailable')))
+      .then(payload => {
+        chatCapabilities = {
+          loaded: true,
+          chat: payload.chat === true,
+          visual_input: payload.visual_input === true,
+          visual_limits: payload.visual_limits || null,
+        };
+        return chatCapabilities;
+      })
+      .catch(() => {
+        chatCapabilities = {loaded: true, chat: false, visual_input: false, visual_limits: null};
+        return chatCapabilities;
+      })
+      .finally(() => {
+        chatCapabilitiesPromise = null;
+        renderChatVisualStatus();
+      });
+    return chatCapabilitiesPromise;
+  }
+
+  function renderVisibleContext() {
+    contextRenderQueued = false;
+    const context = getVisibleContext();
+    const selectionLabel = context.selectedText ? ` · sélection ${context.selectedText.length} car.` : '';
+    const sourceLabel = context.sourceBlockIds.length ? ` · ${context.sourceBlockIds.length} bloc(s) source` : ' · source non identifiée';
+    readingContextEl.innerHTML = context.pageNumber
+      ? `<strong>Page ${context.pageNumber}</strong>${selectionLabel}${sourceLabel}<br><span class="tiny">Seuls le texte borné, la sélection et des IDs de blocs seront utilisables par le chat.</span>`
+      : '<span class="tiny">Aucune page PDF visible.</span>';
+    chatContextEl.replaceChildren();
+    if (!context.pageNumber) {
+      const empty = document.createElement('span');
+      empty.className = 'tiny';
+      empty.textContent = 'Aucune page PDF visible.';
+      chatContextEl.appendChild(empty);
+    } else {
+      const title = document.createElement('strong');
+      title.textContent = `Page ${context.pageNumber}`;
+      const detail = document.createElement('span');
+      detail.className = 'tiny';
+      detail.textContent = ` · sélection ${context.selectedText.length} car. · ${context.sourceBlockIds.length} bloc(s) source`;
+      const ids = document.createElement('div');
+      ids.className = 'tiny';
+      ids.textContent = context.sourceBlockIds.length ? context.sourceBlockIds.join(', ') : 'Source non identifiée';
+      chatContextEl.append(title, detail, document.createElement('br'), ids);
+    }
+    renderChatVisualStatus();
+  }
+
+  function queueVisibleContextRender() {
+    if (contextRenderQueued) return;
+    contextRenderQueued = true;
+    requestAnimationFrame(renderVisibleContext);
+  }
+
+  function messageText(message) {
+    return (message.parts || [])
+      .filter(part => part.type === 'text')
+      .map(part => part.text || '')
+      .join('');
+  }
+
+  function cloneLocalContext(value) {
+    return value == null ? value : JSON.parse(JSON.stringify(value));
+  }
+
+  function captureChatAnnotationContext() {
+    const context = getVisibleContext();
+    const quote = context.selectedText;
+    const selectionMeta = quote ? getSelectionMeta(window.getSelection()) : null;
+    if (selectionMeta) selectionMeta.char_count = quote.length;
+    const match = quote ? findMatch(quote, {includeLowConfidence: true}) : null;
+    return {
+      pageNumber: context.pageNumber,
+      quote,
+      selectionMeta: cloneLocalContext(selectionMeta),
+      match: cloneLocalContext(match),
+      sourceBlockIds: [...context.sourceBlockIds],
+    };
+  }
+
+  async function convertChatAnswerToAnnotation(message, context) {
+    const answer = messageText(message).trim();
+    if (!answer || !context) return;
+    const hasDraft = quoteEl.value.trim() || commentEl.value.trim();
+    if (hasDraft && !confirm('Remplacer le brouillon d’annotation actuel par cette réponse du chat ?')) return;
+    quoteEl.value = context.quote || '';
+    commentEl.value = answer;
+    currentSelectionMeta = cloneLocalContext(context.selectionMeta);
+    currentMatch = cloneLocalContext(context.match) || findMatch(quoteEl.value, {includeLowConfidence: true});
+    renderMatch();
+    await switchSidepanelMode('annotation', {focus: false});
+    commentEl.focus();
+  }
+
+  function renderChat(snapshot = chatSnapshot) {
+    chatSnapshot = snapshot;
+    chatHistoryEl.replaceChildren();
+    const busy = snapshot.status === 'submitted' || snapshot.status === 'streaming';
+    const lastMessage = snapshot.messages.at(-1);
+    if (!snapshot.messages.length) {
+      chatAnnotationContexts.clear();
+      pendingChatAnnotationContext = null;
+      const empty = document.createElement('p');
+      empty.className = 'chat-empty';
+      empty.textContent = 'Posez une question sur la page ou le passage sélectionné.';
+      chatHistoryEl.appendChild(empty);
+    } else {
+      for (const message of snapshot.messages) {
+        const text = messageText(message);
+        if (!text) continue;
+        if (message.role === 'assistant' && message === lastMessage && pendingChatAnnotationContext && !chatAnnotationContexts.has(message.id)) {
+          chatAnnotationContexts.set(message.id, cloneLocalContext(pendingChatAnnotationContext));
+        }
+        const item = document.createElement('div');
+        item.className = `chat-message ${message.role === 'user' ? 'user' : 'assistant'}`;
+        const messageBody = document.createElement('div');
+        messageBody.className = 'chat-message-text';
+        messageBody.textContent = text;
+        item.appendChild(messageBody);
+        const context = chatAnnotationContexts.get(message.id);
+        const currentMessageIsStreaming = busy && message === lastMessage;
+        if (message.role === 'assistant' && context && !currentMessageIsStreaming) {
+          const actions = document.createElement('div');
+          actions.className = 'chat-message-actions';
+          const convertButton = document.createElement('button');
+          convertButton.type = 'button';
+          convertButton.dataset.chatAnnotationMessageId = message.id;
+          convertButton.textContent = 'Transformer en annotation';
+          convertButton.setAttribute('aria-label', 'Transformer cette réponse en brouillon d’annotation');
+          convertButton.addEventListener('click', () => convertChatAnswerToAnnotation(message, context));
+          actions.appendChild(convertButton);
+          item.appendChild(actions);
+        }
+        chatHistoryEl.appendChild(item);
+      }
+    }
+    chatSendEl.disabled = busy;
+    chatStopEl.hidden = !busy;
+    chatInputEl.disabled = busy;
+    if (snapshot.status === 'submitted') chatStatusEl.textContent = 'Question envoyée…';
+    else if (snapshot.status === 'streaming') chatStatusEl.textContent = 'Réponse en cours…';
+    else if (snapshot.status === 'error') chatStatusEl.textContent = 'Le chat est indisponible. Vérifiez la configuration serveur puis réessayez.';
+    else chatStatusEl.textContent = snapshot.messages.length ? 'Prêt pour une nouvelle question.' : '';
+    chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
+  }
+
+  function loadChatClientBundle() {
+    if (window.pdfReviewChatClient?.createPdfReviewChat) return Promise.resolve(window.pdfReviewChatClient);
+    if (chatClientLoadPromise) return chatClientLoadPromise;
+    chatClientLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = assetUrl('chat-client.js');
+      script.onload = () => window.pdfReviewChatClient?.createPdfReviewChat
+        ? resolve(window.pdfReviewChatClient)
+        : reject(new Error('Chat client bundle did not expose its API.'));
+      script.onerror = () => reject(new Error('Chat client bundle is unavailable.'));
+      document.head.appendChild(script);
+    }).catch(error => {
+      chatClientLoadPromise = null;
+      throw error;
+    });
+    return chatClientLoadPromise;
+  }
+
+  async function ensureChatClient(fetchOverride) {
+    if (chatClient && !fetchOverride) return chatClient;
+    const api = await loadChatClientBundle();
+    chatClient = api.createPdfReviewChat({
+      api: '/__chat',
+      getResource: getChatResource,
+      onChange: renderChat,
+      onObserverError: () => {
+        chatStatusEl.textContent = 'Le rendu du chat a rencontré une erreur.';
+      },
+      ...(fetchOverride ? {fetch: fetchOverride} : {}),
+    });
+    return chatClient;
+  }
+
+  async function switchSidepanelMode(mode, options = {}) {
+    activeSidepanelMode = mode === 'chat' ? 'chat' : 'annotation';
+    const chatActive = activeSidepanelMode === 'chat';
+    annotationTabEl.setAttribute('aria-selected', String(!chatActive));
+    annotationTabEl.tabIndex = chatActive ? -1 : 0;
+    chatTabEl.setAttribute('aria-selected', String(chatActive));
+    chatTabEl.tabIndex = chatActive ? 0 : -1;
+    annotationPanelEl.hidden = chatActive;
+    chatPanelEl.hidden = !chatActive;
+    queueVisibleContextRender();
+    if (!chatActive) {
+      if (options.focus !== false) annotationTabEl.focus();
+      return;
+    }
+    if (options.focus !== false) chatTabEl.focus();
+    chatStatusEl.textContent = 'Chargement du client Chat…';
+    try {
+      await Promise.all([ensureChatClient(options.fetch), loadChatCapabilities()]);
+      renderChat();
+      renderChatVisualStatus();
+      if (options.focusInput) chatInputEl.focus();
+    } catch {
+      chatStatusEl.textContent = 'Le client Chat n’est pas disponible. Le mode Annotation reste pleinement utilisable.';
+    }
+  }
+
+  annotationTabEl.addEventListener('click', () => switchSidepanelMode('annotation'));
+  chatTabEl.addEventListener('click', () => switchSidepanelMode('chat', {focusInput: true}));
+  for (const tab of [annotationTabEl, chatTabEl]) {
+    tab.addEventListener('keydown', (event) => {
+      const targetMode = event.key === 'ArrowRight' || event.key === 'End'
+        ? 'chat'
+        : event.key === 'ArrowLeft' || event.key === 'Home'
+          ? 'annotation'
+          : null;
+      if (!targetMode) return;
+      event.preventDefault();
+      switchSidepanelMode(targetMode, {focusInput: false});
+    });
+  }
+
+  function removeVisualFilesFromChatHistory(client) {
+    if (!Array.isArray(client?.messages)) return;
+    client.messages = client.messages.map(message => ({
+      ...message,
+      parts: (message.parts || []).filter(part => part.type !== 'file'),
+    }));
+  }
+
+  chatSendEl.addEventListener('click', async () => {
+    const question = chatInputEl.value.trim();
+    const context = getVisibleContext();
+    if (!question || !context.pageNumber) {
+      chatStatusEl.textContent = question ? 'Attendez qu’une page PDF soit visible.' : 'Écrivez une question avant de l’envoyer.';
+      return;
+    }
+    const annotationContext = captureChatAnnotationContext();
+    pendingChatAnnotationContext = annotationContext;
+    let visualPreview = null;
+    if (chatVisualInputEl.checked && chatCapabilities.visual_input) {
+      visualPreview = createChatPagePreview(context.pageNumber);
+      if (visualPreview.status === 'available') {
+        pendingChatVisualContext = {
+          enabled: true,
+          pages: [{
+            pageNumber: visualPreview.pageNumber,
+            mediaType: visualPreview.mediaType,
+            filename: visualPreview.filename,
+            width: visualPreview.width,
+            height: visualPreview.height,
+            bytes: visualPreview.bytes,
+          }],
+        };
+        chatVisualStatusEl.textContent = `Envoi d’un aperçu WebP de la page ${visualPreview.pageNumber} · ${visualPreview.width}×${visualPreview.height} · ${Math.ceil(visualPreview.bytes / 1024)} Ko.`;
+      } else {
+        pendingChatVisualContext = null;
+        chatVisualStatusEl.textContent = `${visualPreview.reason} La question sera envoyée sans image.`;
+      }
+    }
+    let client = null;
+    try {
+      client = await ensureChatClient();
+      chatInputEl.value = '';
+      await client.sendMessage({
+        text: question,
+        ...(visualPreview?.status === 'available' ? {
+          files: [{
+            type: 'file',
+            mediaType: visualPreview.mediaType,
+            filename: visualPreview.filename,
+            url: visualPreview.dataUrl,
+          }],
+        } : {}),
+      });
+    } catch {
+      chatStatusEl.textContent = 'Le chat est indisponible. Votre annotation en cours est conservée.';
+    } finally {
+      removeVisualFilesFromChatHistory(client);
+      if (pendingChatAnnotationContext === annotationContext) pendingChatAnnotationContext = null;
+      pendingChatVisualContext = null;
+      chatVisualInputEl.checked = false;
+      renderChatVisualStatus();
+    }
+  });
+
+  chatInputEl.addEventListener('input', renderChatVisualStatus);
+  chatVisualInputEl.addEventListener('change', renderChatVisualStatus);
+  chatInputEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      chatSendEl.click();
+    }
+  });
+
+  chatStopEl.addEventListener('click', async () => {
+    if (!chatClient) return;
+    try {
+      await chatClient.stop();
+      chatStatusEl.textContent = 'Réponse interrompue. Vous pouvez poser une nouvelle question.';
+    } catch {
+      chatStatusEl.textContent = 'La réponse n’a pas pu être interrompue proprement.';
+    }
+  });
+
+  const pageObserver = new IntersectionObserver((entries) => {
+    const viewportCenter = window.innerHeight / 2;
+    for (const entry of entries) {
+      const pageNumber = Number(entry.target.dataset.pageNumber);
+      if (!entry.isIntersecting) {
+        visiblePageEntries.delete(pageNumber);
+        continue;
+      }
+      const rect = entry.boundingClientRect;
+      visiblePageEntries.set(pageNumber, {
+        pageNumber,
+        intersectionRatio: entry.intersectionRatio,
+        visiblePixels: entry.intersectionRect.width * entry.intersectionRect.height,
+        distanceToCenter: Math.abs((rect.top + rect.bottom) / 2 - viewportCenter),
+      });
+    }
+    visiblePageNumber = selectPrimaryVisiblePage(visiblePageEntries.values());
+    queueVisibleContextRender();
+  }, {threshold: [0, 0.1, 0.25, 0.5, 0.75, 1]});
+
+  document.addEventListener('selectionchange', queueVisibleContextRender);
+  window.addEventListener('resize', queueVisibleContextRender);
+
+  function buildPdfContext(quote, selectionMeta) {
+    const pages = selectionMeta?.pages || [];
+    return {
+      selected_text: quote,
+      page_start: selectionMeta?.page_start || null,
+      page_end: selectionMeta?.page_end || null,
+      page_count: selectionMeta?.page_count || 0,
+      pages: pages.map(page => ({
+        page,
+        text_excerpt: pageText(page).slice(0, 3000),
+      })),
+    };
+  }
+
+  const VISUAL_CROP_LIMITS = {
+    max_pages: 2,
+    max_source_rects_per_page: 24,
+    padding: 18,
+    max_output_width: 900,
+    max_output_height: 700,
+    mime_type: 'image/webp',
+    quality: 0.78,
+  };
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function unionRects(rects) {
+    if (!rects?.length) return null;
+    const left = Math.min(...rects.map(rect => rect.x));
+    const top = Math.min(...rects.map(rect => rect.y));
+    const right = Math.max(...rects.map(rect => rect.x + rect.width));
+    const bottom = Math.max(...rects.map(rect => rect.y + rect.height));
+    return {x: left, y: top, width: right - left, height: bottom - top};
+  }
+
+  function makePageCrop(pageRectGroup) {
+    const pageWrap = document.querySelector(`.page-wrap[data-page-number="${pageRectGroup.page}"]`);
+    const canvas = pageWrap?.querySelector('canvas');
+    if (!canvas) {
+      return {page: pageRectGroup.page, status: 'unavailable', reason: 'Page canvas is not rendered yet.'};
+    }
+    const sourceRects = (pageRectGroup.rects || [])
+      .filter(rect => rect.width > 0 && rect.height > 0)
+      .slice(0, VISUAL_CROP_LIMITS.max_source_rects_per_page);
+    const union = unionRects(sourceRects);
+    if (!union) {
+      return {page: pageRectGroup.page, status: 'unavailable', reason: 'No selection rectangles available for this page.'};
+    }
+
+    const x = Math.floor(clamp(union.x - VISUAL_CROP_LIMITS.padding, 0, canvas.width));
+    const y = Math.floor(clamp(union.y - VISUAL_CROP_LIMITS.padding, 0, canvas.height));
+    const right = Math.ceil(clamp(union.x + union.width + VISUAL_CROP_LIMITS.padding, x + 1, canvas.width));
+    const bottom = Math.ceil(clamp(union.y + union.height + VISUAL_CROP_LIMITS.padding, y + 1, canvas.height));
+    const width = Math.max(1, right - x);
+    const height = Math.max(1, bottom - y);
+    const scale = Math.min(1, VISUAL_CROP_LIMITS.max_output_width / width, VISUAL_CROP_LIMITS.max_output_height / height);
+    const outputWidth = Math.max(1, Math.round(width * scale));
+    const outputHeight = Math.max(1, Math.round(height * scale));
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = outputWidth;
+    cropCanvas.height = outputHeight;
+    const context = cropCanvas.getContext('2d');
+    context.drawImage(canvas, x, y, width, height, 0, 0, outputWidth, outputHeight);
+
+    return {
+      page: pageRectGroup.page,
+      status: 'available',
+      mime_type: VISUAL_CROP_LIMITS.mime_type,
+      data_url: cropCanvas.toDataURL(VISUAL_CROP_LIMITS.mime_type, VISUAL_CROP_LIMITS.quality),
+      source_rect: {x, y, width, height},
+      output_size: {width: outputWidth, height: outputHeight},
+      scale: Number(scale.toFixed(4)),
+      source_rect_count: sourceRects.length,
+      source_rects_truncated: (pageRectGroup.rects || []).length > sourceRects.length,
+    };
+  }
+
+  function buildVisualContext(selectionMeta) {
+    const pages = selectionMeta?.pages || [];
+    const rectGroups = selectionMeta?.rects || [];
+    const warnings = [];
+    if (!rectGroups.length) {
+      warnings.push('No selection rectangles available; visual crop is unavailable for manually typed or programmatic quotes.');
+    }
+    if (pages.length > VISUAL_CROP_LIMITS.max_pages) {
+      warnings.push(`Selection spans ${pages.length} pages; visual crops are capped to the first ${VISUAL_CROP_LIMITS.max_pages} pages.`);
+    }
+    const crops = rectGroups
+      .filter(group => pages.includes(group.page))
+      .slice(0, VISUAL_CROP_LIMITS.max_pages)
+      .map(makePageCrop);
+    if (crops.some(crop => crop.status !== 'available')) {
+      warnings.push('One or more visual crops could not be generated from the rendered PDF canvas.');
+    }
+    return {
+      pages,
+      rects: rectGroups,
+      crop_status: crops.some(crop => crop.status === 'available') ? 'available' : 'unavailable',
+      crops,
+      warnings,
+      limits: VISUAL_CROP_LIMITS,
+      note: 'Crops are generated from rendered PDF canvases and are bounded previews, not stable source anchors.',
+    };
+  }
+
+  function buildAnnotationPackage({quote, comment, match, selectionMeta, reliability}) {
+    return {
+      id: `ann-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+      created_at: new Date().toISOString(),
+      schema_version: 2,
+      quote,
+      comment,
+      selection: selectionMeta,
+      reliability,
+      source: serializeSource(match),
+      source_context: buildSourceContext(match),
+      pdf_context: buildPdfContext(quote, selectionMeta),
+      visual_context: buildVisualContext(selectionMeta),
+      agent_instructions: {
+        verify_before_editing: reliability.status !== 'reliable',
+        warnings: reliability.warnings || [],
+      },
+    };
+  }
+
+  function exportPayload() {
+    return {
+      schema_version: 2,
+      exported_at: new Date().toISOString(),
+      source_pdf: 'public/book.pdf',
+      source_map: 'public/source-map.json',
+      annotation_count: annotations.length,
+      annotations,
+    };
+  }
+
+  function renderAnnotations() {
+    annotationsEl.innerHTML = annotations.map((a, i) => `
+      <div class="annotation">
+        <div><strong>#${i + 1}</strong> <span class="tiny">${new Date(a.created_at).toLocaleString()}</span></div>
+        <div class="quote">${escapeHtml(a.quote || '(layout note)')}</div>
+        <p>${escapeHtml(a.comment)}</p>
+        ${a.source ? `<code>${a.source.file}:${a.source.line_start}-${a.source.line_end}</code> <span class="tiny">${a.source.score.toFixed(2)} · ${a.source.match_type || 'single_block'} · ${a.reliability?.status || 'unknown'}</span>` : '<span class="tiny danger">no source match</span>'}
+        ${a.reliability?.warnings?.length ? `<div class="warning">${a.reliability.warnings.map(escapeHtml).join('<br>')}</div>` : ''}
+      </div>`).join('');
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  document.getElementById('useSelection').onclick = () => {
+    const selection = window.getSelection();
+    const selected = selection.toString().trim();
+    currentSelectionMeta = getSelectionMeta(selection);
+    quoteEl.value = selected;
+    currentMatch = findMatch(selected);
+    renderMatch();
+  };
+  quoteEl.addEventListener('input', () => {
+    currentSelectionMeta = null;
+    currentMatch = findMatch(quoteEl.value);
+    renderMatch();
+  });
+  document.getElementById('save').onclick = () => {
+    const quote = quoteEl.value.trim();
+    const comment = commentEl.value.trim();
+    if (!comment) return alert('Write a comment first.');
+    currentMatch = findMatch(quote);
+    const reliability = assessMatch(currentMatch, quote, currentSelectionMeta);
+    annotations.push(buildAnnotationPackage({
+      quote,
+      comment,
+      match: currentMatch,
+      selectionMeta: currentSelectionMeta,
+      reliability,
+    }));
+    localStorage.setItem('pdf-review-poc-annotations', JSON.stringify(annotations));
+    commentEl.value = '';
+    renderMatch(); renderAnnotations();
+  };
+  document.getElementById('export').onclick = () => {
+    const blob = new Blob([JSON.stringify(exportPayload(), null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), {href:url, download:'review-annotations.json'});
+    a.click(); URL.revokeObjectURL(url);
+  };
+  document.getElementById('resetAnnotations').onclick = () => {
+    if (!annotations.length) return;
+    if (!confirm(`Clear ${annotations.length} saved annotation(s) from this browser?`)) return;
+    annotations = [];
+    localStorage.removeItem('pdf-review-poc-annotations');
+    renderAnnotations();
+  };
+
+  document.getElementById('rebuildPdf').onclick = async () => {
+    const button = document.getElementById('rebuildPdf');
+    const previousText = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Rebuilding…';
+    statusEl.textContent = 'Rebuilding PDF from local chapters…';
+    try {
+      const response = await fetch('/__rebuild', {method: 'POST'});
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.stderr || payload.message || `Rebuild failed with HTTP ${response.status}`);
+      }
+      statusEl.textContent = `Rebuilt ${payload.pdf || 'public/book.pdf'} in ${payload.elapsed_ms || '?'}ms; reloading viewer…`;
+      const next = new URL(location.href);
+      next.searchParams.set('pdfBust', String(Date.now()));
+      location.href = next.toString();
+    } catch (error) {
+      statusEl.textContent = 'Rebuild failed; is scripts/dev_server.py running?';
+      alert(`Rebuild failed. Start with: python3 scripts/dev_server.py\n\n${error.message || error}`);
+      button.disabled = false;
+      button.textContent = previousText;
+    }
+  };
+
+  function renderSmokeResults(report) {
+    let target = document.getElementById('smokeResults');
+    if (!target) {
+      target = document.createElement('pre');
+      target.id = 'smokeResults';
+      target.className = 'smoke-results';
+      document.querySelector('aside').prepend(target);
+    }
+    const lines = [
+      `${report.ok ? 'PASS' : 'FAIL'} reliability smoke: ${report.passed}/${report.total} passed`,
+      ...report.results.map(result => {
+        const source = result.match ? `${result.match.file}:${result.match.line_start}-${result.match.line_end}` : 'no match';
+        const suffix = result.ok ? '' : ` — ${result.failures.join('; ')}`;
+        return `${result.ok ? '✓' : '✗'} ${result.name}: ${result.reliability.status} ${result.match?.match_type || 'none'} ${source} ${result.elapsed_ms}ms${suffix}`;
+      }),
+    ];
+    target.textContent = lines.join('\n');
+  }
+
+  function assertExportCondition(failures, condition, message) {
+    if (!condition) failures.push(message);
+  }
+
+  async function waitForRenderedSelectionFixture(timeoutMs = 20000) {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const target = [...document.querySelectorAll('.textLayer span')].find(span =>
+        (span.textContent || '').trim().length >= 8 && span.closest('.page-wrap')?.querySelector('canvas')
+      );
+      if (target) return target;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('Timed out waiting for rendered PDF text selection fixture');
+  }
+
+  async function runAnnotationExportSmoke() {
+    const results = [];
+
+    const selectedFailures = [];
+    try {
+      const target = await waitForRenderedSelectionFixture();
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const quote = selection.toString().trim();
+      const selectionMeta = getSelectionMeta(selection);
+      const match = findMatch(quote, {includeLowConfidence: true});
+      const reliability = assessMatch(match, quote, selectionMeta);
+      const annotation = buildAnnotationPackage({quote, comment: 'export smoke selected text', match, selectionMeta, reliability});
+      if (new URLSearchParams(location.search).has('injectExportSmokeFailure')) {
+        delete annotation.visual_context?.crops?.[0]?.data_url;
+      }
+      const crop = annotation.visual_context?.crops?.[0];
+      assertExportCondition(selectedFailures, annotation.schema_version === 2, 'selected annotation schema_version is not 2');
+      assertExportCondition(selectedFailures, annotation.visual_context?.crop_status === 'available', 'selected annotation crop_status is not available');
+      assertExportCondition(selectedFailures, annotation.visual_context?.crops?.length >= 1, 'selected annotation has no visual crops');
+      assertExportCondition(selectedFailures, crop?.status === 'available', 'selected annotation first crop is not available');
+      assertExportCondition(selectedFailures, /^data:image\//.test(crop?.data_url || ''), 'selected annotation crop is missing image data URL');
+      assertExportCondition(selectedFailures, crop?.output_size?.width > 0 && crop?.output_size?.height > 0, 'selected annotation crop output size is invalid');
+      assertExportCondition(selectedFailures, annotation.source_context?.matched?.length >= 1, 'selected annotation is missing matched source context');
+      results.push({name: 'selected-text-visual-crop', ok: selectedFailures.length === 0, failures: selectedFailures});
+    } catch (error) {
+      results.push({name: 'selected-text-visual-crop', ok: false, failures: [String(error?.message || error)]});
+    }
+
+    const manualFailures = [];
+    try {
+      const quote = 'Le futur tenait dans un écran vert et noir.';
+      const match = findMatch(quote, {includeLowConfidence: true});
+      const reliability = assessMatch(match, quote, null);
+      const annotation = buildAnnotationPackage({quote, comment: 'export smoke manual quote', match, selectionMeta: null, reliability});
+      assertExportCondition(manualFailures, annotation.schema_version === 2, 'manual annotation schema_version is not 2');
+      assertExportCondition(manualFailures, annotation.visual_context?.crop_status === 'unavailable', 'manual annotation crop_status is not unavailable');
+      assertExportCondition(manualFailures, annotation.visual_context?.crops?.length === 0, 'manual annotation unexpectedly has visual crops');
+      assertExportCondition(manualFailures, annotation.visual_context?.warnings?.some(warning => warning.includes('No selection rectangles available')), 'manual annotation is missing no-rect warning');
+      assertExportCondition(manualFailures, Boolean(annotation.source), 'manual annotation is missing source match');
+      results.push({name: 'manual-quote-no-rect-fallback', ok: manualFailures.length === 0, failures: manualFailures});
+    } catch (error) {
+      results.push({name: 'manual-quote-no-rect-fallback', ok: false, failures: [String(error?.message || error)]});
+    }
+
+    return {
+      ok: results.every(result => result.ok),
+      total: results.length,
+      passed: results.filter(result => result.ok).length,
+      results,
+    };
+  }
+
+  async function runChatUiSmoke() {
+    const failures = [];
+    const waitFor = async (condition, timeoutMs = 2000) => {
+      const started = Date.now();
+      while (Date.now() - started < timeoutMs) {
+        if (condition()) return true;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      return false;
+    };
+    const originalApi = window.pdfReviewChatClient;
+    const originalQuote = quoteEl.value;
+    const originalComment = commentEl.value;
+    const originalConfirm = window.confirm;
+    const originalCapabilities = chatCapabilities;
+    let finishSend;
+    const fakeClient = {
+      failNext: false,
+      messages: [],
+      lastFiles: [],
+      lastResource: null,
+      async sendMessage({text, files = []}) {
+        this.lastFiles = files;
+        this.lastResource = getChatResource();
+        const user = {id: 'smoke-user', role: 'user', parts: [{type: 'text', text}, ...files]};
+        this.messages = [user];
+        if (this.failNext) {
+          this.failNext = false;
+          renderChat({status: 'error', error: new Error('private provider detail'), messages: [user]});
+          return;
+        }
+        renderChat({status: 'submitted', error: undefined, messages: [user]});
+        await new Promise(resolve => setTimeout(resolve, 10));
+        const assistant = {id: 'smoke-assistant', role: 'assistant', parts: [{type: 'text', text: 'Réponse'}]};
+        this.messages = [user, assistant];
+        renderChat({status: 'streaming', error: undefined, messages: this.messages});
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assistant.parts[0].text = 'Réponse progressive';
+        renderChat({status: 'streaming', error: undefined, messages: [user, assistant]});
+        await new Promise(resolve => { finishSend = resolve; });
+      },
+      async stop() {
+        renderChat({...chatSnapshot, status: 'ready'});
+        finishSend?.();
+      },
+    };
+    window.pdfReviewChatClient = {createPdfReviewChat: () => fakeClient};
+    chatClient = null;
+    chatClientLoadPromise = null;
+    try {
+      const selectionTarget = await waitForRenderedSelectionFixture();
+      const range = document.createRange();
+      range.selectNodeContents(selectionTarget);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const expectedQuote = selection.toString().trim().slice(0, 2000);
+      quoteEl.value = 'Annotation préservée';
+      commentEl.value = 'Commentaire préservé';
+      annotationTabEl.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assertExportCondition(failures, activeSidepanelMode === 'chat' && !chatPanelEl.hidden, 'keyboard toggle did not open Chat');
+      assertExportCondition(failures, chatContextEl.textContent.includes('Page'), 'chat context is not visible');
+      chatCapabilities = {
+        loaded: true,
+        chat: true,
+        visual_input: true,
+        visual_limits: {max_files: 1, max_bytes: 200000, max_width: 900, max_height: 1200, media_type: 'image/webp'},
+      };
+      chatVisualInputEl.disabled = false;
+      chatInputEl.value = 'La mise en page est-elle équilibrée ?';
+      chatInputEl.dispatchEvent(new Event('input'));
+      assertExportCondition(failures, chatVisualStatusEl.textContent.includes('mise en page'), 'visual question did not suggest optional image context');
+      chatVisualInputEl.checked = true;
+      chatVisualInputEl.dispatchEvent(new Event('change'));
+      assertExportCondition(failures, chatVisualStatusEl.textContent.includes('uniquement pour cette question'), 'visual opt-in was not explained before send');
+      chatSendEl.click();
+      assertExportCondition(failures, await waitFor(() => fakeClient.lastFiles.length === 1), 'visual opt-in did not attach one image');
+      assertExportCondition(failures, fakeClient.lastFiles[0]?.mediaType === 'image/webp', 'visual attachment is not WebP');
+      assertExportCondition(failures, /^data:image\/webp;base64,/.test(fakeClient.lastFiles[0]?.url || ''), 'visual attachment has no WebP data URL');
+      assertExportCondition(failures, fakeClient.lastResource?.visualContext?.enabled === true, 'visual resource metadata did not record opt-in');
+      assertExportCondition(failures, fakeClient.lastResource?.visualContext?.pages?.length === 1, 'visual resource metadata is not bounded to one page');
+      assertExportCondition(failures, await waitFor(() => chatSnapshot.status === 'streaming'), 'chat did not enter streaming state');
+      assertExportCondition(failures, await waitFor(() => chatHistoryEl.textContent.includes('Réponse progressive')), 'progressive response was not rendered');
+      assertExportCondition(failures, !chatStopEl.hidden, 'Stop is not visible while streaming');
+      assertExportCondition(failures, !chatHistoryEl.querySelector('[data-chat-annotation-message-id]'), 'conversion action appeared before the answer stopped streaming');
+      chatStopEl.click();
+      assertExportCondition(failures, await waitFor(() => chatSnapshot.status === 'ready'), 'Stop did not return chat to ready');
+      assertExportCondition(failures, await waitFor(() => !chatVisualInputEl.checked), 'visual opt-in did not reset after one question');
+      assertExportCondition(failures, fakeClient.messages.every(message => message.parts.every(part => part.type !== 'file')), 'visual file remained in chat history after the request');
+      const convertButton = chatHistoryEl.querySelector('[data-chat-annotation-message-id="smoke-assistant"]');
+      assertExportCondition(failures, Boolean(convertButton), 'completed assistant answer has no conversion action');
+      const annotationCountBefore = annotations.length;
+      const storageBefore = localStorage.getItem('pdf-review-poc-annotations');
+      selection.removeAllRanges();
+      window.confirm = () => false;
+      convertButton?.click();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assertExportCondition(failures, activeSidepanelMode === 'chat', 'cancelled conversion changed sidepanel mode');
+      assertExportCondition(failures, quoteEl.value === 'Annotation préservée', 'cancelled conversion replaced the quote draft');
+      assertExportCondition(failures, commentEl.value === 'Commentaire préservé', 'cancelled conversion replaced the comment draft');
+      window.confirm = () => true;
+      convertButton?.click();
+      assertExportCondition(failures, await waitFor(() => activeSidepanelMode === 'annotation'), 'conversion did not return to Annotation mode');
+      assertExportCondition(failures, quoteEl.value === expectedQuote, 'conversion did not restore the selection captured for the chat turn');
+      assertExportCondition(failures, commentEl.value === 'Réponse progressive', 'conversion did not prefill the assistant answer');
+      assertExportCondition(failures, currentSelectionMeta?.page_count >= 1, 'conversion did not restore selection metadata');
+      assertExportCondition(failures, Boolean(currentMatch), 'conversion did not restore the source match');
+      assertExportCondition(failures, /reliable|verify|unsupported/i.test(matchEl.textContent), 'conversion did not render reliability status');
+      assertExportCondition(failures, annotations.length === annotationCountBefore, 'conversion saved an annotation without Save');
+      assertExportCondition(failures, localStorage.getItem('pdf-review-poc-annotations') === storageBefore, 'conversion mutated annotation storage without Save');
+      await switchSidepanelMode('chat', {focus: false});
+      fakeClient.failNext = true;
+      chatInputEl.disabled = false;
+      chatInputEl.value = 'Déclencher une erreur sûre';
+      chatSendEl.click();
+      assertExportCondition(failures, await waitFor(() => chatSnapshot.status === 'error'), 'network/provider error state was not rendered');
+      assertExportCondition(failures, fakeClient.lastFiles.length === 0, 'a later text question reused the previous visual image');
+      assertExportCondition(failures, fakeClient.lastResource?.visualContext?.enabled === false, 'a later text question reused visual metadata');
+      assertExportCondition(failures, !chatStatusEl.textContent.includes('private provider detail'), 'private error detail reached the UI');
+      await switchSidepanelMode('annotation', {focus: false});
+      assertExportCondition(failures, quoteEl.value === expectedQuote, 'converted quote was lost during later mode toggle');
+      assertExportCondition(failures, commentEl.value === 'Réponse progressive', 'converted comment was lost during later mode toggle');
+    } catch (error) {
+      failures.push(String(error?.message || error));
+    } finally {
+      quoteEl.value = originalQuote;
+      commentEl.value = originalComment;
+      window.confirm = originalConfirm;
+      chatCapabilities = originalCapabilities;
+      chatVisualInputEl.checked = false;
+      window.pdfReviewChatClient = originalApi;
+      chatClient = null;
+      chatClientLoadPromise = null;
+      await switchSidepanelMode('annotation', {focus: false});
+      renderChat({status: 'ready', error: undefined, messages: []});
+    }
+    return {ok: failures.length === 0, failures};
+  }
+
+  async function runReviewSessionUiSmoke() {
+    const failures = [];
+    const fixture = document.getElementById('reviewSessionControls').cloneNode(true);
+    fixture.hidden = true;
+    document.body.appendChild(fixture);
+    const stored = new Map();
+    const storage = {
+      getItem: key => stored.get(key) ?? null,
+      setItem: (key, value) => stored.set(key, String(value)),
+      removeItem: key => stored.delete(key),
+    };
+    const currentInputs = {
+      pdf: {path: 'tools/pdf-review/public/book.pdf', sha256: 'b'.repeat(64), pageCount: 82, byteSize: 4200000},
+      source: {gitCommit: 'c'.repeat(40), sourceMapVersion: 3, sourceMapSha256: 'd'.repeat(64)},
+    };
+    const makeSession = (id, title, status, updatedAt, stale = false) => ({
+      schemaVersion: 1,
+      id,
+      title,
+      status,
+      pdf: {...currentInputs.pdf, sha256: stale ? 'e'.repeat(64) : currentInputs.pdf.sha256},
+      source: {...currentInputs.source, sourceMapSha256: stale ? 'f'.repeat(64) : currentInputs.source.sourceMapSha256},
+      createdBy: {type: 'human', id: 'smoke-reviewer'},
+      createdAt: '2026-08-03T12:00:00Z',
+      updatedAt,
+      closedAt: status === 'closed' ? updatedAt : null,
+    });
+    let sessions = [
+      makeSession('rev_old', 'Ancienne passe', 'active', '2026-08-03T12:01:00Z', true),
+      makeSession('rev_current', 'Passe courante', 'active', '2026-08-03T12:02:00Z'),
+    ];
+    const annotationsBySession = new Map([['rev_old', [{id: 'ann_old'}]], ['rev_current', []]]);
+    const fakeFetch = async (input, init = {}) => {
+      const url = new URL(String(input), location.origin);
+      const path = url.pathname.replace('/__review', '');
+      if (path === '/inputs' && (!init.method || init.method === 'GET')) {
+        return Response.json({data: currentInputs});
+      }
+      if (path === '/sessions' && (!init.method || init.method === 'GET')) {
+        return Response.json({data: sessions});
+      }
+      if (path === '/sessions' && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        const created = makeSession('rev_created', body.title, 'active', '2026-08-03T12:03:00Z');
+        sessions = [...sessions, created];
+        annotationsBySession.set(created.id, []);
+        return Response.json({data: {record: created, event: {type: 'session.created'}}}, {status: 201});
+      }
+      const annotationMatch = path.match(/^\/sessions\/([^/]+)\/annotations$/);
+      if (annotationMatch) {
+        return Response.json({data: annotationsBySession.get(annotationMatch[1]) || []});
+      }
+      const actionMatch = path.match(/^\/sessions\/([^/]+)\/actions$/);
+      if (actionMatch && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        let updated;
+        sessions = sessions.map(session => {
+          if (session.id !== actionMatch[1]) return session;
+          updated = {
+            ...session,
+            status: body.action === 'close' ? 'closed' : 'active',
+            closedAt: body.action === 'close' ? '2026-08-03T12:04:00Z' : null,
+            updatedAt: '2026-08-03T12:04:00Z',
+          };
+          return updated;
+        });
+        return Response.json({data: {session: updated, event: {type: `session.${body.action}d`}, replayed: false}});
+      }
+      return Response.json({error: {message: `Unexpected smoke route ${path}`}}, {status: 404});
+    };
+    const originalQuote = quoteEl.value;
+    const originalComment = commentEl.value;
+    const annotationStorageBefore = localStorage.getItem('pdf-review-poc-annotations');
+    try {
+      quoteEl.value = 'Brouillon de citation préservé';
+      commentEl.value = 'Brouillon de commentaire préservé';
+      const controller = createReviewSessionsController({root: fixture, pageCount: 82, fetchImpl: fakeFetch, storage});
+      await controller.load();
+      assertExportCondition(failures, controller.getActiveSession()?.id === 'rev_current', 'the newest current session was not selected');
+      const select = fixture.querySelector('[data-review-session-select]');
+      select.value = 'rev_old';
+      select.dispatchEvent(new Event('change'));
+      assertExportCondition(failures, !fixture.querySelector('[data-review-session-warning]').hidden, 'stale PDF/source warning was not displayed');
+      assertExportCondition(failures, storage.getItem('pdf-review-active-session-id-v1') === 'rev_old', 'session selection was not persisted');
+
+      await controller.create('Passe créée par le smoke');
+      assertExportCondition(failures, controller.getActiveSession()?.id === 'rev_created', 'new session did not become active');
+      await controller.transition('close');
+      assertExportCondition(failures, controller.getActiveSession()?.status === 'closed', 'session did not close');
+      await controller.transition('resume');
+      assertExportCondition(failures, controller.getActiveSession()?.status === 'active', 'session did not resume');
+
+      const reloadFixture = document.getElementById('reviewSessionControls').cloneNode(true);
+      reloadFixture.hidden = true;
+      document.body.appendChild(reloadFixture);
+      const reloaded = createReviewSessionsController({root: reloadFixture, pageCount: 82, fetchImpl: fakeFetch, storage});
+      await reloaded.load();
+      assertExportCondition(failures, reloaded.getActiveSession()?.id === 'rev_created', 'session selection did not survive controller reload');
+      reloadFixture.remove();
+      assertExportCondition(failures, quoteEl.value === 'Brouillon de citation préservé', 'session controls replaced the quote draft');
+      assertExportCondition(failures, commentEl.value === 'Brouillon de commentaire préservé', 'session controls replaced the comment draft');
+      assertExportCondition(failures, localStorage.getItem('pdf-review-poc-annotations') === annotationStorageBefore, 'session controls mutated legacy annotation storage');
+    } catch (error) {
+      failures.push(String(error?.message || error));
+    } finally {
+      quoteEl.value = originalQuote;
+      commentEl.value = originalComment;
+      fixture.remove();
+    }
+    return {ok: failures.length === 0, failures};
+  }
+
+  sourceMap = prepareSourceMap(await fetch(assetUrl('source-map.json')).then(r => r.json()).catch(() => ({blocks: []})));
+  const pdfReviewPocApi = {
+    get sourceMap() { return sourceMap; },
+    reliabilityFixtures: RELIABILITY_FIXTURES,
+    findMatch,
+    findBestSingleBlock,
+    findBestRange,
+    assessMatch,
+    getSelectionMeta,
+    getVisibleContext,
+    switchSidepanelMode,
+    buildAnnotationPackage,
+    exportPayload,
+    normalize,
+  };
+  pdfReviewPocApi.runReliabilitySmoke = () => runReliabilityFixtures(pdfReviewPocApi);
+  pdfReviewPocApi.runAnnotationExportSmoke = runAnnotationExportSmoke;
+  pdfReviewPocApi.runChatUiSmoke = runChatUiSmoke;
+  pdfReviewPocApi.runReviewSessionUiSmoke = runReviewSessionUiSmoke;
+  window.pdfReviewPoc = pdfReviewPocApi;
+  statusEl.textContent = `${sourceMap.blocks.length} source blocks loaded`;
+  if (new URLSearchParams(location.search).has('reliabilitySmoke')) {
+    renderSmokeResults(window.pdfReviewPoc.runReliabilitySmoke());
+  }
+  renderAnnotations();
+
+  const pdf = await pdfjsLib.getDocument(assetUrl('book.pdf')).promise;
+  reviewSessionsController = createReviewSessionsController({
+    root: document.getElementById('reviewSessionControls'),
+    pageCount: pdf.numPages,
+  });
+  pdfReviewPocApi.reviewSessions = reviewSessionsController;
+  pdfReviewPocApi.getActiveReviewSession = () => reviewSessionsController.getActiveSession();
+  void reviewSessionsController.load();
+  statusEl.textContent = `${sourceMap.blocks.length} source blocks loaded · rendering ${pdf.numPages} pages`;
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const viewport = page.getViewport({scale: 1.35});
+    const wrap = document.createElement('div');
+    wrap.className = 'page-wrap';
+    wrap.dataset.pageNumber = String(pageNum);
+    wrap.innerHTML = `<div class="page-label">p.${pageNum}</div>`;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = `${Math.floor(viewport.width)}px`;
+    canvas.style.height = `${Math.floor(viewport.height)}px`;
+    wrap.style.width = canvas.style.width;
+    wrap.style.height = canvas.style.height;
+    wrap.appendChild(canvas);
+
+    const textLayer = document.createElement('div');
+    textLayer.className = 'textLayer';
+    textLayer.dataset.pageNumber = String(pageNum);
+    wrap.appendChild(textLayer);
+    viewer.appendChild(wrap);
+    pageObserver.observe(wrap);
+
+    await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+    const textContent = await page.getTextContent();
+    const layer = new pdfjsLib.TextLayer({
+      textContentSource: textContent,
+      container: textLayer,
+      viewport,
+    });
+    await layer.render();
+    statusEl.textContent = `${sourceMap.blocks.length} source blocks loaded · rendered page ${pageNum}/${pdf.numPages}`;
+  }
+  statusEl.textContent = `${sourceMap.blocks.length} source blocks loaded · ${pdf.numPages} selectable pages`;
+  queueVisibleContextRender();
+</script>
+</body>
+</html>
