@@ -14,7 +14,7 @@ Le script :
 
 - refuse un dépôt source non propre ;
 - clone le commit courant dans `/tmp/book-generator-pdf-review-lab` ;
-- réutilise les dépendances locales via des symlinks ;
+- laisse le laboratoire gérer ses propres dépendances ;
 - écrit un manifeste de provenance ;
 - confirme que le manuscrit canonique n’a pas été muté.
 
@@ -23,6 +23,13 @@ Le script :
 ```bash
 cd /tmp/book-generator-pdf-review-lab
 just pdf-review
+```
+
+Installe d’abord les dépendances dans le laboratoire :
+
+```bash
+CI=true pnpm --dir tools/pdf-review/chat install --frozen-lockfile
+CI=true pnpm --dir tools/pdf-review/webapp install --frozen-lockfile
 ```
 
 Le viewer actif est la webapp React. Le viewer legacy reste une comparaison explicite uniquement :

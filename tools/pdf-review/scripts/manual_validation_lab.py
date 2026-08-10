@@ -36,13 +36,6 @@ def prepare(lab: Path, force: bool) -> None:
     run("git", "clone", "--local", "--no-hardlinks", str(REPO_ROOT), str(lab))
     (lab / MARKER).write_text("Disposable PDF Review manual-validation lab. Safe to remove.\n", encoding="utf-8")
 
-    # Reuse installed dependencies without copying them into the disposable clone.
-    for relative in ("tools/pdf-review/webapp/node_modules", "tools/pdf-review/chat/node_modules"):
-        destination = lab / relative
-        source = REPO_ROOT / relative
-        if source.exists() and not destination.exists():
-            destination.symlink_to(source, target_is_directory=True)
-
     exclude = lab / ".git" / "info" / "exclude"
     exclude.parent.mkdir(parents=True, exist_ok=True)
     existing_excludes = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
@@ -67,6 +60,8 @@ def prepare(lab: Path, force: bool) -> None:
     print(json.dumps(manifest, indent=2))
     print("\nNext steps:")
     print(f"  cd {lab}")
+    print("  CI=true pnpm --dir tools/pdf-review/chat install --frozen-lockfile")
+    print("  CI=true pnpm --dir tools/pdf-review/webapp install --frozen-lockfile")
     print("  just pdf-review")
 
 
