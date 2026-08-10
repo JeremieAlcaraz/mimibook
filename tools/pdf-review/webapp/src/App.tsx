@@ -17,6 +17,7 @@ import { useSourceMap } from "./hooks/useSourceMap";
 import { useVisibleSourceFiles } from "./hooks/useVisibleSourceFiles";
 import { useTextSelection } from "./hooks/useTextSelection";
 import { useAnnotations } from "./hooks/useAnnotations";
+import { useAnnotationThreads } from "./hooks/useAnnotationThreads";
 import { useReviewSessions } from "./hooks/useReviewSessions";
 import { useChat } from "./hooks/useChat";
 import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleContext";
@@ -98,6 +99,7 @@ export default function App() {
     updateSelection: updateAnnotationSelection,
   } = useAnnotations();
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+  const annotationThreads = useAnnotationThreads();
 
   // T12: the Chat tab's live "what will be sent" context, and the chat
   // client itself. `getResource` reads a fresh context at send time (like
@@ -183,6 +185,46 @@ export default function App() {
     }
     setVisualCapture(null);
   }, [addAnnotation, sendMessage, sourceBlocks, visualCapture]);
+
+  const handleThreadMessage = useCallback((annotationId: string, content: string) => {
+    annotationThreads.addMessage(annotationId, "human", content);
+  }, [annotationThreads]);
+
+  const handleAskAgentFromThread = useCallback((annotationId: string, content: string) => {
+    const annotation = annotations.find((item) => item.id === annotationId);
+    if (!annotation) return;
+    annotationThreads.addMessage(annotationId, "human", content);
+    const crop = annotation.visual_context?.crops[0];
+    const dataUrl = crop?.data_url;
+    const question = [
+      content,
+      annotation.quote ? `Context text: ${annotation.quote}` : "This is a visual PDF region.",
+      annotation.visual_region ? `PDF page ${annotation.visual_region.page}, region x=${annotation.visual_region.x.toFixed(3)}, y=${annotation.visual_region.y.toFixed(3)}, width=${annotation.visual_region.width.toFixed(3)}, height=${annotation.visual_region.height.toFixed(3)}.` : null,
+    ].filter(Boolean).join("\\n\\n");
+    const visualFile = dataUrl ? {
+      type: "file" as const,
+      mediaType: crop.mime_type,
+      filename: `pdf-review-page-${crop.page}.webp`,
+      url: dataUrl,
+    } : undefined;
+    if (visualFile && dataUrl && annotation.visual_region && crop?.output_size) {
+      const encoded = dataUrl.split(",", 2)[1] ?? "";
+      captureForChatRef.current = {
+        region: annotation.visual_region,
+        pageText: annotation.quote,
+        dataUrl,
+        mediaType: crop.mime_type,
+        filename: visualFile.filename,
+        width: crop.output_size.width,
+        height: crop.output_size.height,
+        bytes: Math.ceil((encoded.length * 3) / 4),
+      };
+    }
+    sendMessage(question, visualFile);
+    setRightSidebarTab("ai");
+    setIsPanelOpen(true);
+    window.setTimeout(() => { captureForChatRef.current = null; }, 1000);
+  }, [annotationThreads, annotations, sendMessage]);
 
   // T09's draft popover submits straight into a real, persisted annotation
   // now: schema v2 assembly (buildAnnotationRecord, T10) matches the quote
@@ -299,13 +341,19 @@ export default function App() {
                   onSelect={setSelectedAnnotationId}
                   onDelete={(id) => {
                     removeAnnotation(id);
+                    annotationThreads.remove(id);
                     if (selectedAnnotationId === id) setSelectedAnnotationId(null);
                   }}
                   onDeleteAll={() => {
                     clearAnnotations();
+                    annotations.forEach((annotation) => annotationThreads.remove(annotation.id));
                     setSelectedAnnotationId(null);
                   }}
                   onEdit={editAnnotation}
+                  threads={annotationThreads.threads}
+                  onThreadMessage={handleThreadMessage}
+                  onAskAgent={handleAskAgentFromThread}
+                  onThreadStatusChange={annotationThreads.setStatus}
                 />
                 {annotations.length > 0 ? (
                   <div className="flex justify-end border-t border-border/50 px-3 py-2">

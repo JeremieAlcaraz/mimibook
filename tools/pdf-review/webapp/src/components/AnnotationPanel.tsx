@@ -22,6 +22,8 @@ import { Button } from "./ui/button";
 import { OverlayScrollArea } from "./ui/overlay-scroll-area";
 import { cn } from "../lib/utils";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
+import { AnnotationThread } from "./AnnotationThread";
+import type { AnnotationThread as AnnotationThreadRecord, AnnotationWorkflowStatus } from "../lib/annotationThreads";
 
 const PencilIcon = () => (
   <svg className="size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -64,9 +66,13 @@ interface AnnotationCardProps {
   onSelect: () => void;
   onDelete: () => void;
   onEdit: (comment: string) => void;
+  thread?: AnnotationThreadRecord;
+  onThreadMessage?: (content: string) => void;
+  onAskAgent?: (content: string) => void;
+  onThreadStatusChange?: (status: AnnotationWorkflowStatus) => void;
 }
 
-function AnnotationCard({ annotation, isSelected, onSelect, onDelete, onEdit }: AnnotationCardProps) {
+function AnnotationCard({ annotation, isSelected, onSelect, onDelete, onEdit, thread, onThreadMessage, onAskAgent, onThreadStatusChange }: AnnotationCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(annotation.comment);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -194,6 +200,14 @@ function AnnotationCard({ annotation, isSelected, onSelect, onDelete, onEdit }: 
           </p>
         )
       )}
+      {thread && onThreadMessage && onAskAgent && onThreadStatusChange ? (
+        <AnnotationThread
+          thread={thread}
+          onAddMessage={onThreadMessage}
+          onAskAgent={onAskAgent}
+          onStatusChange={onThreadStatusChange}
+        />
+      ) : null}
     </div>
   );
 }
@@ -205,9 +219,13 @@ export interface AnnotationPanelProps {
   onDelete: (id: string) => void;
   onDeleteAll?: () => void;
   onEdit: (id: string, comment: string) => void;
+  threads?: Record<string, AnnotationThreadRecord>;
+  onThreadMessage?: (annotationId: string, content: string) => void;
+  onAskAgent?: (annotationId: string, content: string) => void;
+  onThreadStatusChange?: (annotationId: string, status: AnnotationWorkflowStatus) => void;
 }
 
-export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, onDeleteAll, onEdit }: AnnotationPanelProps) {
+export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, onDeleteAll, onEdit, threads = {}, onThreadMessage, onAskAgent, onThreadStatusChange }: AnnotationPanelProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [isConfirmingDeleteAll, setIsConfirmingDeleteAll] = useState(false);
 
@@ -260,6 +278,10 @@ export function AnnotationPanel({ annotations, selectedId, onSelect, onDelete, o
                 onSelect={() => onSelect(annotation.id)}
                 onDelete={() => onDelete(annotation.id)}
                 onEdit={(comment) => onEdit(annotation.id, comment)}
+                thread={threads[annotation.id] ?? { annotationId: annotation.id, status: "open", messages: [] }}
+                onThreadMessage={onThreadMessage ? (content) => onThreadMessage(annotation.id, content) : undefined}
+                onAskAgent={onAskAgent ? (content) => onAskAgent(annotation.id, content) : undefined}
+                onThreadStatusChange={onThreadStatusChange ? (status) => onThreadStatusChange(annotation.id, status) : undefined}
               />
             ))
         )}
