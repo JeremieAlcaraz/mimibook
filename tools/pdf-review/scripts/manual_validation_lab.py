@@ -43,6 +43,9 @@ def prepare(lab: Path, force: bool) -> None:
         if source.exists() and not destination.exists():
             destination.symlink_to(source, target_is_directory=True)
 
+    exclude = lab / ".git" / "info" / "exclude"
+    exclude.write_text(exclude.read_text(encoding="utf-8") + "\n# PDF Review manual-validation lab\n" + f"/{MARKER}\n/qa/manual-validation/lab-manifest.json\n/tools/pdf-review/webapp/node_modules\n/tools/pdf-review/chat/node_modules\n", encoding="utf-8")
+
     qa_dir = lab / "qa" / "manual-validation"
     qa_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
