@@ -44,7 +44,9 @@ def prepare(lab: Path, force: bool) -> None:
             destination.symlink_to(source, target_is_directory=True)
 
     exclude = lab / ".git" / "info" / "exclude"
-    exclude.write_text(exclude.read_text(encoding="utf-8") + "\n# PDF Review manual-validation lab\n" + f"/{MARKER}\n/qa/manual-validation/lab-manifest.json\n/tools/pdf-review/webapp/node_modules\n/tools/pdf-review/chat/node_modules\n", encoding="utf-8")
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    existing_excludes = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+    exclude.write_text(existing_excludes + "\n# PDF Review manual-validation lab\n" + f"/{MARKER}\n/qa/manual-validation/lab-manifest.json\n/tools/pdf-review/webapp/node_modules\n/tools/pdf-review/chat/node_modules\n", encoding="utf-8")
 
     qa_dir = lab / "qa" / "manual-validation"
     qa_dir.mkdir(parents=True, exist_ok=True)
