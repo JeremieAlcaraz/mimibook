@@ -25,3 +25,13 @@ texte exact · page exacte · bloc exact · lignes non représentées
 ```
 
 Une annotation antérieure longue était également présente dans l’export. Elle confirme un mapping de bloc fiable sur une sélection multi-ligne, mais n’est pas comptée dans H-01.
+
+## H-02 — Sélection multi-ligne, observation brute
+
+**Verdict provisoire : PASS**
+
+- Sélection étendue sur plusieurs lignes.
+- Début et fin visuellement corrects.
+- Rectangles intermédiaires correctement couverts.
+- Aucun débordement sur une ligne voisine observé.
+- Export JSON et sourcing détaillé restent à vérifier.
