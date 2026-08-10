@@ -196,8 +196,13 @@ export default function App() {
     annotationThreads.addMessage(annotationId, "human", content);
     const crop = annotation.visual_context?.crops[0];
     const dataUrl = crop?.data_url;
+    const thread = annotationThreads.threads[annotationId];
     const question = [
-      content,
+      `Original annotation: ${annotation.comment}`,
+      thread?.messages.length
+        ? `Previous thread messages:\n${thread.messages.map((message) => `${message.author === "agent" ? "Agent" : "You"}: ${message.content}`).join("\\n")}`
+        : null,
+      `Current follow-up: ${content}`,
       annotation.quote ? `Context text: ${annotation.quote}` : "This is a visual PDF region.",
       annotation.visual_region ? `PDF page ${annotation.visual_region.page}, region x=${annotation.visual_region.x.toFixed(3)}, y=${annotation.visual_region.y.toFixed(3)}, width=${annotation.visual_region.width.toFixed(3)}, height=${annotation.visual_region.height.toFixed(3)}.` : null,
     ].filter(Boolean).join("\\n\\n");
