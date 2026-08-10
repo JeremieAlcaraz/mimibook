@@ -26,6 +26,7 @@ import { buildAnnotationRecord, buildVisualAnnotationRecord, downloadExport } fr
 import { buildChatEntries } from "./lib/chatEntries";
 import { fetchPdfReviewChatCapabilities, type PdfReviewChatCapabilities, type PdfReviewChatSettings } from "./lib/chatClient";
 import type { VisualCapture } from "./lib/visualCapture";
+import type { RebuildEvidence } from "./lib/annotationThreads";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -51,6 +52,7 @@ type RightSidebarTab = "annotation" | "ai";
 export default function App() {
   const [buildState, setBuildState] = useState<BuildState>("idle");
   const [statusMessage, setStatusMessage] = useState<string | undefined>(undefined);
+  const [lastRebuildEvidence, setLastRebuildEvidence] = useState<RebuildEvidence | undefined>(undefined);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
@@ -190,6 +192,13 @@ export default function App() {
     annotationThreads.addMessage(annotationId, "human", content);
   }, [annotationThreads]);
 
+  const handleThreadStatusChange = useCallback((annotationId: string, status: "open" | "agent_resolved" | "human_verified" | "needs_review") => {
+    annotationThreads.setStatus(annotationId, status);
+    if (status === "agent_resolved" && lastRebuildEvidence) {
+      annotationThreads.setRebuildEvidence(annotationId, lastRebuildEvidence);
+    }
+  }, [annotationThreads, lastRebuildEvidence]);
+
   const handleAskAgentFromThread = useCallback((annotationId: string, content: string) => {
     const annotation = annotations.find((item) => item.id === annotationId);
     if (!annotation) return;
@@ -266,15 +275,32 @@ export default function App() {
     setIsPanelOpen((prev) => (rightSidebarTab === "ai" ? !prev : true));
   }, [rightSidebarTab]);
 
-  // Stand-in for the real POST /__rebuild call, which lands in T14. It
-  // exists so the top bar's running/ok states are visible before then.
-  function simulateRebuild() {
+  async function runRebuild() {
     setBuildState("running");
+    setLastRebuildEvidence(undefined);
     setStatusMessage("Rebuilding…");
-    window.setTimeout(() => {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    try {
+      const response = await fetch("/__rebuild", { method: "POST" });
+      const payload = await response.json() as { status?: string; message?: string; stderr?: string };
+      const at = new Date().toISOString();
+      if (!response.ok || payload.status === "failed" || payload.status === "cancelled") {
+        const message = payload.message || payload.stderr || "PDF rebuild failed.";
+        setBuildState("error");
+        setStatusMessage(message);
+        setLastRebuildEvidence({ status: "error", at, message, pdfPath: "/public/book.pdf" });
+        return;
+      }
       setBuildState("ok");
       setStatusMessage("Build finished");
-    }, 1200);
+      setLastRebuildEvidence({ status: "ok", at, message: "PDF rebuild completed successfully.", pdfPath: "/public/book.pdf" });
+    } catch (error) {
+      const at = new Date().toISOString();
+      const message = error instanceof Error ? error.message : "PDF rebuild failed.";
+      setBuildState("error");
+      setStatusMessage(message);
+      setLastRebuildEvidence({ status: "error", at, message, pdfPath: "/public/book.pdf" });
+    }
   }
 
   return (
@@ -284,7 +310,7 @@ export default function App() {
           documentTitle="mon-livre.pdf"
           buildState={buildState}
           statusMessage={statusMessage}
-          onRebuild={simulateRebuild}
+          onRebuild={() => { void runRebuild(); }}
           onOptions={() => setIsOptionsOpen(true)}
           isAnnotationPanelOpen={isPanelOpen && rightSidebarTab === "annotation"}
           onAnnotationPanelToggle={handleAnnotationPanelToggle}
@@ -358,7 +384,8 @@ export default function App() {
                   threads={annotationThreads.threads}
                   onThreadMessage={handleThreadMessage}
                   onAskAgent={handleAskAgentFromThread}
-                  onThreadStatusChange={annotationThreads.setStatus}
+                  onThreadStatusChange={handleThreadStatusChange}
+                  rebuildEvidence={lastRebuildEvidence}
                 />
                 {annotations.length > 0 ? (
                   <div className="flex justify-end border-t border-border/50 px-3 py-2">

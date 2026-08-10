@@ -11,6 +11,7 @@ describe("AnnotationThread", () => {
     render(
       <AnnotationThread
         thread={thread}
+        rebuildEvidence={{ status: "ok", at: new Date().toISOString(), message: "PDF rebuild completed successfully." }}
         onAddMessage={onAddMessage}
         onAskAgent={vi.fn()}
         onStatusChange={onStatusChange}
@@ -22,7 +23,7 @@ describe("AnnotationThread", () => {
     fireEvent.click(screen.getByRole("button", { name: "Note" }));
     expect(onAddMessage).toHaveBeenCalledWith("Please inspect this.");
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Annotation status" }), { target: { value: "human_verified" } });
-    expect(onStatusChange).toHaveBeenCalledWith("human_verified");
+    fireEvent.click(screen.getByRole("button", { name: "Mark agent resolved" }));
+    expect(onStatusChange).toHaveBeenCalledWith("agent_resolved");
   });
 });

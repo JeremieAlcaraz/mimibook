@@ -39,11 +39,17 @@ export function useAnnotationThreads() {
     persist({ ...current, [annotationId]: { ...thread, status } });
   }, [persist]);
 
+  const setRebuildEvidence = useCallback((annotationId: string, rebuild: AnnotationThread["rebuild"]) => {
+    const current = readAnnotationThreads();
+    const thread = ensureThread(annotationId, current);
+    persist({ ...current, [annotationId]: { ...thread, rebuild } });
+  }, [persist]);
+
   const remove = useCallback((annotationId: string) => {
     const current = readAnnotationThreads();
     delete current[annotationId];
     persist(current);
   }, [persist]);
 
-  return { threads, addMessage, setStatus, remove };
+  return { threads, addMessage, setStatus, setRebuildEvidence, remove };
 }

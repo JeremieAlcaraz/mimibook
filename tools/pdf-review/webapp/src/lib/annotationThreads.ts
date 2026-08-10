@@ -1,4 +1,4 @@
-export type AnnotationWorkflowStatus = "open" | "agent_replied" | "human_verified";
+export type AnnotationWorkflowStatus = "open" | "agent_resolved" | "human_verified" | "needs_review";
 export type AnnotationMessageAuthor = "human" | "agent";
 
 export interface AnnotationThreadMessage {
@@ -12,6 +12,14 @@ export interface AnnotationThread {
   annotationId: string;
   status: AnnotationWorkflowStatus;
   messages: AnnotationThreadMessage[];
+  rebuild?: RebuildEvidence;
+}
+
+export interface RebuildEvidence {
+  status: "ok" | "error";
+  at: string;
+  message: string;
+  pdfPath?: string;
 }
 
 export const ANNOTATION_THREADS_STORAGE_KEY = "pdf-review-webapp-annotation-threads";
@@ -19,7 +27,11 @@ export const ANNOTATION_THREADS_STORAGE_KEY = "pdf-review-webapp-annotation-thre
 export function readAnnotationThreads(): Record<string, AnnotationThread> {
   if (typeof window === "undefined") return {};
   try {
-    return JSON.parse(window.localStorage.getItem(ANNOTATION_THREADS_STORAGE_KEY) || "{}") as Record<string, AnnotationThread>;
+    const parsed = JSON.parse(window.localStorage.getItem(ANNOTATION_THREADS_STORAGE_KEY) || "{}") as Record<string, AnnotationThread>;
+    return Object.fromEntries(Object.entries(parsed).map(([id, thread]) => [id, {
+      ...thread,
+      status: (thread.status as string) === "agent_replied" ? "agent_resolved" : thread.status,
+    }]));
   } catch {
     return {};
   }

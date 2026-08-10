@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { ThemeProvider } from "./theme/ThemeProvider";
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("App (real scene)", () => {
   it("mounts the top bar, source sidebar, PDF viewer and review panel together", () => {
@@ -21,6 +23,7 @@ describe("App (real scene)", () => {
   });
 
   it("reflects a rebuild in the top bar's status", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
     const user = userEvent.setup();
     render(
       <ThemeProvider>
