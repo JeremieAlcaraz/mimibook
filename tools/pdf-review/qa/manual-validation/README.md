@@ -47,6 +47,10 @@ python3 tools/pdf-review/scripts/manual_validation_lab.py clean
 
 La commande `clean` ne supprime qu’un dossier possédant le marqueur du laboratoire.
 
+## Résultats
+
+Les observations validées sont consignées dans `results.md` afin de ne pas dépendre uniquement de l’historique du Chat.
+
 ## Règle d’accompagnement IA
 
 L’IA donne une seule consigne à la fois. Après chaque geste, le reviewer répond `OK`, `Problème` ou fournit une capture. L’IA consigne le résultat dans la matrice et ne modifie pas le code sans autorisation explicite.
