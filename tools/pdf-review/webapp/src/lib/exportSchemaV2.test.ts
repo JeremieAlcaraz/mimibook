@@ -88,6 +88,25 @@ describe("buildAnnotationRecord", () => {
     expect(record.pdf_context.pages).toEqual([{ page: 1, text_excerpt: "PDF Review test fixture" }]);
   });
 
+  it("exports all matched source blocks and warns for a multi-block quote", () => {
+    const blocks: SourceBlock[] = [
+      { id: "range-b1", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 1, text: "First source block ends here.", normalized: "first source block ends here" },
+      { id: "range-b2", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 2, text: "Second source block starts here.", normalized: "second source block starts here" },
+    ];
+    const record = buildAnnotationRecord({
+      id: "ann-range",
+      quote: "First source block ends here. Second source block starts here.",
+      comment: "cross block",
+      meta: meta(),
+      blocks,
+    });
+    expect(record.source?.match_type).toBe("multi_block");
+    expect(record.source?.block_ids).toEqual(["range-b1", "range-b2"]);
+    expect(record.source_context?.matched.map((block) => block.id)).toEqual(["range-b1", "range-b2"]);
+    expect(record.reliability.status).toBe("verify");
+    expect(record.agent_instructions.verify_before_editing).toBe(true);
+  });
+
   it("marks the record unsupported when nothing matches, with no source context", () => {
     const record = buildAnnotationRecord({
       id: "ann-2",

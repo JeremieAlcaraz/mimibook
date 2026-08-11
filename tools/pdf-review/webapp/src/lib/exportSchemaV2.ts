@@ -94,16 +94,18 @@ function buildSourceContext(
   const fileBlocks = blocks
     .filter((b) => b.file === match.file)
     .sort((a, b) => a.block_index - b.block_index);
-  const index = fileBlocks.findIndex((b) => b.id === match.block_id);
-  const matchedBlock = fileBlocks[index];
-  if (index === -1 || !matchedBlock) return null;
+  const matchedIds = match.block_ids ?? [match.block_id];
+  const index = fileBlocks.findIndex((b) => b.id === matchedIds[0]);
+  const endIndex = index + matchedIds.length;
+  const matchedBlocks = fileBlocks.slice(index, endIndex);
+  if (index === -1 || matchedBlocks.length !== matchedIds.length) return null;
 
   const toContextBlock = (b: SourceBlock): SourceContextBlock => ({ id: b.id, text: b.text });
   return {
     file: match.file,
     before: fileBlocks.slice(Math.max(0, index - radius), index).map(toContextBlock),
-    matched: [matchedBlock].map(toContextBlock),
-    after: fileBlocks.slice(index + 1, index + 1 + radius).map(toContextBlock),
+    matched: matchedBlocks.map(toContextBlock),
+    after: fileBlocks.slice(endIndex, endIndex + radius).map(toContextBlock),
   };
 }
 

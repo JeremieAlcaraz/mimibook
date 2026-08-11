@@ -21,6 +21,9 @@ export interface AnnotationMatch {
   file: string;
   block_id: string;
   score: number;
+  /** Present for a contiguous source range; omitted for legacy single-block matches. */
+  block_ids?: string[];
+  match_type?: "single_block" | "multi_block";
 }
 
 export interface Reliability {
@@ -31,17 +34,54 @@ export interface Reliability {
 const MATCH_THRESHOLD = 0.5;
 
 /** Fraction of the quote's significant (length > 2) words found in the block's normalized text. */
-function scoreBlock(quoteWords: string[], block: SourceBlock): number {
+function scoreText(quoteWords: string[], text: string): number {
   if (quoteWords.length === 0) return 0;
-  const hits = quoteWords.filter((w) => block.normalized.includes(w)).length;
+  const hits = quoteWords.filter((word) => text.includes(word)).length;
   return hits / quoteWords.length;
 }
 
+function scoreBlock(quoteWords: string[], block: SourceBlock): number {
+  return scoreText(quoteWords, block.normalized);
+}
+
 export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationMatch | null {
-  const words = normalize(quote)
-    .split(" ")
-    .filter((w) => w.length > 2);
+  const normalizedQuote = normalize(quote);
+  const words = normalizedQuote.split(" ").filter((w) => w.length > 2);
   if (words.length === 0 || blocks.length === 0) return null;
+
+  let bestRange: { blocks: SourceBlock[]; score: number; exact: boolean } | null = null;
+  const blocksByFile = new Map<string, SourceBlock[]>();
+  for (const block of blocks) {
+    const fileBlocks = blocksByFile.get(block.file) ?? [];
+    fileBlocks.push(block);
+    blocksByFile.set(block.file, fileBlocks);
+  }
+
+  for (const fileBlocks of blocksByFile.values()) {
+    fileBlocks.sort((a, b) => a.block_index - b.block_index);
+    for (let start = 0; start < fileBlocks.length; start += 1) {
+      let combined = "";
+      for (let end = start; end < Math.min(fileBlocks.length, start + 6); end += 1) {
+        combined = combined ? `${combined} ${fileBlocks[end]?.normalized ?? ""}` : (fileBlocks[end]?.normalized ?? "");
+        const range = fileBlocks.slice(start, end + 1);
+        const exact = combined.includes(normalizedQuote);
+        const score = scoreText(words, combined);
+        if (!bestRange || (exact && !bestRange.exact) || (exact === bestRange.exact && (score > bestRange.score || (score === bestRange.score && range.length < bestRange.blocks.length)))) {
+          bestRange = { blocks: range, score, exact };
+        }
+      }
+    }
+  }
+
+  if (bestRange?.exact && bestRange.blocks.length > 1) {
+    return {
+      file: bestRange.blocks[0]?.file ?? "",
+      block_id: bestRange.blocks[0]?.id ?? "",
+      block_ids: bestRange.blocks.map((block) => block.id),
+      match_type: "multi_block",
+      score: bestRange.score,
+    };
+  }
 
   let best: { block: SourceBlock; score: number } | null = null;
   for (const block of blocks) {
@@ -74,6 +114,10 @@ export function assessReliability(
 
   if (!match) return { status: "unsupported", warnings: ["No source match found."] };
 
+  if (match.match_type === "multi_block") {
+    raise("verify");
+    warnings.push(`Source match spans ${match.block_ids?.length ?? 2} adjacent blocks; verify the complete source range.`);
+  }
   if (match.score < 0.75) {
     raise("verify");
     warnings.push(`Confidence is ${match.score.toFixed(2)}; verify before editing.`);

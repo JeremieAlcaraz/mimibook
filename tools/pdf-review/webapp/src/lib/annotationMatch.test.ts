@@ -22,6 +22,25 @@ const BLOCKS: SourceBlock[] = [
   },
 ];
 
+const MULTI_BLOCKS: SourceBlock[] = [
+  {
+    id: "a-b3",
+    file: "book/manuscript/chapters/00-a.md",
+    chapter_order: 1,
+    block_index: 3,
+    text: "First source block ends here.",
+    normalized: "first source block ends here",
+  },
+  {
+    id: "a-b4",
+    file: "book/manuscript/chapters/00-a.md",
+    chapter_order: 1,
+    block_index: 4,
+    text: "Second source block starts here.",
+    normalized: "second source block starts here",
+  },
+];
+
 function meta(overrides: Partial<SelectionMeta> = {}): SelectionMeta {
   return {
     pages: [1],
@@ -47,6 +66,17 @@ describe("findBestMatch", () => {
   it("returns null for an empty quote", () => {
     expect(findBestMatch("", BLOCKS)).toBeNull();
   });
+
+  it("returns a contiguous multi-block match instead of a partial single block", () => {
+    const match = findBestMatch("First source block ends here. Second source block starts here.", MULTI_BLOCKS);
+    expect(match).toEqual({
+      file: "book/manuscript/chapters/00-a.md",
+      block_id: "a-b3",
+      block_ids: ["a-b3", "a-b4"],
+      match_type: "multi_block",
+      score: 1,
+    });
+  });
 });
 
 describe("assessReliability", () => {
@@ -61,6 +91,12 @@ describe("assessReliability", () => {
     const result = assessReliability({ file: "f.md", block_id: "b1", score: 0.95 }, "quote", meta());
     expect(result.status).toBe("reliable");
     expect(result.warnings).toEqual([]);
+  });
+
+  it("flags multi-block matches for verification", () => {
+    const result = assessReliability({ file: "f.md", block_id: "b1", block_ids: ["b1", "b2"], match_type: "multi_block", score: 1 }, "quote", meta());
+    expect(result.status).toBe("verify");
+    expect(result.warnings[0]).toContain("spans 2 adjacent blocks");
   });
 
   it("flags low-confidence matches for verification", () => {
