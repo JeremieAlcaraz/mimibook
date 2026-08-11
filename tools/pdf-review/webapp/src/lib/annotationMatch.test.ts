@@ -41,6 +41,15 @@ const MULTI_BLOCKS: SourceBlock[] = [
   },
 ];
 
+const LONG_MULTI_BLOCKS: SourceBlock[] = Array.from({ length: 8 }, (_, index) => ({
+  id: `long-b${index + 1}`,
+  file: "book/manuscript/chapters/long.md",
+  chapter_order: 1,
+  block_index: index + 1,
+  text: `Long source block ${index + 1}.`,
+  normalized: `long source block ${index + 1}`,
+}));
+
 function meta(overrides: Partial<SelectionMeta> = {}): SelectionMeta {
   return {
     pages: [1],
@@ -65,6 +74,13 @@ describe("findBestMatch", () => {
 
   it("returns null for an empty quote", () => {
     expect(findBestMatch("", BLOCKS)).toBeNull();
+  });
+
+  it("handles a contiguous range longer than six blocks", () => {
+    const quote = LONG_MULTI_BLOCKS.map((block) => block.text).join(" ");
+    const match = findBestMatch(quote, LONG_MULTI_BLOCKS);
+    expect(match?.match_type).toBe("multi_block");
+    expect(match?.block_ids).toEqual(LONG_MULTI_BLOCKS.map((block) => block.id));
   });
 
   it("returns a contiguous multi-block match instead of a partial single block", () => {

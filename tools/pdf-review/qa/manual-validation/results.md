@@ -85,3 +85,13 @@ Après export/rechargement, le contenu de l’annotation n’a pas changé mais 
 - Warning : `Confidence is 0.60; verify before editing.`
 
 Le résultat est correct pour #135 : la géométrie est stable et le système n’annonce pas une fiabilité forte. La quote traverse toutefois `b0023` et `b0024`; l’amélioration de la représentation multi-bloc reste le scope de #136.
+
+## H-02-R2 — Rejeu après correction #136, première tentative
+
+**Verdict : FAIL / cas non couvert**
+
+- Quote longue sur la page 7.
+- Géométrie visuelle correcte : 23 rectangles, page size `674 × 953`.
+- Sourcing : `source: null`, `reliability: unsupported`, warning `No source match found.`
+
+La sélection couvre plus de six blocs source (`b0016` à `b0023`). Le matcher multi-bloc était borné à six blocs et ne trouvait donc pas la plage complète. Ce cas a été enregistré comme défaut complémentaire de #136 ; le correctif étend maintenant la recherche jusqu’à 24 blocs contigus.

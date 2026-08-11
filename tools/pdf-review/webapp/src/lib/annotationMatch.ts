@@ -64,7 +64,9 @@ export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationM
     fileBlocks.sort((a, b) => a.block_index - b.block_index);
     for (let start = 0; start < fileBlocks.length; start += 1) {
       let combined = "";
-      for (let end = start; end < Math.min(fileBlocks.length, start + 6); end += 1) {
+      // Long visual selections can cover a whole section; keep the search bounded
+      // while allowing the manual-validation cases to span more than six blocks.
+      for (let end = start; end < Math.min(fileBlocks.length, start + 24); end += 1) {
         const blockText = normalizeForMatch(fileBlocks[end]?.normalized ?? "");
         combined = combined ? `${combined} ${blockText}` : blockText;
         const range = fileBlocks.slice(start, end + 1);
