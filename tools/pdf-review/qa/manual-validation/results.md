@@ -70,4 +70,18 @@ Après export/rechargement, le contenu de l’annotation n’a pas changé mais 
 - Vérifications effectuées : sauvegarde, panneau fermé/réouvert, resize, sidebars et reload.
 - Le highlight semble rester attaché aux mêmes glyphes et lignes.
 - Aucun déplacement ni débordement visuel observé.
-- Export/sourcing de ce rejeu restent à vérifier séparément.
+- Export/sourcing de ce rejeu vérifiés ci-dessous.
+
+### Export H-02-R1
+
+- Page : `7`
+- Rectangles : `9`
+- `page_sizes[7]` : `705 × 997`
+- Quote exportée : complète et inchangée.
+- Géométrie persistée : cohérente avec le rendu observé après reload/resize/sidebar.
+- Source candidate : `00-introduction-avant-meme-de-sortir-du-lit-b0024`
+- Score : `0.60`
+- Fiabilité : `verify`
+- Warning : `Confidence is 0.60; verify before editing.`
+
+Le résultat est correct pour #135 : la géométrie est stable et le système n’annonce pas une fiabilité forte. La quote traverse toutefois `b0023` et `b0024`; l’amélioration de la représentation multi-bloc reste le scope de #136.
