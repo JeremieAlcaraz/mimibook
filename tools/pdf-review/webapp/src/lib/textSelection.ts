@@ -19,6 +19,8 @@ export interface SelectionMeta {
   page_count: number;
   char_count: number;
   rects: SelectionPageRects[];
+  /** Rendered page sizes at capture/reflow time, used to reproject saved rects. */
+  page_sizes?: Record<number, { width: number; height: number }>;
 }
 
 function rectIntersectsPage(rect: DOMRect, pageRect: DOMRect): boolean {
@@ -151,6 +153,15 @@ export function getSelectionMetaFromRange(range: Range, selectedText = range.toS
   const uniquePages = [...new Set(pages)].sort((a, b) => a - b);
 
   const pageRects: SelectionPageRects[] = [];
+  const pageSizes: Record<number, { width: number; height: number }> = {};
+  for (const page of pageWraps) {
+    const pageNumber = Number(page.dataset.pageNumber);
+    if (!uniquePages.includes(pageNumber)) continue;
+    const pageRect = page.getBoundingClientRect();
+    if (Number.isFinite(pageNumber) && pageRect.width > 0 && pageRect.height > 0) {
+      pageSizes[pageNumber] = { width: pageRect.width, height: pageRect.height };
+    }
+  }
   for (const page of pageWraps) {
     const pageNumber = Number(page.dataset.pageNumber);
     if (!uniquePages.includes(pageNumber)) continue;
@@ -180,6 +191,7 @@ export function getSelectionMetaFromRange(range: Range, selectedText = range.toS
     page_count: uniquePages.length,
     char_count: selectedText.trim().length,
     rects: pageRects,
+    page_sizes: pageSizes,
   };
 }
 

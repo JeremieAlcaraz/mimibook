@@ -151,6 +151,46 @@ describe("PdfViewer", () => {
     });
   });
 
+  it("reprojects saved annotation rectangles from their captured page size", async () => {
+    numPages = 1;
+    failLoad = false;
+    const { container, rerender } = render(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        annotationSelections={[{
+          pages: [1],
+          page_start: 1,
+          page_end: 1,
+          page_count: 1,
+          char_count: 5,
+          page_sizes: { 1: { width: 200, height: 400 } },
+          rects: [{ page: 1, rects: [{ x: 20, y: 40, width: 80, height: 20 }] }],
+        }]}
+      />,
+    );
+
+    await waitFor(() => expect(container.querySelectorAll(".page-wrap")).toHaveLength(1));
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        annotationSelections={[{
+          pages: [1],
+          page_start: 1,
+          page_end: 1,
+          page_count: 1,
+          char_count: 5,
+          page_sizes: { 1: { width: 200, height: 400 } },
+          rects: [{ page: 1, rects: [{ x: 20, y: 40, width: 80, height: 20 }] }],
+        }]}
+      />,
+    );
+
+    await waitFor(() => {
+      const highlight = container.querySelector(".annotation-selection-overlay__rect") as HTMLElement;
+      expect(highlight).toHaveStyle({ left: "10px", top: "20px", width: "40px", height: "10px" });
+    });
+  });
+
   it("shows an error alert when the document fails to load", async () => {
     numPages = 1;
     failLoad = true;

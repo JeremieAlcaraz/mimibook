@@ -144,10 +144,13 @@ export function PdfViewer({
       currentSelection?.rects.map((page) => [page.page, page]) ?? [],
     );
     const savedPagesByNumber = new Map<number, SelectionMeta["rects"]>();
+    const savedPageSizesByNumber = new Map<number, { width: number; height: number }>();
     for (const savedSelection of annotationSelectionsRef.current ?? []) {
       for (const page of savedSelection.rects) {
         const existing = savedPagesByNumber.get(page.page) ?? [];
         savedPagesByNumber.set(page.page, [...existing, page]);
+        const pageSize = savedSelection.page_sizes?.[page.page];
+        if (pageSize) savedPageSizesByNumber.set(page.page, pageSize);
       }
     }
 
@@ -179,12 +182,17 @@ export function PdfViewer({
           const width = Number(rect.width);
           const height = Number(rect.height);
           if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
+          const capturedSize = savedPageSizesByNumber.get(pageNumber);
+          const currentWidth = wrap.getBoundingClientRect().width || wrap.clientWidth || Number.parseFloat(wrap.style.width) || 0;
+          const currentHeight = wrap.getBoundingClientRect().height || wrap.clientHeight || Number.parseFloat(wrap.style.height) || 0;
+          const scaleX = capturedSize?.width ? currentWidth / capturedSize.width : 1;
+          const scaleY = capturedSize?.height ? currentHeight / capturedSize.height : 1;
           const highlight = document.createElement("div");
           highlight.className = "annotation-selection-overlay__rect";
-          highlight.style.left = `${x}px`;
-          highlight.style.top = `${y}px`;
-          highlight.style.width = `${width}px`;
-          highlight.style.height = `${height}px`;
+          highlight.style.left = `${x * scaleX}px`;
+          highlight.style.top = `${y * scaleY}px`;
+          highlight.style.width = `${width * scaleX}px`;
+          highlight.style.height = `${height * scaleY}px`;
           savedOverlay.appendChild(highlight);
         }
       }
