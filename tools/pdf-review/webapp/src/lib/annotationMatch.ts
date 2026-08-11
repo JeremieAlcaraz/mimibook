@@ -7,12 +7,10 @@
  * `scorePrepared`, ...) solves a harder problem than this first cut needs:
  * locating a short, possibly hand-edited quote anywhere in the whole book,
  * including across a *range* of several adjacent blocks. This reuses T18's
- * simpler word-overlap heuristic (`lib/sourceMap.ts`) against a single best
- * block instead — good enough to produce a real `source`/`reliability` in
- * the schema v2 export (T10), with the same warning conditions the legacy
- * `assessMatch` applies (low confidence, cross-page, very long selection).
- * Porting the full multi-block range engine is future work, not silently
- * dropped.
+ * simpler word-overlap heuristic (`lib/sourceMap.ts`) against contiguous
+ * same-file ranges. Multi-block ranges are preserved in the export and
+ * deliberately marked for verification rather than treated as automatically
+ * editable.
  */
 import { normalize, type SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
@@ -33,6 +31,11 @@ export interface Reliability {
 
 const MATCH_THRESHOLD = 0.5;
 
+/** Match PDF line-break hyphenation without treating the split as a source mismatch. */
+function normalizeForMatch(value: string): string {
+  return normalize(value).replace(/([a-zà-ÿ])-([a-zà-ÿ])/gi, "$1$2");
+}
+
 /** Fraction of the quote's significant (length > 2) words found in the block's normalized text. */
 function scoreText(quoteWords: string[], text: string): number {
   if (quoteWords.length === 0) return 0;
@@ -41,11 +44,11 @@ function scoreText(quoteWords: string[], text: string): number {
 }
 
 function scoreBlock(quoteWords: string[], block: SourceBlock): number {
-  return scoreText(quoteWords, block.normalized);
+  return scoreText(quoteWords, normalizeForMatch(block.normalized));
 }
 
 export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationMatch | null {
-  const normalizedQuote = normalize(quote);
+  const normalizedQuote = normalizeForMatch(quote);
   const words = normalizedQuote.split(" ").filter((w) => w.length > 2);
   if (words.length === 0 || blocks.length === 0) return null;
 
@@ -62,7 +65,8 @@ export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationM
     for (let start = 0; start < fileBlocks.length; start += 1) {
       let combined = "";
       for (let end = start; end < Math.min(fileBlocks.length, start + 6); end += 1) {
-        combined = combined ? `${combined} ${fileBlocks[end]?.normalized ?? ""}` : (fileBlocks[end]?.normalized ?? "");
+        const blockText = normalizeForMatch(fileBlocks[end]?.normalized ?? "");
+        combined = combined ? `${combined} ${blockText}` : blockText;
         const range = fileBlocks.slice(start, end + 1);
         const exact = combined.includes(normalizedQuote);
         const score = scoreText(words, combined);
@@ -98,9 +102,8 @@ const SEVERITY: Record<Reliability["status"], number> = {
   unsupported: 2,
 };
 
-/** Ported from `assessMatch()`'s scoring conditions (_legacy/index.html:430), minus the
- * `generated_toc_heading`/multi-block-range checks — not applicable to `findBestMatch`'s
- * single-block matching. */
+/** Ported from `assessMatch()`'s scoring conditions (_legacy/index.html:430), with an
+ * explicit verification warning for contiguous multi-block source ranges. */
 export function assessReliability(
   match: AnnotationMatch | null,
   quote: string,
