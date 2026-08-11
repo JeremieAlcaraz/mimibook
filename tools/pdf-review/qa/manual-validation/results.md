@@ -26,12 +26,32 @@ texte exact · page exacte · bloc exact · lignes non représentées
 
 Une annotation antérieure longue était également présente dans l’export. Elle confirme un mapping de bloc fiable sur une sélection multi-ligne, mais n’est pas comptée dans H-01.
 
-## H-02 — Sélection multi-ligne, observation brute
+## H-02 — Sélection multi-ligne
 
-**Verdict provisoire : PASS**
+**Highlight géométrique : PASS**
 
-- Sélection étendue sur plusieurs lignes.
+- Annotation test : `ann-1786430262495-e405ff`
+- Page : `6`
+- Rectangles : `7`, tous sur la page 6
 - Début et fin visuellement corrects.
 - Rectangles intermédiaires correctement couverts.
 - Aucun débordement sur une ligne voisine observé.
-- Export JSON et sourcing détaillé restent à vérifier.
+- Quote exportée : complète et conforme à la sélection visuelle.
+
+**Sourcing : À REVOIR**
+
+La quote se termine par :
+
+```text
+Puis il a cessé de demander.
+```
+
+Le bloc source associé `b0008` s’arrête avant cette phrase ; la phrase appartient au bloc suivant `b0009`. Pourtant l’export indique :
+
+```text
+score: 0.9508196721311475
+reliability.status: reliable
+warnings: []
+```
+
+Ce résultat devrait être classé `verify` ou `probable`, pas `reliable`, car la sélection traverse deux blocs source. Défaut confirmé : le matcher courant choisit un seul bloc et ne signale pas suffisamment les sélections multi-blocs.
