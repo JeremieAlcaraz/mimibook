@@ -61,3 +61,13 @@ Ce résultat devrait être classé `verify` ou `probable`, pas `reliable`, car l
 Après export/rechargement, le contenu de l’annotation n’a pas changé mais le highlight visible a dérivé : il commence visuellement plus loin dans la quote et déborde partiellement sur la ligne suivante. Le JSON conserve pourtant la quote et les rectangles d’origine.
 
 **Verdict : FAIL supplémentaire** — la géométrie persistée n’est pas suffisamment stable après reflow/resize/reload. Hypothèse à confirmer dans une issue de correction : les rectangles sauvegardés restent exprimés en pixels du layout de capture et la re-projection/re-matching n’est pas déclenchée ou n’est pas appliquée au bon moment pour ce cas multi-bloc.
+
+## H-02-R1 — Rejeu après correction #135
+
+**Verdict géométrique provisoire : PASS**
+
+- Annotation recréée après le correctif #135.
+- Vérifications effectuées : sauvegarde, panneau fermé/réouvert, resize, sidebars et reload.
+- Le highlight semble rester attaché aux mêmes glyphes et lignes.
+- Aucun déplacement ni débordement visuel observé.
+- Export/sourcing de ce rejeu restent à vérifier séparément.
