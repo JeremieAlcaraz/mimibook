@@ -55,3 +55,9 @@ warnings: []
 ```
 
 Ce résultat devrait être classé `verify` ou `probable`, pas `reliable`, car la sélection traverse deux blocs source. Défaut confirmé : le matcher courant choisit un seul bloc et ne signale pas suffisamment les sélections multi-blocs.
+
+### Observation complémentaire H-03 / reflow
+
+Après export/rechargement, le contenu de l’annotation n’a pas changé mais le highlight visible a dérivé : il commence visuellement plus loin dans la quote et déborde partiellement sur la ligne suivante. Le JSON conserve pourtant la quote et les rectangles d’origine.
+
+**Verdict : FAIL supplémentaire** — la géométrie persistée n’est pas suffisamment stable après reflow/resize/reload. Hypothèse à confirmer dans une issue de correction : les rectangles sauvegardés restent exprimés en pixels du layout de capture et la re-projection/re-matching n’est pas déclenchée ou n’est pas appliquée au bon moment pour ce cas multi-bloc.
