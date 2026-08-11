@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { assessReliability, findBestMatch } from "./annotationMatch";
 import type { SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
@@ -74,6 +76,18 @@ describe("findBestMatch", () => {
 
   it("returns null for an empty quote", () => {
     expect(findBestMatch("", BLOCKS)).toBeNull();
+  });
+
+  it("matches the real long introduction range across PDF-style hyphenation", () => {
+    const sourceMap = JSON.parse(readFileSync(resolve(process.cwd(), "../public/source-map.json"), "utf8")) as { blocks: SourceBlock[] };
+    const blocks = sourceMap.blocks
+      .filter((block) => block.file.endsWith("00-introduction-avant-meme-de-sortir-du-lit.md") && block.block_index >= 15 && block.block_index <= 23)
+      .sort((a, b) => a.block_index - b.block_index);
+    const quote = blocks.map((block) => block.text).join("\n").replace("frustrations", "frustra-\ntions");
+    const match = findBestMatch(quote, blocks);
+
+    expect(match?.match_type).toBe("multi_block");
+    expect(match?.block_ids).toEqual(blocks.map((block) => block.id));
   });
 
   it("handles a contiguous range longer than six blocks", () => {

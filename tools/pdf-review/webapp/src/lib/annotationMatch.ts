@@ -33,7 +33,11 @@ const MATCH_THRESHOLD = 0.5;
 
 /** Match PDF line-break hyphenation without treating the split as a source mismatch. */
 function normalizeForMatch(value: string): string {
-  return normalize(value).replace(/([a-zà-ÿ])-([a-zà-ÿ])/gi, "$1$2");
+  return normalize(value)
+    .replace(/([a-zà-ÿ])-\s*([a-zà-ÿ])/gi, "$1$2")
+    .replace(/[.,!?;:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Fraction of the quote's significant (length > 2) words found in the block's normalized text. */
