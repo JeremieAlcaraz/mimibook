@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildAnnotationRecord, buildExportPayload, downloadExport } from "./exportSchemaV2";
+import { buildAnnotationRecord, buildExportPayload, copyExport, downloadExport } from "./exportSchemaV2";
 import type { SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
 
@@ -136,6 +136,16 @@ describe("buildExportPayload", () => {
     expect(payload.annotation_count).toBe(1);
     expect(payload.annotations).toEqual([record]);
     expect(() => new Date(payload.exported_at).toISOString()).not.toThrow();
+  });
+});
+
+describe("copyExport", () => {
+  it("copies the same JSON payload used by download", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    await copyExport([]);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"schema_version": 2'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"annotation_count": 0'));
   });
 });
 

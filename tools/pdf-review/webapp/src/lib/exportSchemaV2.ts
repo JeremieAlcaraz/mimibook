@@ -220,9 +220,18 @@ export function buildExportPayload(annotations: AnnotationRecord[]): ExportPaylo
   };
 }
 
+export function exportJsonText(annotations: AnnotationRecord[]): string {
+  return JSON.stringify(buildExportPayload(annotations), null, 2);
+}
+
+/** Copies the export payload to the clipboard for quick review handoff. */
+export async function copyExport(annotations: AnnotationRecord[]): Promise<void> {
+  await navigator.clipboard.writeText(exportJsonText(annotations));
+}
+
 /** Triggers a browser download of the export payload as `review-annotations.json`, same filename the legacy viewer uses. */
 export function downloadExport(annotations: AnnotationRecord[]): void {
-  const blob = new Blob([JSON.stringify(buildExportPayload(annotations), null, 2)], {
+  const blob = new Blob([exportJsonText(annotations)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);

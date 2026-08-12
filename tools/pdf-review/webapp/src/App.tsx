@@ -22,7 +22,7 @@ import { useReviewSessions } from "./hooks/useReviewSessions";
 import { useChat } from "./hooks/useChat";
 import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleContext";
 import { orderedFiles } from "./lib/sourceMap";
-import { buildAnnotationRecord, buildVisualAnnotationRecord, downloadExport } from "./lib/exportSchemaV2";
+import { buildAnnotationRecord, buildVisualAnnotationRecord, copyExport, downloadExport } from "./lib/exportSchemaV2";
 import { buildChatEntries } from "./lib/chatEntries";
 import { fetchPdfReviewChatCapabilities, type PdfReviewChatCapabilities, type PdfReviewChatSettings } from "./lib/chatClient";
 import type { VisualCapture } from "./lib/visualCapture";
@@ -388,7 +388,16 @@ export default function App() {
                   rebuildEvidence={lastRebuildEvidence}
                 />
                 {annotations.length > 0 ? (
-                  <div className="flex justify-end border-t border-border/50 px-3 py-2">
+                  <div className="flex justify-end gap-2 border-t border-border/50 px-3 py-2">
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={() => {
+                        void copyExport(annotations);
+                      }}
+                    >
+                      Copy JSON
+                    </Button>
                     <Button variant="outline" size="xs" onClick={() => downloadExport(annotations)}>
                       Export JSON
                     </Button>
