@@ -18,6 +18,9 @@ review-check: check pdf-review-smoke
 pdf-review:
 	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui webapp
 
+pdf-review-dev:
+	python3 tools/pdf-review/scripts/launch.py --server hono --ui webapp --dev
+
 pdf-review-legacy:
 	python3 tools/pdf-review/scripts/launch.py --build --server hono --ui legacy
 

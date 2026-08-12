@@ -178,6 +178,12 @@ def env_file_declares(name: str) -> bool:
     return False
 
 
+def dev_webapp_command(host: str, port: int, api_port: int) -> tuple[list[str], dict[str, str]]:
+    env = dict(os.environ)
+    env.update({"PDF_REVIEW_VITE_PORT": str(port), "PDF_REVIEW_API_TARGET": f"http://{host}:{api_port}"})
+    return ["pnpm", "--dir", "tools/pdf-review/webapp", "dev", "--host", host, "--port", str(port)], env
+
+
 def server_command(server: str, host: str, port: int, ui: str = "legacy") -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ)
     if server == "hono":
@@ -197,11 +203,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool before launching.")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")
     parser.add_argument("--skip-chat-build", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--dev", action="store_true", help="Run the webapp through Vite with HMR and proxy the Hono API.")
     args = parser.parse_args(argv)
     if args.ui is None:
         args.ui = "legacy" if args.server == "python" else "webapp"
     if args.port < 1 or args.port > 65_535:
         parser.error("--port must be between 1 and 65535")
+    if args.dev and (args.server != "hono" or args.ui != "webapp"):
+        parser.error("--dev requires the Hono server and webapp UI")
     if args.skip_chat_build and args.server != "hono":
         parser.error("--skip-chat-build only applies to --server hono")
     if args.ui == "webapp" and args.server != "hono":
@@ -211,6 +220,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    processes: list[subprocess.Popen[bytes]] = []
     process: subprocess.Popen[bytes] | None = None
     previous_sigterm = signal.getsignal(signal.SIGTERM)
 
@@ -219,7 +229,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     signal.signal(signal.SIGTERM, interrupt_on_sigterm)
     try:
+        api_port = args.port + 1 if args.dev else args.port
+        if args.dev and api_port > 65_535:
+            raise LaunchError("--dev requires a UI port below 65535")
         ensure_port_available(args.host, args.port)
+        if args.dev:
+            ensure_port_available(args.host, api_port)
         payload = prepare_assets(args.pdf, args.build)
         if args.server == "hono" and not args.skip_chat_build:
             ensure_hono_workspace()
@@ -227,13 +242,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             missing = [path for path in (CHAT_BUNDLE, CHAT_SERVER) if not path.is_file()]
             if missing:
                 raise LaunchError("Hono assets are missing. Run without --skip-chat-build or use --server python.")
-        if args.ui == "webapp" and not args.skip_chat_build:
+        if not args.dev and args.ui == "webapp" and not args.skip_chat_build:
             ensure_webapp_workspace()
-        if args.ui == "webapp" and not WEBAPP_INDEX.is_file():
+        if not args.dev and args.ui == "webapp" and not WEBAPP_INDEX.is_file():
             raise LaunchError("Webapp assets are missing. Run without --skip-chat-build or use --ui legacy.")
 
         url = f"http://{args.host}:{args.port}/" if args.ui == "webapp" else f"http://{args.host}:{args.port}/legacy/index.html"
-        health_url = f"http://{args.host}:{args.port}/__health" if args.server == "hono" else url
+        health_url = f"http://{args.host}:{api_port}/__health" if args.server == "hono" else url
+        if args.dev:
+            command, env = server_command("hono", args.host, api_port, "legacy")
+            print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
+            print(f"Starting Hono API at http://{args.host}:{api_port}")
+            api_process = subprocess.Popen(command, cwd=REPO_ROOT, env=env, start_new_session=(os.name == "posix"))
+            processes.append(api_process)
+            process = api_process
+            wait_for_http(api_process, health_url)
+            command, env = dev_webapp_command(args.host, args.port, api_port)
+            print(f"Starting Vite webapp with HMR at {url}")
+            process = subprocess.Popen(command, cwd=REPO_ROOT, env=env, start_new_session=(os.name == "posix"))
+            processes.append(process)
+            wait_for_http(process, url)
+            print(f"PDF Review dev server is ready: {url}")
+            if not args.no_open:
+                webbrowser.open(url)
+            print("HMR enabled. Press Ctrl-C to stop the servers.")
+            return process.wait()
+
         command, env = server_command(args.server, args.host, args.port, args.ui)
         print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
         print(f"Starting {args.server.capitalize()} PDF Review ({args.ui}) at {url}")
@@ -246,6 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             env=env,
             start_new_session=(os.name == "posix"),
         )
+        processes.append(process)
         wait_for_http(process, health_url)
         print(f"PDF Review is ready: {url}")
         if not args.no_open:
@@ -259,8 +294,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"PDF Review launch failed: {exc}", file=sys.stderr)
         return 1
     finally:
-        if process is not None:
-            stop_process_tree(process)
+        for child in reversed(processes):
+            stop_process_tree(child)
         signal.signal(signal.SIGTERM, previous_sigterm)
 
 

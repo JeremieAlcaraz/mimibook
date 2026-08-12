@@ -49,11 +49,23 @@ class LaunchContractTest(unittest.TestCase):
         self.assertEqual(launch.parse_args([]).ui, "webapp")
         self.assertEqual(launch.parse_args(["--ui", "legacy"]).ui, "legacy")
 
+    def test_dev_mode_requires_hono_webapp(self) -> None:
+        self.assertTrue(launch.parse_args(["--dev"]).dev)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            launch.parse_args(["--dev", "--server", "python"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            launch.parse_args(["--dev", "--ui", "legacy"])
+
     def test_ui_webapp_requires_the_hono_server(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             launch.parse_args(["--server", "python", "--ui", "webapp"])
         # Explicit legacy alongside the Python fallback stays valid.
         self.assertEqual(launch.parse_args(["--server", "python", "--ui", "legacy"]).ui, "legacy")
+
+    def test_dev_webapp_command_configures_api_proxy(self) -> None:
+        command, env = launch.dev_webapp_command("127.0.0.1", 8765, 8766)
+        self.assertEqual(command[-2:], ["--port", "8765"])
+        self.assertEqual(env["PDF_REVIEW_API_TARGET"], "http://127.0.0.1:8766")
 
     def test_server_command_passes_the_ui_mode_to_the_hono_gateway(self) -> None:
         _, webapp_env = launch.server_command("hono", "127.0.0.1", 8765, "webapp")

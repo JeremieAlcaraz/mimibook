@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REAL_BOOK_DIR = resolve(__dirname, "../public");
+const API_TARGET = process.env.PDF_REVIEW_API_TARGET ?? "http://127.0.0.1:8766";
 
 /**
  * Dev-only: serves the real, already-built book.pdf/source-map.json
@@ -37,7 +38,18 @@ function serveRealBook(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), serveRealBook()],
   server: {
-    port: 5183,
+    host: "127.0.0.1",
+    port: Number(process.env.PDF_REVIEW_VITE_PORT ?? 8765),
+    strictPort: true,
+    proxy: {
+      "/__health": API_TARGET,
+      "/__chat": API_TARGET,
+      "/__chat-capabilities": API_TARGET,
+      "/__build-status": API_TARGET,
+      "/__rebuild": API_TARGET,
+      "/__review": API_TARGET,
+      "/public": API_TARGET,
+    },
   },
   build: {
     outDir: "../public-webapp",
