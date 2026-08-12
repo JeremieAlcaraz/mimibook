@@ -168,7 +168,9 @@ export function getSelectionMetaFromRange(range: Range, selectedText = range.toS
     const pageRect = page.getBoundingClientRect();
     const rectsForPage = rects
       .filter((rect) => rectIntersectsPage(rect, pageRect))
-      .slice(0, 24)
+      // Keep a bounded payload, but cover long single-page selections such as
+      // the H-02-R2 manual-validation range without silently truncating them.
+      .slice(0, 32)
       .map((rect) => {
         const left = Math.max(rect.left, pageRect.left);
         const top = Math.max(rect.top, pageRect.top);

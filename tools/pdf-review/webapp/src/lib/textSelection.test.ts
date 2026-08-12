@@ -97,6 +97,18 @@ describe("getSelectionMeta", () => {
     expect(meta?.rects[0]?.rects).toHaveLength(1);
   });
 
+  it("keeps up to 32 rectangles for a long single-page selection", () => {
+    mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 1200 }));
+
+    const selectionRects = Array.from({ length: 40 }, (_, index) =>
+      rect({ left: 20, top: 20 + index * 20, right: 220, bottom: 35 + index * 20, width: 200, height: 15 }),
+    );
+    const meta = getSelectionMeta(fakeSelection("long selection", selectionRects));
+
+    expect(meta?.rects[0]?.rects).toHaveLength(32);
+    expect(meta?.rects[0]?.rects.at(-1)?.y).toBe(640);
+  });
+
   it("returns an empty pages array when the selection doesn't overlap any page", () => {
     mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
 
