@@ -63,6 +63,7 @@ describe("PdfViewer", () => {
 
     const wraps = [...container.querySelectorAll(".page-wrap")];
     expect(wraps.map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);
+    await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
     for (const wrap of wraps) {
       expect(wrap.querySelector("canvas")).toBeInTheDocument();
       const textLayer = wrap.querySelector(".textLayer");
@@ -76,17 +77,21 @@ describe("PdfViewer", () => {
     expect(textLayerRender).toHaveBeenCalledTimes(3);
   });
 
-  it("yields between sequential page renders so later pages do not run in one turn", async () => {
-    numPages = 3;
+  it("materializes only the initial reading window for a long document", async () => {
+    renderPage.mockClear();
+    textLayerRender.mockClear();
+    numPages = 10;
     failLoad = false;
-    const order: string[] = [];
-    renderPage.mockImplementation((pageNumber: number) => {
-      order.push(`render:${pageNumber}`);
-    });
-    render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+    const onStatus = vi.fn();
+    const { container } = render(<PdfViewer src="/test-fixtures/sample.pdf" onStatus={onStatus} />);
 
-    await waitFor(() => expect(order).toEqual(["render:1", "render:2", "render:3"]));
-    expect(order).toEqual(["render:1", "render:2", "render:3"]);
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith("3 selectable pages ready; more pages load near the viewport");
+    });
+    expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
+    expect(container.querySelectorAll("canvas")).toHaveLength(3);
+    expect(container.querySelectorAll(".textLayer")).toHaveLength(3);
+    expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
   });
 
   it("reports status as it loads and renders each page", async () => {
@@ -96,15 +101,15 @@ describe("PdfViewer", () => {
     render(<PdfViewer src="/test-fixtures/sample.pdf" onStatus={onStatus} />);
 
     await waitFor(() => {
-      expect(onStatus).toHaveBeenLastCalledWith("2 selectable pages");
+      expect(onStatus).toHaveBeenLastCalledWith("2 selectable pages ready; more pages load near the viewport");
     });
 
     expect(onStatus.mock.calls.map((c) => c[0])).toEqual([
       "Loading…",
-      "Rendering 2 pages",
-      "Rendered page 1/2",
-      "Rendered page 2/2",
-      "2 selectable pages",
+      "Preparing 2 pages",
+      "Page 1 ready",
+      "Page 2 ready",
+      "2 selectable pages ready; more pages load near the viewport",
     ]);
   });
 

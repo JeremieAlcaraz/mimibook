@@ -87,9 +87,11 @@ export interface PdfViewerProps {
 // setWidth) doesn't rescale every page on every animation frame.
 const RESIZE_SETTLE_MS = 120;
 const RENDER_YIELD_MS = 0;
+const INITIAL_RENDER_PAGES = 3;
+const RENDER_OVERSCAN_PX = 1200;
 
-function yieldToBrowser(): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, RENDER_YIELD_MS));
+function yieldToBrowser(delay = RENDER_YIELD_MS): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, delay));
 }
 
 interface LoadedDoc {
@@ -115,7 +117,10 @@ export function PdfViewer({
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  const renderObserverRef = useRef<IntersectionObserver | null>(null);
   const observedRatiosRef = useRef(new Map<Element, number>());
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
   const onVisiblePageChangeRef = useRef(onVisiblePageChange);
   onVisiblePageChangeRef.current = onVisiblePageChange;
   const onPageCountRef = useRef(onPageCount);
@@ -139,7 +144,10 @@ export function PdfViewer({
   const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
-  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  const [fitWidth, setFitWidth] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    return Math.max(320, window.innerWidth - 520);
+  });
   const [doc, setDoc] = useState<LoadedDoc | null>(null);
 
   function syncSelectionOverlay(container: HTMLDivElement) {
@@ -340,9 +348,11 @@ export function PdfViewer({
     containerRef.current?.replaceChildren();
     observerRef.current?.disconnect();
     observerRef.current = null;
+    renderObserverRef.current?.disconnect();
+    renderObserverRef.current = null;
     observedRatiosRef.current.clear();
 
-    onStatus?.("Loading…");
+    onStatusRef.current?.("Loading…");
 
     void (async () => {
       let pdf: PDFDocumentProxy;
@@ -362,7 +372,7 @@ export function PdfViewer({
     return () => {
       cancelled = true;
     };
-  }, [src, onStatus]);
+  }, [src]);
 
   // Renders (or rescales) pages once the document is loaded and the
   // available width is known. Reuses each page's existing wrap/canvas/text
@@ -401,78 +411,80 @@ export function PdfViewer({
       );
     }
     const observer = observerRef.current;
+    const renderedPages = new Set<number>();
+    const renderingPages = new Set<number>();
+
+    async function renderPage(pageNum: number, wrap: HTMLDivElement) {
+      if (cancelled || renderedPages.has(pageNum) || renderingPages.has(pageNum)) return;
+      renderingPages.add(pageNum);
+      const page = await pdf.getPage(pageNum);
+      const viewport = page.getViewport({ scale });
+      wrap.style.width = `${Math.floor(viewport.width)}px`;
+      wrap.style.height = `${Math.floor(viewport.height)}px`;
+      wrap.style.cursor = captureModeRef.current ? "crosshair" : "";
+
+      const canvas = document.createElement("canvas");
+      const textLayerEl = document.createElement("div");
+      textLayerEl.className = "textLayer";
+      textLayerEl.dataset.pageNumber = String(pageNum);
+      textLayerEl.style.setProperty("--scale-factor", String(scale));
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.style.width = wrap.style.width;
+      canvas.style.height = wrap.style.height;
+      wrap.replaceChildren(canvas, textLayerEl);
+
+      const canvasContext = canvas.getContext("2d");
+      if (canvasContext) await page.render({ canvasContext, viewport }).promise;
+      const textContent = await page.getTextContent();
+      const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerEl, viewport });
+      await textLayer.render();
+      renderingPages.delete(pageNum);
+      if (cancelled) return;
+      renderedPages.add(pageNum);
+      observer.observe(wrap);
+      syncSelectionOverlay(containerEl);
+      onStatusRef.current?.(`Page ${pageNum} ready`);
+    }
 
     async function renderAtScale() {
-      onStatus?.(`Rendering ${pdf.numPages} pages`);
+      onStatusRef.current?.(`Preparing ${pdf.numPages} pages`);
+      const firstPage = await pdf.getPage(1);
+      const placeholderViewport = firstPage.getViewport({ scale });
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         if (cancelled) return;
-        // Let scroll, pointer and selection events run between pages. A long
-        // document can otherwise monopolize the main thread while canvas and
-        // text layers are rendered sequentially.
-        await yieldToBrowser();
-        if (cancelled) return;
-        const page = await pdf.getPage(pageNum);
-        const viewport = page.getViewport({ scale });
+        const wrap = document.createElement("div");
+        wrap.className = "page-wrap page-wrap--placeholder";
+        wrap.dataset.pageNumber = String(pageNum);
+        wrap.style.width = `${Math.floor(placeholderViewport.width)}px`;
+        wrap.style.height = `${Math.floor(placeholderViewport.height)}px`;
+        containerEl.appendChild(wrap);
+      }
 
-        let wrap = containerEl.querySelector<HTMLDivElement>(
-          `.page-wrap[data-page-number="${pageNum}"]`,
-        );
-        const isNewPage = !wrap;
-        let canvas: HTMLCanvasElement;
-        let textLayerEl: HTMLDivElement;
-        if (wrap) {
-          canvas = wrap.querySelector("canvas") as HTMLCanvasElement;
-          textLayerEl = wrap.querySelector(".textLayer") as HTMLDivElement;
-          textLayerEl.replaceChildren();
+      renderObserverRef.current = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const wrap = entry.target as HTMLDivElement;
+            const pageNum = Number(wrap.dataset.pageNumber);
+            renderObserverRef.current?.unobserve(wrap);
+            void renderPage(pageNum, wrap);
+          }
+        },
+        { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
+      );
+      for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+        const pageNum = Number(wrap.dataset.pageNumber);
+        if (pageNum <= INITIAL_RENDER_PAGES) {
+          await yieldToBrowser();
+          await renderPage(pageNum, wrap);
         } else {
-          wrap = document.createElement("div");
-          wrap.className = "page-wrap";
-          wrap.dataset.pageNumber = String(pageNum);
-          canvas = document.createElement("canvas");
-          wrap.appendChild(canvas);
-          textLayerEl = document.createElement("div");
-          textLayerEl.className = "textLayer";
-          textLayerEl.dataset.pageNumber = String(pageNum);
-          wrap.appendChild(textLayerEl);
-          containerEl.appendChild(wrap);
+          renderObserverRef.current.observe(wrap);
         }
-
-        wrap.style.width = `${Math.floor(viewport.width)}px`;
-        wrap.style.height = `${Math.floor(viewport.height)}px`;
-        wrap.style.cursor = captureModeRef.current ? "crosshair" : "";
-        // PDF.js text-layer spans express their font size through
-        // `--scale-factor`; without this explicit value Chromium falls back
-        // to 16px and the selectable text geometry drifts away from the PDF
-        // canvas, producing apparent right-side margins in highlights.
-        textLayerEl.style.setProperty("--scale-factor", String(scale));
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        canvas.style.width = wrap.style.width;
-        canvas.style.height = wrap.style.height;
-
-        const canvasContext = canvas.getContext("2d");
-        if (canvasContext) {
-          await page.render({ canvasContext, viewport }).promise;
-        }
-        const textContent = await page.getTextContent();
-        const textLayer = new pdfjsLib.TextLayer({
-          textContentSource: textContent,
-          container: textLayerEl,
-          viewport,
-        });
-        await textLayer.render();
-        if (cancelled) return;
-        // Observed only once its text layer has real content, and only the
-        // first time a page is created: consumers of `onVisiblePageChange`
-        // (T18's source-file matching) read the rendered `.textLayer`'s
-        // textContent, which would otherwise race the IntersectionObserver
-        // firing before `textLayer.render()` resolves.
-        if (isNewPage) observer.observe(wrap);
-        onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
       if (!cancelled) {
-        // Repaint saved and temporary overlays once after the render pass,
-        // rather than rebuilding every page's overlay after every page.
+        const readyPages = Math.min(INITIAL_RENDER_PAGES, pdf.numPages);
+        onStatusRef.current?.(`${readyPages} selectable pages ready; more pages load near the viewport`);
         syncSelectionOverlay(containerEl);
         for (const annotation of annotationsRef.current ?? []) {
           let result: SelectionReflowResult = reflowSelectionFromQuote(
@@ -488,7 +500,6 @@ export function PdfViewer({
           if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
           onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
         }
-        onStatus?.(`${pdf.numPages} selectable pages`);
       }
     }
 
@@ -503,7 +514,10 @@ export function PdfViewer({
   // Cleans up the visible-page observer on unmount (the loading effect
   // already disconnects+nulls it on every `src` change).
   useEffect(() => {
-    return () => observerRef.current?.disconnect();
+    return () => {
+      observerRef.current?.disconnect();
+      renderObserverRef.current?.disconnect();
+    };
   }, []);
 
   return (
