@@ -94,4 +94,6 @@ Le résultat est correct pour #135 : la géométrie est stable et le système n�
 - Géométrie visuelle correcte : 23 rectangles, page size `674 × 953`.
 - Sourcing : `source: null`, `reliability: unsupported`, warning `No source match found.`
 
-La sélection couvre plus de six blocs source (`b0016` à `b0023`). Le matcher multi-bloc était borné à six blocs et ne trouvait donc pas la plage complète. Ce cas a été enregistré comme défaut complémentaire de #136 ; le correctif étend maintenant la recherche jusqu’à 24 blocs contigus.
+La sélection couvre plus de six blocs source (`b0016` à `b0023`). Le matcher multi-bloc était borné à six blocs et ne trouvait donc pas la plage complète. Ce cas a été enregistré comme défaut complémentaire de #136 ; le correctif a ensuite étendu la recherche jusqu’à 24 blocs contigus.
+
+Le rejeu suivant a encore retourné `source:null` : une différence d’espacement autour de la ponctuation entre blocs empêchait le match exact. Ce second défaut de normalisation est corrigé dans `818608e`, avec un test sur les vrais blocs `b0015` à `b0023`. H-02-R2 doit être rejoué une dernière fois sur ce commit.
