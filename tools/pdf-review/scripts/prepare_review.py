@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare PDF review runtime assets from the latest produced release PDF."""
+"""Prepare PDF Review assets from the canonical manuscript or an explicit PDF."""
 from __future__ import annotations
 
 import argparse
@@ -57,12 +57,12 @@ def build_canonical() -> dict[str, object]:
 def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
     PUBLIC.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    if build:
+    # The supported default must follow the current manuscript. A historical
+    # release is reviewable only when the operator explicitly supplies --pdf.
+    if build or pdf is None:
         return build_canonical()
-    source = pdf or latest_release_pdf()
-    mode = "latest-release-pdf"
-    if source is None:
-        raise FileNotFoundError("No releases/*.pdf release found. Run with --build to generate the canonical reader PDF.")
+    source = pdf
+    mode = "explicit-pdf"
 
     source = source.expanduser().resolve()
     if not source.exists():
@@ -85,9 +85,9 @@ def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare PDF review assets from the latest releases/*.pdf release.")
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
-    parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool instead of using releases/*.pdf.")
+    parser = argparse.ArgumentParser(description="Prepare PDF Review assets from the canonical manuscript.")
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of the canonical manuscript build.")
+    parser.add_argument("--build", action="store_true", help="Explicitly request the canonical manuscript build (also the default).")
     args = parser.parse_args()
     try:
         payload = prepare(args.pdf, args.build)

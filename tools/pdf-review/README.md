@@ -37,6 +37,10 @@ just pdf-review-python
 To review a specific existing PDF, choose the server explicitly:
 
 ```bash
+# Canonical current manuscript (default)
+python3 tools/pdf-review/scripts/launch.py --server hono
+
+# Historical or external PDF only when explicitly requested
 python3 tools/pdf-review/scripts/launch.py --server hono --pdf releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
 ```
 

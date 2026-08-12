@@ -194,13 +194,13 @@ def server_command(server: str, host: str, port: int, ui: str = "legacy") -> tup
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Launch PDF Review against the latest produced reader PDF.")
+    parser = argparse.ArgumentParser(description="Launch PDF Review against the canonical manuscript PDF.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--server", choices=("python", "hono"), default="hono", help="Server boundary. Hono is the validated default; Python remains the explicit rollback.")
     parser.add_argument("--ui", choices=("webapp", "legacy"), default=None, help="Front to serve. The Plannotator-style webapp (T14) is the default under --server hono; --ui legacy is the explicit, tested rollback to the vanilla viewer. Defaults to legacy under --server python, which has no webapp integration.")
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review. Defaults to newest releases/*.pdf unless --build is used.")
-    parser.add_argument("--build", action="store_true", help="Build the canonical reader PDF into the review tool before launching.")
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of the canonical manuscript build.")
+    parser.add_argument("--build", action="store_true", help="Explicitly request the canonical manuscript build (also the default).")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")
     parser.add_argument("--skip-chat-build", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--dev", action="store_true", help="Run the webapp through Vite with HMR and proxy the Hono API.")
