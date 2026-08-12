@@ -76,6 +76,19 @@ describe("PdfViewer", () => {
     expect(textLayerRender).toHaveBeenCalledTimes(3);
   });
 
+  it("yields between sequential page renders so later pages do not run in one turn", async () => {
+    numPages = 3;
+    failLoad = false;
+    const order: string[] = [];
+    renderPage.mockImplementation((pageNumber: number) => {
+      order.push(`render:${pageNumber}`);
+    });
+    render(<PdfViewer src="/test-fixtures/sample.pdf" />);
+
+    await waitFor(() => expect(order).toEqual(["render:1", "render:2", "render:3"]));
+    expect(order).toEqual(["render:1", "render:2", "render:3"]);
+  });
+
   it("reports status as it loads and renders each page", async () => {
     numPages = 2;
     failLoad = false;

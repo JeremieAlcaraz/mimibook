@@ -86,6 +86,11 @@ export interface PdfViewerProps {
 // many resize events per second, see useResizablePanel's rAF-throttled
 // setWidth) doesn't rescale every page on every animation frame.
 const RESIZE_SETTLE_MS = 120;
+const RENDER_YIELD_MS = 0;
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, RENDER_YIELD_MS));
+}
 
 interface LoadedDoc {
   pdf: PDFDocumentProxy;
@@ -401,6 +406,11 @@ export function PdfViewer({
       onStatus?.(`Rendering ${pdf.numPages} pages`);
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         if (cancelled) return;
+        // Let scroll, pointer and selection events run between pages. A long
+        // document can otherwise monopolize the main thread while canvas and
+        // text layers are rendered sequentially.
+        await yieldToBrowser();
+        if (cancelled) return;
         const page = await pdf.getPage(pageNum);
         const viewport = page.getViewport({ scale });
 
@@ -458,10 +468,12 @@ export function PdfViewer({
         // textContent, which would otherwise race the IntersectionObserver
         // firing before `textLayer.render()` resolves.
         if (isNewPage) observer.observe(wrap);
-        syncSelectionOverlay(containerEl);
         onStatus?.(`Rendered page ${pageNum}/${pdf.numPages}`);
       }
       if (!cancelled) {
+        // Repaint saved and temporary overlays once after the render pass,
+        // rather than rebuilding every page's overlay after every page.
+        syncSelectionOverlay(containerEl);
         for (const annotation of annotationsRef.current ?? []) {
           let result: SelectionReflowResult = reflowSelectionFromQuote(
             annotation.quote,
