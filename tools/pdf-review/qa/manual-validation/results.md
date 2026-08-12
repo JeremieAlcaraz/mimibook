@@ -97,3 +97,17 @@ Le résultat est correct pour #135 : la géométrie est stable et le système n�
 La sélection couvre plus de six blocs source (`b0016` à `b0023`). Le matcher multi-bloc était borné à six blocs et ne trouvait donc pas la plage complète. Ce cas a été enregistré comme défaut complémentaire de #136 ; le correctif a ensuite étendu la recherche jusqu’à 24 blocs contigus.
 
 Le rejeu suivant a encore retourné `source:null` : une différence d’espacement autour de la ponctuation entre blocs empêchait le match exact. Ce second défaut de normalisation est corrigé dans `818608e`, avec un test sur les vrais blocs `b0015` à `b0023`. H-02-R2 doit être rejoué une dernière fois sur ce commit.
+
+## H-02-R2 — Rejeu après #137, #138 et mode HMR
+
+**Verdict : PASS pour la géométrie et le sourcing multi-bloc**
+
+- Quote complète : `char_count: 2156`, jusqu’à « entre ceux qui ont ».
+- Page : `7`.
+- Géométrie : `29` rectangles, couvrant maintenant les lignes finales de la sélection ; le précédent arrêt à « bruit de fond » n’est plus présent dans l’export.
+- `page_sizes[7]` : `704 × 996`.
+- Sourcing : score `1`, `match_type: multi_block`.
+- Blocs détectés : `b0015` à `b0024` contigus, dans le bon fichier.
+- Fiabilité : `verify`, avec l’avertissement attendu pour une plage de 10 blocs adjacents.
+
+Le résultat est désormais cohérent : la quote, `pdf_context.selected_text`, la géométrie et le contexte source représentent la même sélection. Le statut `verify` est correct et empêche une édition automatique malgré la correspondance exacte.
