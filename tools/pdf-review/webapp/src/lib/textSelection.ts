@@ -77,18 +77,33 @@ function mergeSelectionRects(rects: DOMRect[]): DOMRect[] {
  * preserves the jsdom/older-browser contract and handles non-text selections.
  */
 function getPreciseSelectionRects(range: Range): DOMRect[] {
-  const fallback = [...range.getClientRects()];
+  const fallback = Array.from(range.getClientRects());
   if (typeof document === "undefined" || typeof NodeFilter === "undefined") return fallback;
   if (typeof range.cloneRange !== "function" || typeof range.intersectsNode !== "function") return fallback;
 
   const root = range.commonAncestorContainer;
   const textNodes: Text[] = [];
   if (root.nodeType === Node.TEXT_NODE) textNodes.push(root as Text);
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node = walker.nextNode();
-  while (node) {
-    textNodes.push(node as Text);
-    node = walker.nextNode();
+  // A PDF.js selection commonly spans sibling text-layer spans. Walking only
+  // the common ancestor misses later siblings when that ancestor is itself a
+  // text span. Walk the full text layer/page roots covered by the range so a
+  // long quote and its geometry stay in sync.
+  const rootElement = root.nodeType === Node.TEXT_NODE ? root.parentElement : (root as Element);
+  const roots = rootElement?.closest<HTMLElement>(".textLayer")
+    ? [rootElement.closest<HTMLElement>(".textLayer") as HTMLElement]
+    : [...(rootElement?.querySelectorAll<HTMLElement>(".textLayer") ?? [])];
+  const seen = new Set<Text>();
+  for (const walkerRoot of roots.length ? roots : [rootElement ?? root]) {
+    const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const textNode = node as Text;
+      if (!seen.has(textNode)) {
+        seen.add(textNode);
+        textNodes.push(textNode);
+      }
+      node = walker.nextNode();
+    }
   }
 
   const precise: Array<{ rect: DOMRect; char: string }> = [];
@@ -103,7 +118,7 @@ function getPreciseSelectionRects(range: Range): DOMRect[] {
       const characterRange = document.createRange();
       characterRange.setStart(textNode, offset);
       characterRange.setEnd(textNode, offset + 1);
-      for (const rect of characterRange.getClientRects()) {
+      for (const rect of Array.from(characterRange.getClientRects())) {
         if (rect.width > 0 && rect.height > 0) precise.push({ rect, char: text[offset] ?? "" });
       }
     }

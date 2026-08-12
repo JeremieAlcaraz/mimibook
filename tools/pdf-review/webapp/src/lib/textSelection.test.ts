@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSelectionMeta } from "./textSelection";
 
 function rect(overrides: Partial<DOMRect>): DOMRect {
@@ -38,6 +38,7 @@ function fakeSelection(text: string, rects: DOMRect[]): Selection {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -93,6 +94,46 @@ describe("getSelectionMeta", () => {
     const real = rect({ left: 20, top: 30, right: 220, bottom: 50, width: 200, height: 20 });
     const zero = rect({ left: 20, top: 50, right: 20, bottom: 50, width: 0, height: 0 });
     const meta = getSelectionMeta(fakeSelection("text", [real, zero]));
+
+    expect(meta?.rects[0]?.rects).toHaveLength(1);
+  });
+
+  it("keeps all rectangles from a long selection when its range ancestor is a text span", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 1200 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const first = document.createElement("span");
+    first.textContent = "first line";
+    const later = document.createElement("span");
+    later.textContent = "later lines";
+    textLayer.append(first, later);
+    page.appendChild(textLayer);
+
+    const range = document.createRange();
+    range.setStart(first.firstChild!, 0);
+    range.setEnd(later.firstChild!, later.textContent!.length);
+    Object.defineProperty(range, "getClientRects", {
+      value: () => ({
+        length: 1,
+        0: rect({ left: 20, top: 20, right: 220, bottom: 35, width: 200, height: 15 }),
+        item: (index: number) => index === 0 ? rect({ left: 20, top: 20, right: 220, bottom: 35, width: 200, height: 15 }) : null,
+      }) as unknown as DOMRectList,
+    });
+    Object.defineProperty(range, "intersectsNode", { value: () => true });
+    vi.spyOn(document, "createRange").mockImplementation(() => ({
+      setStart: () => undefined,
+      setEnd: () => undefined,
+      getClientRects: () => ({
+        length: 1,
+        0: rect({ left: 20, top: 20, right: 220, bottom: 35, width: 200, height: 15 }),
+        item: (index: number) => index === 0 ? rect({ left: 20, top: 20, right: 220, bottom: 35, width: 200, height: 15 }) : null,
+      }) as unknown as DOMRectList,
+    }) as unknown as Range);
+    const meta = getSelectionMeta({
+      rangeCount: 1,
+      toString: () => "first line later lines",
+      getRangeAt: () => range,
+    } as unknown as Selection);
 
     expect(meta?.rects[0]?.rects).toHaveLength(1);
   });
