@@ -142,6 +142,7 @@ export function PdfViewer({
   const visualAnnotationsRef = useRef(visualAnnotations);
   visualAnnotationsRef.current = visualAnnotations;
   const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
+  const activeRenderTaskRef = useRef<{ cancel: () => void } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(() => {
@@ -452,7 +453,20 @@ export function PdfViewer({
 
       const canvasContext = canvas.getContext("2d");
       mark("canvas:start");
-      if (canvasContext) await page.render({ canvasContext, viewport }).promise;
+      const renderTask = canvasContext ? page.render({ canvasContext, viewport }) : null;
+      activeRenderTaskRef.current = renderTask;
+      try {
+        if (renderTask) await renderTask.promise;
+      } catch (error) {
+        // A page can become obsolete while a large canvas is rendering. PDF.js
+        // reports cancellation as a rejected promise; do not turn that into a
+        // viewer error or continue building a stale text layer.
+        if (!cancelled && !(error instanceof Error && error.name === "RenderingCancelledException")) throw error;
+        renderingPages.delete(pageNum);
+        return;
+      } finally {
+        if (activeRenderTaskRef.current === renderTask) activeRenderTaskRef.current = null;
+      }
       measure("canvas", "canvas:start");
       const textContent = await page.getTextContent();
       mark("text-layer:start");
@@ -555,6 +569,8 @@ export function PdfViewer({
     return () => {
       cancelled = true;
       queuedPages.clear();
+      activeRenderTaskRef.current?.cancel();
+      activeRenderTaskRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
   }, [doc, fitWidth]);
