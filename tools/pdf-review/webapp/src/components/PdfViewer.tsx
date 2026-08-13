@@ -52,6 +52,7 @@ import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection"
 import { reflowSelectionFromQuote } from "../lib/textSelection";
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
+import { normalize } from "../lib/sourceMap";
 import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
 
 export interface PdfViewerProps {
@@ -285,7 +286,9 @@ export function PdfViewer({
         const text = renderedText || (await (await pdf.getPage(pageNumber)).getTextContent()).items
           .map((item) => ("str" in item ? item.str : ""))
           .join(" ");
-        if (text.includes(scrollToText)) {
+        // PDF text items may contain line-break hyphenation and punctuation
+        // spacing that differs from the source-map block text.
+        if (normalize(text).includes(normalize(scrollToText))) {
           if (!cancelled) page?.scrollIntoView({ behavior: "smooth", block: "start" });
           return;
         }
