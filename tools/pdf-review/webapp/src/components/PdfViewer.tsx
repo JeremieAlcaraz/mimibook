@@ -394,6 +394,13 @@ export function PdfViewer({
     );
 
     let cancelled = false;
+    // A real scale change invalidates the rendered canvases and their text
+    // layers. Clear the previous placeholder/render window before rebuilding;
+    // otherwise each resize/effect rerun appends another 82-page document and
+    // leaves blank duplicate pages in the scroll surface.
+    renderObserverRef.current?.disconnect();
+    renderObserverRef.current = null;
+    containerEl.replaceChildren();
     if (!observerRef.current) {
       observerRef.current = new IntersectionObserver(
         (entries) => {
@@ -569,6 +576,8 @@ export function PdfViewer({
     return () => {
       cancelled = true;
       queuedPages.clear();
+      renderObserverRef.current?.disconnect();
+      renderObserverRef.current = null;
       activeRenderTaskRef.current?.cancel();
       activeRenderTaskRef.current = null;
     };
