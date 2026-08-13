@@ -168,6 +168,10 @@ export function PdfViewer({
     }
 
     for (const wrap of container.querySelectorAll<HTMLElement>(".page-wrap")) {
+      // Placeholders only reserve document height; they have no canvas/text
+      // layer yet and cannot display a useful overlay. Skipping them avoids
+      // rebuilding 82 empty overlay subtrees during a single-page render.
+      if (!wrap.querySelector(".textLayer")) continue;
       const pageNumber = Number(wrap.dataset.pageNumber);
       let savedOverlay = wrap.querySelector<HTMLDivElement>(".annotation-selection-overlay");
       if (!savedOverlay) {
