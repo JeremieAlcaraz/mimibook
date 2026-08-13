@@ -136,3 +136,14 @@ Le mode lecture B/C est le meilleur candidat actuel. La variante D (viewers sép
 La variante D est abandonnée comme stratégie de produit. Le checkpoint `0406f16` permet d’y revenir pour analyse, mais la référence reste la méthode B notée 9/10.
 
 La variante C a également été rejetée après essai : elle n’apporte pas une compréhension ou une transition suffisamment claire par rapport à B. Retour confirmé à B comme stratégie active.
+
+## Navigation source/annotation — issue #146
+
+**Verdict utilisateur : PASS — 100%**
+
+- Clic sur les annotations : téléportation fonctionnelle vers la zone attendue.
+- Clic sur les fichiers Markdown : téléportation fonctionnelle vers le chapitre attendu.
+- Les ancres de titres répétées dans la table des matières sont ignorées.
+- La normalisation PDF/source tolère les espaces, ponctuations et césures variables.
+- Les chapitres testés incluent l’introduction, 02, 05, 06, 07 et 10.
+- La navigation est validée comme conforme aux attentes utilisateur.
