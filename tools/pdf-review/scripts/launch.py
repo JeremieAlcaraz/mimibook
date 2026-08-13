@@ -100,6 +100,49 @@ def ensure_webapp_workspace() -> None:
         raise LaunchError(f"Webapp build did not produce: {WEBAPP_INDEX}")
 
 
+def cleanup_stale_dev_processes(host: str, ports: Sequence[int]) -> None:
+    """Stop only known PDF Review dev processes occupying the requested ports.
+
+    A previous Ctrl-C can leave Hono/Vite children behind. Never kill an
+    unrelated listener: inspect its command line and fail normally if it is
+    not one of our own processes.
+    """
+    if os.name != "posix" or shutil.which("lsof") is None:
+        return
+    known_markers = (
+        "tools/pdf-review/chat/dist/server/server.js",
+        "tools/pdf-review/webapp/node_modules/.bin/../vite/bin/vite.js",
+        "tools/pdf-review/webapp/node_modules/.bin/vite",
+        "pnpm --dir tools/pdf-review/webapp dev",
+    )
+    for port in ports:
+        result = subprocess.run(
+            ["lsof", "-nP", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        for raw_pid in result.stdout.splitlines():
+            try:
+                pid = int(raw_pid.strip())
+            except ValueError:
+                continue
+            if pid == os.getpid():
+                continue
+            command_result = subprocess.run(["ps", "-p", str(pid), "-o", "command="], text=True, capture_output=True, check=False)
+            command = command_result.stdout.strip()
+            if not any(marker in command for marker in known_markers):
+                raise LaunchError(f"Port {port} is used by an unrelated process: {command or pid}")
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+    time.sleep(0.25)
+
+
 def ensure_port_available(host: str, port: int) -> None:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -230,6 +273,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, interrupt_on_sigterm)
     try:
         api_port = args.port + 1 if args.dev else args.port
+        if args.dev:
+            cleanup_stale_dev_processes(args.host, [args.port, api_port])
         if args.dev and api_port > 65_535:
             raise LaunchError("--dev requires a UI port below 65535")
         ensure_port_available(args.host, args.port)

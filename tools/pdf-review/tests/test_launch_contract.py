@@ -160,6 +160,18 @@ class LaunchContractTest(unittest.TestCase):
             self.assertEqual(commands[0][-2:], ["install", "--frozen-lockfile"])
             self.assertEqual(commands[1][-1], "build")
 
+    def test_stale_dev_cleanup_rejects_unrelated_listeners(self) -> None:
+        with mock.patch.object(launch, "shutil") as shutil_mock:
+            shutil_mock.which.return_value = "/usr/sbin/lsof"
+            with (
+                mock.patch.object(launch.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, stdout="1234\n", stderr=""),
+                    subprocess.CompletedProcess([], 0, stdout="python unrelated.py", stderr=""),
+                ]),
+                self.assertRaisesRegex(launch.LaunchError, "unrelated process"),
+            ):
+                launch.cleanup_stale_dev_processes("127.0.0.1", [8766])
+
     def test_occupied_port_fails_before_server_start(self) -> None:
         with socket.socket() as occupied:
             occupied.bind(("127.0.0.1", 0))
