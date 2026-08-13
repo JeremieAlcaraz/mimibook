@@ -111,3 +111,15 @@ Le rejeu suivant a encore retourné `source:null` : une différence d’espaceme
 - Fiabilité : `verify`, avec l’avertissement attendu pour une plage de 10 blocs adjacents.
 
 Le résultat est désormais cohérent : la quote, `pdf_context.selected_text`, la géométrie et le contexte source représentent la même sélection. Le statut `verify` est correct et empêche une édition automatique malgré la correspondance exacte.
+
+## Expérimentation #145 — B/C : modes lecture et annotation
+
+**Verdict utilisateur : PASS — 9/10**
+
+- Mode lecture jugé beaucoup plus fluide et agréable.
+- Navigation entre pages redevenue utilisable.
+- Les 82 canvases sont rendus sans text layers en mode lecture.
+- Agent Browser : long tasks observées au scroll de 131 ms et 50 ms, contre plusieurs secondes auparavant.
+- Réserve : l’ergonomie et les performances du passage en mode annotation restent à confirmer.
+
+Le mode lecture B/C est le meilleur candidat actuel. La variante D (viewers séparés) peut maintenant être comparée comme expérimentation distincte.
