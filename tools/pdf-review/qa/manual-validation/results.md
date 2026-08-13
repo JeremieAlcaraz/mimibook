@@ -123,3 +123,14 @@ Le résultat est désormais cohérent : la quote, `pdf_context.selected_text`, l
 - Réserve : l’ergonomie et les performances du passage en mode annotation restent à confirmer.
 
 Le mode lecture B/C est le meilleur candidat actuel. La variante D (viewers séparés) peut maintenant être comparée comme expérimentation distincte.
+
+### Variante D — viewers séparés
+
+**Verdict utilisateur : REJETÉE / UX incompréhensible**
+
+- La séparation `ReadingPdfViewer` / `AnnotationPdfViewer` n’est pas claire dans l’interface.
+- Le changement de mode donne l’impression d’un refresh complet du viewer.
+- La position de lecture revient en haut du PDF, ce qui rend la transition pénible.
+- L’utilisateur ne comprend pas suffisamment ce qui change ni pourquoi.
+
+La variante D est abandonnée comme stratégie de produit. Le checkpoint `0406f16` permet d’y revenir pour analyse, mais la référence reste la méthode B/C notée 9/10.
