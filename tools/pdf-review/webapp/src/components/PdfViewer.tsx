@@ -159,6 +159,7 @@ export function PdfViewer({
     return Math.max(320, window.innerWidth - 520);
   });
   const [doc, setDoc] = useState<LoadedDoc | null>(null);
+  const pdfRef = useRef<PDFDocumentProxy | null>(null);
 
   function syncSelectionOverlay(container: HTMLDivElement) {
     const currentSelection = selectionRef.current;
@@ -265,15 +266,32 @@ export function PdfViewer({
   }, [selection, selectionPageSizes, annotationSelections, visualAnnotations]);
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    const page = scrollToPage
-      ? containerRef.current.querySelector<HTMLElement>(`.page-wrap[data-page-number="${scrollToPage}"]`)
-      : scrollToText
-        ? [...containerRef.current.querySelectorAll<HTMLElement>(".page-wrap")].find((wrap) =>
-            (wrap.querySelector(".textLayer")?.textContent ?? "").includes(scrollToText),
-          )
-        : null;
-    page?.scrollIntoView({ behavior: "smooth", block: "start" });
+    let cancelled = false;
+    const container = containerRef.current;
+    if (!container) return;
+    const directPage = scrollToPage
+      ? container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${scrollToPage}"]`)
+      : null;
+    if (directPage) {
+      directPage.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (!scrollToText || !pdfRef.current) return;
+    const pdf = pdfRef.current;
+    void (async () => {
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+        const page = container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
+        const renderedText = page?.querySelector(".textLayer")?.textContent ?? "";
+        const text = renderedText || (await (await pdf.getPage(pageNumber)).getTextContent()).items
+          .map((item) => ("str" in item ? item.str : ""))
+          .join(" ");
+        if (text.includes(scrollToText)) {
+          if (!cancelled) page?.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+      }
+    })();
+    return () => { cancelled = true; };
   }, [scrollToPage, scrollToText]);
 
   useEffect(() => {
@@ -391,6 +409,7 @@ export function PdfViewer({
       if (cancelled) return;
       const naturalWidth = (await pdf.getPage(1)).getViewport({ scale: 1 }).width;
       if (cancelled) return;
+      pdfRef.current = pdf;
       setDoc({ pdf, naturalWidth });
       onPageCountRef.current?.(pdf.numPages);
     })();
