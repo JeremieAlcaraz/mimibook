@@ -96,7 +96,12 @@ export default function App() {
   const firstBlockByFile = useMemo(() => {
     const blocks = new Map<string, string>();
     for (const block of sourceBlocks) {
-      if (!blocks.has(block.file)) blocks.set(block.file, block.text.replace(/^#\s+/u, "").slice(0, 120));
+      // Use the first substantial body block, not the chapter heading: the
+      // heading is repeated in the table of contents and would teleport to
+      // the TOC instead of the chapter itself.
+      if (!blocks.has(block.file) && !block.text.trim().startsWith("#") && block.text.trim().length >= 40) {
+        blocks.set(block.file, block.text.trim().slice(0, 120));
+      }
     }
     return blocks;
   }, [sourceBlocks]);
