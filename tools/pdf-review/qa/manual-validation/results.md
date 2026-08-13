@@ -133,4 +133,6 @@ Le mode lecture B/C est le meilleur candidat actuel. La variante D (viewers sép
 - La position de lecture revient en haut du PDF, ce qui rend la transition pénible.
 - L’utilisateur ne comprend pas suffisamment ce qui change ni pourquoi.
 
-La variante D est abandonnée comme stratégie de produit. Le checkpoint `0406f16` permet d’y revenir pour analyse, mais la référence reste la méthode B/C notée 9/10.
+La variante D est abandonnée comme stratégie de produit. Le checkpoint `0406f16` permet d’y revenir pour analyse, mais la référence reste la méthode B notée 9/10.
+
+La variante C a également été rejetée après essai : elle n’apporte pas une compréhension ou une transition suffisamment claire par rapport à B. Retour confirmé à B comme stratégie active.
