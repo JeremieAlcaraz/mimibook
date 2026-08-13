@@ -417,12 +417,16 @@ export function PdfViewer({
           const mostVisible = sorted[0];
           if (!mostVisible) return;
           const pageNumber = Number((mostVisible[0] as HTMLElement).dataset.pageNumber);
-          if (Number.isFinite(pageNumber)) onVisiblePageChangeRef.current(pageNumber);
+          if (Number.isFinite(pageNumber)) {
+            currentVisiblePageRef.current = pageNumber;
+            onVisiblePageChangeRef.current(pageNumber);
+          }
         },
         { threshold: [0, 0.25, 0.5, 0.75, 1] },
       );
     }
     const observer = observerRef.current;
+    const currentVisiblePageRef = { current: 1 };
     const renderedPages = new Set<number>();
     const renderingPages = new Set<number>();
     const queuedPages = new Map<number, HTMLDivElement>();
@@ -496,7 +500,11 @@ export function PdfViewer({
       queueRunning = true;
       try {
         while (!cancelled && queuedPages.size > 0) {
-          const next = [...queuedPages.entries()].sort(([a], [b]) => a - b)[0];
+          const visiblePage = currentVisiblePageRef.current;
+          const next = [...queuedPages.entries()].sort(([a], [b]) => {
+            const distance = Math.abs(a - visiblePage) - Math.abs(b - visiblePage);
+            return distance || a - b;
+          })[0];
           if (!next) break;
           const [pageNum, wrap] = next;
           queuedPages.delete(pageNum);
