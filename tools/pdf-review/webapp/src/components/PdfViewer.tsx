@@ -423,6 +423,16 @@ export function PdfViewer({
     async function renderPage(pageNum: number, wrap: HTMLDivElement) {
       if (cancelled || renderedPages.has(pageNum) || renderingPages.has(pageNum)) return;
       renderingPages.add(pageNum);
+      const diagnostics = typeof performance !== "undefined";
+      const mark = (name: string) => diagnostics && performance.mark(`pdf-review:${name}:${pageNum}`);
+      const measure = (name: string, start: string) => {
+        if (!diagnostics) return;
+        const startMark = `pdf-review:${start}:${pageNum}`;
+        const endMark = `pdf-review:${name}:end:${pageNum}`;
+        performance.mark(endMark);
+        performance.measure(`pdf-review:${name}:${pageNum}`, startMark, endMark);
+      };
+      mark("page:start");
       const page = await pdf.getPage(pageNum);
       const viewport = page.getViewport({ scale });
       wrap.style.width = `${Math.floor(viewport.width)}px`;
@@ -441,15 +451,22 @@ export function PdfViewer({
       wrap.replaceChildren(canvas, textLayerEl);
 
       const canvasContext = canvas.getContext("2d");
+      mark("canvas:start");
       if (canvasContext) await page.render({ canvasContext, viewport }).promise;
+      measure("canvas", "canvas:start");
       const textContent = await page.getTextContent();
+      mark("text-layer:start");
       const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerEl, viewport });
       await textLayer.render();
+      measure("text-layer", "text-layer:start");
+      mark("overlay:start");
       renderingPages.delete(pageNum);
       if (cancelled) return;
       renderedPages.add(pageNum);
       observer.observe(wrap);
       syncSelectionOverlay(containerEl);
+      measure("overlay", "overlay:start");
+      measure("page", "page:start");
       onStatusRef.current?.(`Page ${pageNum} ready`);
     }
 
