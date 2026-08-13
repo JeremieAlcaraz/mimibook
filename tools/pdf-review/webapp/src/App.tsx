@@ -4,7 +4,8 @@ import { Button } from "./components/ui/button";
 import { TopBar, type BuildState } from "./components/TopBar";
 import { SidePanel } from "./components/SidePanel";
 import { SourceSidebar } from "./components/SourceSidebar";
-import { PdfViewer } from "./components/PdfViewer";
+import { ReadingPdfViewer } from "./components/ReadingPdfViewer";
+import { AnnotationPdfViewer } from "./components/AnnotationPdfViewer";
 import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
 import { VisualCaptureDialog, type VisualCaptureAction } from "./components/VisualCaptureDialog";
@@ -346,20 +347,30 @@ export default function App() {
               side panel narrows the available space — no horizontal scroll
               needed, and both gutters stay visible.
             */}
-            <PdfViewer
-              src="/public/book.pdf"
-              onVisiblePageChange={setVisiblePage}
-              onPageCount={setPageCount}
-              selection={selection?.meta}
-              selectionPageSizes={selection?.pageSizes}
-              annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
-              visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
-              annotations={annotations.filter((annotation) => annotation.selection.page_count > 0)}
-              captureMode={captureMode}
-              annotationMode={annotationMode}
-              onVisualCapture={handleVisualCapture}
-              onAnnotationGeometryChange={updateAnnotationSelection}
-            />
+            {annotationMode ? (
+              <AnnotationPdfViewer
+                src="/public/book.pdf"
+                onVisiblePageChange={setVisiblePage}
+                onPageCount={setPageCount}
+                selection={selection?.meta}
+                selectionPageSizes={selection?.pageSizes}
+                annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
+                visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
+                annotations={annotations.filter((annotation) => annotation.selection.page_count > 0)}
+                captureMode={captureMode}
+                onVisualCapture={handleVisualCapture}
+                onAnnotationGeometryChange={updateAnnotationSelection}
+              />
+            ) : (
+              <ReadingPdfViewer
+                src="/public/book.pdf"
+                onVisiblePageChange={setVisiblePage}
+                onPageCount={setPageCount}
+                captureMode={captureMode}
+                onVisualCapture={handleVisualCapture}
+                visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
+              />
+            )}
           </OverlayScrollArea>
           <SidePanel
             isOpen={isPanelOpen}
