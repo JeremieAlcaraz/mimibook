@@ -77,6 +77,8 @@ export interface PdfViewerProps {
   captureMode?: boolean;
   /** When false, skip text-layer rendering and text annotation work. */
   annotationMode?: boolean;
+  /** Methodology C: keep all canvas pages rendered while text layers are on demand. */
+  renderAllCanvases?: boolean;
   /** Called after a bounded visual crop is created from one PDF page. */
   onVisualCapture?: (capture: VisualCapture) => void;
   /** Saved page-relative regions that should remain visible. */
@@ -113,6 +115,7 @@ export function PdfViewer({
   onAnnotationGeometryChange,
   captureMode = false,
   annotationMode = true,
+  renderAllCanvases = false,
   onVisualCapture,
   visualAnnotations,
   className,
@@ -542,14 +545,21 @@ export function PdfViewer({
         containerEl.appendChild(wrap);
       }
 
-      if (!annotationMode) {
-        // Reading mode deliberately pays the canvas cost once and keeps the
-        // whole document immediately readable. Text layers stay disabled, so
-        // scrolling does not trigger selection/layout work.
+      if (!annotationMode && renderAllCanvases) {
+        // Methodology C: canvases are complete and stable from the start, but
+        // the selectable text layers remain deferred.
         for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
           queuePage(Number(wrap.dataset.pageNumber), wrap);
         }
         await drainRenderQueue();
+      } else if (!annotationMode) {
+        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+          const pageNum = Number(wrap.dataset.pageNumber);
+          if (pageNum <= INITIAL_RENDER_PAGES) {
+            queuePage(pageNum, wrap);
+            await drainRenderQueue();
+          }
+        }
       } else {
         renderObserverRef.current = new IntersectionObserver(
           (entries) => {
@@ -605,7 +615,7 @@ export function PdfViewer({
       activeRenderTaskRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
-  }, [doc, fitWidth, annotationMode]);
+  }, [doc, fitWidth, annotationMode, renderAllCanvases]);
 
   // Cleans up the visible-page observer on unmount (the loading effect
   // already disconnects+nulls it on every `src` change).

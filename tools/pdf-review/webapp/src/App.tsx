@@ -63,6 +63,7 @@ export default function App() {
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [captureMode, setCaptureMode] = useState(false);
   const [annotationMode, setAnnotationMode] = useState(false);
+  const methodologyC = true;
   const [visualCapture, setVisualCapture] = useState<VisualCapture | null>(null);
   const captureForChatRef = useRef<VisualCapture | null>(null);
   const [chatCapabilities, setChatCapabilities] = useState<PdfReviewChatCapabilities | undefined>(undefined);
@@ -369,6 +370,7 @@ export default function App() {
                 captureMode={captureMode}
                 onVisualCapture={handleVisualCapture}
                 visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
+                renderAllCanvases={methodologyC}
               />
             )}
           </OverlayScrollArea>
