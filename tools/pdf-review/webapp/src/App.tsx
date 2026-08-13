@@ -56,6 +56,8 @@ export default function App() {
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("annotation");
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
+  const [scrollToPage, setScrollToPage] = useState<number | null>(null);
+  const [scrollToText, setScrollToText] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
@@ -91,6 +93,25 @@ export default function App() {
   }, []);
   const { blocks: sourceBlocks } = useSourceMap("/public/source-map.json");
   const sourceFiles = orderedFiles(sourceBlocks);
+  const firstBlockByFile = useMemo(() => {
+    const blocks = new Map<string, string>();
+    for (const block of sourceBlocks) {
+      if (!blocks.has(block.file)) blocks.set(block.file, block.text.replace(/^#\s+/u, "").slice(0, 120));
+    }
+    return blocks;
+  }, [sourceBlocks]);
+  const goToPage = useCallback((page: number | null | undefined) => {
+    if (!page) return;
+    setScrollToText(null);
+    setScrollToPage(null);
+    window.requestAnimationFrame(() => setScrollToPage(page));
+  }, []);
+  const goToText = useCallback((text: string | null | undefined) => {
+    if (!text) return;
+    setScrollToPage(null);
+    setScrollToText(null);
+    window.requestAnimationFrame(() => setScrollToText(text));
+  }, []);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
   const {
@@ -329,6 +350,7 @@ export default function App() {
             onClose={() => setIsSourceSidebarOpen(false)}
             files={sourceFiles}
             highlightedFiles={visibleSourceFiles}
+            onSelectFile={(file) => goToText(firstBlockByFile.get(file))}
           />
           <OverlayScrollArea
             element="main"
@@ -350,6 +372,8 @@ export default function App() {
               src="/public/book.pdf"
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
+              scrollToPage={scrollToPage}
+              scrollToText={scrollToText}
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
               annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
@@ -373,7 +397,11 @@ export default function App() {
                 <AnnotationPanel
                   annotations={annotations}
                   selectedId={selectedAnnotationId}
-                  onSelect={setSelectedAnnotationId}
+                  onSelect={(id) => {
+                    setSelectedAnnotationId(id);
+                    const annotation = annotations.find((item) => item.id === id);
+                    goToPage(annotation?.selection.page_start ?? annotation?.visual_region?.page);
+                  }}
                   onDelete={(id) => {
                     removeAnnotation(id);
                     annotationThreads.remove(id);

@@ -75,6 +75,10 @@ export interface PdfViewerProps {
   onAnnotationGeometryChange?: (id: string, selection: SelectionMeta) => void;
   /** Enables the camera-style page-region capture mode. */
   captureMode?: boolean;
+  /** Page to bring into view when navigation is requested. */
+  scrollToPage?: number | null;
+  /** Text fragment used to locate a source chapter in rendered text layers. */
+  scrollToText?: string | null;
   /** When false, skip text-layer rendering and text annotation work. */
   annotationMode?: boolean;
   /** Called after a bounded visual crop is created from one PDF page. */
@@ -112,6 +116,8 @@ export function PdfViewer({
   annotations,
   onAnnotationGeometryChange,
   captureMode = false,
+  scrollToPage = null,
+  scrollToText = null,
   annotationMode = true,
   onVisualCapture,
   visualAnnotations,
@@ -257,6 +263,18 @@ export function PdfViewer({
   useEffect(() => {
     if (containerRef.current) syncSelectionOverlay(containerRef.current);
   }, [selection, selectionPageSizes, annotationSelections, visualAnnotations]);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const page = scrollToPage
+      ? containerRef.current.querySelector<HTMLElement>(`.page-wrap[data-page-number="${scrollToPage}"]`)
+      : scrollToText
+        ? [...containerRef.current.querySelectorAll<HTMLElement>(".page-wrap")].find((wrap) =>
+            (wrap.querySelector(".textLayer")?.textContent ?? "").includes(scrollToText),
+          )
+        : null;
+    page?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [scrollToPage, scrollToText]);
 
   useEffect(() => {
     const container = containerRef.current;
