@@ -75,6 +75,8 @@ export interface PdfViewerProps {
   onAnnotationGeometryChange?: (id: string, selection: SelectionMeta) => void;
   /** Enables the camera-style page-region capture mode. */
   captureMode?: boolean;
+  /** When false, skip text-layer rendering and text annotation work. */
+  annotationMode?: boolean;
   /** Called after a bounded visual crop is created from one PDF page. */
   onVisualCapture?: (capture: VisualCapture) => void;
   /** Saved page-relative regions that should remain visible. */
@@ -110,6 +112,7 @@ export function PdfViewer({
   annotations,
   onAnnotationGeometryChange,
   captureMode = false,
+  annotationMode = true,
   onVisualCapture,
   visualAnnotations,
   className,
@@ -479,11 +482,13 @@ export function PdfViewer({
         if (activeRenderTaskRef.current === renderTask) activeRenderTaskRef.current = null;
       }
       measure("canvas", "canvas:start");
-      const textContent = await page.getTextContent();
-      mark("text-layer:start");
-      const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerEl, viewport });
-      await textLayer.render();
-      measure("text-layer", "text-layer:start");
+      if (annotationMode) {
+        const textContent = await page.getTextContent();
+        mark("text-layer:start");
+        const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerEl, viewport });
+        await textLayer.render();
+        measure("text-layer", "text-layer:start");
+      }
       mark("overlay:start");
       renderingPages.delete(pageNum);
       if (cancelled) return;
@@ -537,25 +542,35 @@ export function PdfViewer({
         containerEl.appendChild(wrap);
       }
 
-      renderObserverRef.current = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const wrap = entry.target as HTMLDivElement;
-            const pageNum = Number(wrap.dataset.pageNumber);
-            renderObserverRef.current?.unobserve(wrap);
+      if (!annotationMode) {
+        // Reading mode deliberately pays the canvas cost once and keeps the
+        // whole document immediately readable. Text layers stay disabled, so
+        // scrolling does not trigger selection/layout work.
+        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+          queuePage(Number(wrap.dataset.pageNumber), wrap);
+        }
+        await drainRenderQueue();
+      } else {
+        renderObserverRef.current = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const wrap = entry.target as HTMLDivElement;
+              const pageNum = Number(wrap.dataset.pageNumber);
+              renderObserverRef.current?.unobserve(wrap);
+              queuePage(pageNum, wrap);
+            }
+          },
+          { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
+        );
+        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+          const pageNum = Number(wrap.dataset.pageNumber);
+          if (pageNum <= INITIAL_RENDER_PAGES) {
             queuePage(pageNum, wrap);
+            await drainRenderQueue();
+          } else {
+            renderObserverRef.current.observe(wrap);
           }
-        },
-        { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
-      );
-      for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
-        const pageNum = Number(wrap.dataset.pageNumber);
-        if (pageNum <= INITIAL_RENDER_PAGES) {
-          queuePage(pageNum, wrap);
-          await drainRenderQueue();
-        } else {
-          renderObserverRef.current.observe(wrap);
         }
       }
       if (!cancelled) {
@@ -590,7 +605,7 @@ export function PdfViewer({
       activeRenderTaskRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
-  }, [doc, fitWidth]);
+  }, [doc, fitWidth, annotationMode]);
 
   // Cleans up the visible-page observer on unmount (the loading effect
   // already disconnects+nulls it on every `src` change).

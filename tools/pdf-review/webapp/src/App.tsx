@@ -61,6 +61,7 @@ export default function App() {
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [captureMode, setCaptureMode] = useState(false);
+  const [annotationMode, setAnnotationMode] = useState(false);
   const [visualCapture, setVisualCapture] = useState<VisualCapture | null>(null);
   const captureForChatRef = useRef<VisualCapture | null>(null);
   const [chatCapabilities, setChatCapabilities] = useState<PdfReviewChatCapabilities | undefined>(undefined);
@@ -319,6 +320,8 @@ export default function App() {
           onAIChatToggle={handleAIChatToggle}
           isSourceSidebarOpen={isSourceSidebarOpen}
           onToggleSourceSidebar={() => setIsSourceSidebarOpen((v) => !v)}
+          isAnnotationMode={annotationMode}
+          onAnnotationModeToggle={() => setAnnotationMode((current) => !current)}
         />
         <div className="flex min-h-0 flex-1">
           <SourceSidebar
@@ -353,6 +356,7 @@ export default function App() {
               visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
               annotations={annotations.filter((annotation) => annotation.selection.page_count > 0)}
               captureMode={captureMode}
+              annotationMode={annotationMode}
               onVisualCapture={handleVisualCapture}
               onAnnotationGeometryChange={updateAnnotationSelection}
             />

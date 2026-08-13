@@ -64,6 +64,9 @@ export interface TopBarProps {
    */
   isSourceSidebarOpen?: boolean;
   onToggleSourceSidebar?: (() => void) | undefined;
+  /** Toggles the explicit reading/annotation rendering mode experiment. */
+  isAnnotationMode?: boolean;
+  onAnnotationModeToggle?: (() => void) | undefined;
 }
 
 const STATUS_TONE: Record<BuildState, string> = {
@@ -90,6 +93,8 @@ export function TopBar({
   aiHasMessages = false,
   isSourceSidebarOpen = false,
   onToggleSourceSidebar,
+  isAnnotationMode = false,
+  onAnnotationModeToggle,
 }: TopBarProps) {
   const isRebuilding = buildState === "running";
 
@@ -124,6 +129,16 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-1 md:gap-2">
+        {onAnnotationModeToggle ? (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={onAnnotationModeToggle}
+            title={isAnnotationMode ? "Disable text annotation mode" : "Enable text annotation mode"}
+          >
+            {isAnnotationMode ? "Annotation mode" : "Reading mode"}
+          </Button>
+        ) : null}
         {statusMessage ? (
           <span
             role="status"
