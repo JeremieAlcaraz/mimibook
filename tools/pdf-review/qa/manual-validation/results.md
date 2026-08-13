@@ -147,3 +147,16 @@ La variante C a également été rejetée après essai : elle n’apporte pas un
 - La normalisation PDF/source tolère les espaces, ponctuations et césures variables.
 - Les chapitres testés incluent l’introduction, 02, 05, 06, 07 et 10.
 - La navigation est validée comme conforme aux attentes utilisateur.
+
+## H-03 / P-01 — Persistance après annotation, resize et reload
+
+**Verdict : PASS sur l’export et le sourcing ; stabilité visuelle à confirmer par observation directe**
+
+Deux annotations sont présentes dans l’export :
+
+- Annotation page 32 : quote de 367 caractères, entièrement contenue dans `b0118`, score `1`, fiabilité `reliable`, sans avertissement. Le mapping fichier/bloc est exact.
+- Annotation H-02-R2 page 7 : quote complète de 2 156 caractères, 29 rectangles, `page_sizes: 704 × 996`, blocs contigus `b0015` à `b0024`, score `1`, `match_type: multi_block`, fiabilité `verify`. Le warning de vérification est attendu.
+
+L’export contient donc bien les deux annotations après le cycle de test et conserve les géométries, quotes et mappings. Le JSON ne permet toutefois pas de prouver à lui seul l’absence de dérive visuelle après chaque resize/reload ; ce point reste validé par l’observation manuelle du highlight, pas par les seules données exportées.
+
+L’utilisateur confirme que les highlights restent visuellement correctement positionnés après reload, resize et fermeture/réouverture du panneau. H-03 / P-01 est donc validé.
