@@ -413,6 +413,8 @@ export function PdfViewer({
     const observer = observerRef.current;
     const renderedPages = new Set<number>();
     const renderingPages = new Set<number>();
+    const queuedPages = new Map<number, HTMLDivElement>();
+    let queueRunning = false;
 
     async function renderPage(pageNum: number, wrap: HTMLDivElement) {
       if (cancelled || renderedPages.has(pageNum) || renderingPages.has(pageNum)) return;
@@ -447,6 +449,30 @@ export function PdfViewer({
       onStatusRef.current?.(`Page ${pageNum} ready`);
     }
 
+    async function drainRenderQueue() {
+      if (queueRunning) return;
+      queueRunning = true;
+      try {
+        while (!cancelled && queuedPages.size > 0) {
+          const next = [...queuedPages.entries()].sort(([a], [b]) => a - b)[0];
+          if (!next) break;
+          const [pageNum, wrap] = next;
+          queuedPages.delete(pageNum);
+          await yieldToBrowser();
+          await renderPage(pageNum, wrap);
+        }
+      } finally {
+        queueRunning = false;
+        if (!cancelled && queuedPages.size > 0) void drainRenderQueue();
+      }
+    }
+
+    function queuePage(pageNum: number, wrap: HTMLDivElement) {
+      if (cancelled || renderedPages.has(pageNum) || renderingPages.has(pageNum)) return;
+      queuedPages.set(pageNum, wrap);
+      void drainRenderQueue();
+    }
+
     async function renderAtScale() {
       onStatusRef.current?.(`Preparing ${pdf.numPages} pages`);
       const firstPage = await pdf.getPage(1);
@@ -468,7 +494,7 @@ export function PdfViewer({
             const wrap = entry.target as HTMLDivElement;
             const pageNum = Number(wrap.dataset.pageNumber);
             renderObserverRef.current?.unobserve(wrap);
-            void renderPage(pageNum, wrap);
+            queuePage(pageNum, wrap);
           }
         },
         { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
@@ -476,8 +502,8 @@ export function PdfViewer({
       for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
         const pageNum = Number(wrap.dataset.pageNumber);
         if (pageNum <= INITIAL_RENDER_PAGES) {
-          await yieldToBrowser();
-          await renderPage(pageNum, wrap);
+          queuePage(pageNum, wrap);
+          await drainRenderQueue();
         } else {
           renderObserverRef.current.observe(wrap);
         }
@@ -507,6 +533,7 @@ export function PdfViewer({
 
     return () => {
       cancelled = true;
+      queuedPages.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
   }, [doc, fitWidth]);

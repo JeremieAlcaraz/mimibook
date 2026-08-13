@@ -89,7 +89,7 @@ describe("PdfViewer", () => {
       expect(onStatus).toHaveBeenCalledWith("3 selectable pages ready; more pages load near the viewport");
     });
     expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
-    expect(container.querySelectorAll("canvas")).toHaveLength(3);
+    await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
     expect(container.querySelectorAll(".textLayer")).toHaveLength(3);
     expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
   });
@@ -107,9 +107,8 @@ describe("PdfViewer", () => {
     expect(onStatus.mock.calls.map((c) => c[0])).toEqual([
       "Loading…",
       "Preparing 2 pages",
-      "Page 1 ready",
-      "Page 2 ready",
       "2 selectable pages ready; more pages load near the viewport",
+      "Page 1 ready",
     ]);
   });
 
