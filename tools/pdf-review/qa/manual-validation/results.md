@@ -160,3 +160,49 @@ Deux annotations sont présentes dans l’export :
 L’export contient donc bien les deux annotations après le cycle de test et conserve les géométries, quotes et mappings. Le JSON ne permet toutefois pas de prouver à lui seul l’absence de dérive visuelle après chaque resize/reload ; ce point reste validé par l’observation manuelle du highlight, pas par les seules données exportées.
 
 L’utilisateur confirme que les highlights restent visuellement correctement positionnés après reload, resize et fermeture/réouverture du panneau. H-03 / P-01 est donc validé.
+
+## V-01 — Capture visuelle d’un problème de mise en page
+
+**Verdict : PASS**
+
+- Annotation visuelle créée sur la page 10 pour signaler l’indentation des phrases seules.
+- Région page-relative conservée : `x=0.0610`, `y=0.2238`, `width=0.8902`, `height=0.2968`.
+- Crop disponible en WebP, taille de sortie `627 × 296`.
+- `quote` vide et `source: null` sont corrects : la remarque porte sur la composition visuelle.
+- Fiabilité : `unsupported`, avec vérification humaine attendue.
+
+La capture constitue un bon cas de remarque visuelle sur la mise en page.
+
+## V-03 — Capture visuelle d’une zone blanche
+
+**Verdict : PASS**
+
+- Annotation visuelle créée sur la page 5.
+- Commentaire : « Bcp de blanc sur cette page ... »
+- Région page-relative conservée : `x=0.2212`, `y=0.2690`, `width=0.6808`, `height=0.4578`.
+- Crop disponible en WebP, taille de sortie `480 × 456`.
+- `quote` vide et `source: null`, ce qui est correct pour une capture purement visuelle.
+- Fiabilité : `unsupported` avec l’avertissement attendu « Visual region has no guaranteed text-to-source mapping; verify before editing. »
+
+La capture est correctement représentée comme preuve visuelle, sans mapping source artificiellement fiable.
+
+## V-02 — Capture après resize/scroll
+
+**Verdict : PASS**
+
+- La capture visuelle de la page 5 survit au resize et au scroll.
+- La région reste exprimée en coordonnées normalisées : `x=0.2212`, `y=0.2690`, `width=0.6808`, `height=0.4578`.
+- Le crop WebP reste disponible et cohérent (`480 × 456`).
+- Les annotations texte existantes conservent également leurs géométries et `page_sizes`.
+- Le statut `unsupported` reste approprié pour la capture visuelle et ne dégrade pas le sourcing texte.
+
+La géométrie relative est donc stable après changement de viewport ; la validation visuelle utilisateur confirme l’alignement du rectangle.
+
+## UI-147 — Indicateur de pagination du viewer
+
+**Verdict : PASS**
+
+- Badge visible en haut à droite du viewer.
+- Pagination PDF et pagination imprimée clairement distinguées.
+- Vérification confirmée sur la page viewer 10 : `PDF 10 / 82` et `Livre p. 7`.
+- Mise à jour et maintien visuel du badge pendant la navigation validés.
