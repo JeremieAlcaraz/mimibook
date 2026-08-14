@@ -206,3 +206,12 @@ La géométrie relative est donc stable après changement de viewport ; la valid
 - Pagination PDF et pagination imprimée clairement distinguées.
 - Vérification confirmée sur la page viewer 10 : `PDF 10 / 82` et `Livre p. 7`.
 - Mise à jour et maintien visuel du badge pendant la navigation validés.
+
+## T-01 — Thread sur une annotation texte
+
+**Verdict : PASS**
+
+- Thread ouvert sur une annotation texte existante.
+- Message ajouté : `T-01 réponse de test`.
+- Le message est visible dans le thread après rechargement.
+- L’export JSON reste inchangé sur les données d’annotation, ce qui est attendu : les threads sont persistés séparément dans le stockage local.
