@@ -253,4 +253,17 @@ La réponse confirme explicitement qu’aucune édition ni aucun rebuild n’ont
 - Fiabilité `reliable` sans avertissement : correcte pour ce match mono-bloc.
 - La téléportation et le highlight visuel pointent vers la page PDF 32.
 
-Limite connue : l’export ne fournit toujours pas de `line_start` / `line_end` Markdown ; la précision est donc fichier + bloc, pas ligne source.
+La plage de lignes Markdown est désormais exportée ; elle est vérifiée dans le cas réel documenté ci-dessous.
+
+## #149 — Vérification export réel des plages Markdown
+
+**Verdict export : PASS — handoff IA à confirmer**
+
+- Annotation réelle multi-bloc créée dans `00-avant-propos-remerciements.md`.
+- Plage globale exportée : lignes `5–7`.
+- Blocs détaillés : `b0003` lignes `5–5` et `b0004` lignes `7–7`.
+- Vérification du manuscrit : le bloc `b0004` se termine bien à la ligne 7 ; la ligne 9 appartient au paragraphe suivant et apparaît correctement dans `source_context.after`.
+- La quote sélectionnée s’arrête à « respirer un peu mieux », avant le paragraphe commençant par « Merci à celles et ceux... ».
+- Le `verify` est correct car le match couvre deux blocs adjacents.
+
+Le numéro de ligne Markdown ne correspond pas aux lignes visuelles du PDF : chaque paragraphe source tient sur une seule ligne Markdown mais se renvoie sur plusieurs lignes dans le PDF.
