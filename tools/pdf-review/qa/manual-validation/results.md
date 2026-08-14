@@ -225,3 +225,17 @@ La géométrie relative est donc stable après changement de viewport ; la valid
 - Annotation visuelle et crop conservés.
 - `source: null` et `reliability: unsupported` restent corrects pour cette annotation.
 - La persistance du thread est indépendante de l’export JSON, comme pour T-01.
+
+## A-01 — Ask agent
+
+**Verdict : PASS pour la transmission du contexte**
+
+Le contexte envoyé à l’agent contient bien :
+
+- le commentaire initial : `Testing` ;
+- l’historique du thread : `You: T-01 réponse de test` ;
+- la question courante ;
+- la quote sélectionnée ;
+- la page et le contexte source associés côté annotation.
+
+La réponse confirme explicitement qu’aucune édition ni aucun rebuild n’ont été effectués. La qualité éditoriale de la réponse reste un sujet distinct de ce test de transmission.
