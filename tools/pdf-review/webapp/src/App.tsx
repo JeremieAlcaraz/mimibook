@@ -59,6 +59,7 @@ export default function App() {
   const [scrollToPage, setScrollToPage] = useState<number | null>(null);
   const [scrollToText, setScrollToText] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState<number | null>(null);
+  const [pdfRevision, setPdfRevision] = useState(0);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
@@ -320,6 +321,7 @@ export default function App() {
       }
       setBuildState("ok");
       setStatusMessage("Build finished");
+      setPdfRevision((revision) => revision + 1);
       setLastRebuildEvidence({ status: "ok", at, message: "PDF rebuild completed successfully.", pdfPath: "/public/book.pdf" });
     } catch (error) {
       const at = new Date().toISOString();
@@ -374,7 +376,7 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src="/public/book.pdf"
+              src={`/public/book.pdf?revision=${pdfRevision}`}
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
               scrollToPage={scrollToPage}

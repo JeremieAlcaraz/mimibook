@@ -623,24 +623,60 @@ export function PdfViewer({
           }
         }
       }
+      async function reflowSavedAnnotations() {
+        if (!annotationMode || !onAnnotationGeometryChangeRef.current) return;
+        const savedAnnotations = (annotationsRef.current ?? []).filter(
+          (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
+        );
+        if (savedAnnotations.length === 0) return;
+
+        // First render the pages where the old geometry placed each annotation.
+        // This keeps the common case cheap while still giving the text matcher
+        // a real text layer to inspect after every PDF reload.
+        const originalPages = new Set(savedAnnotations.flatMap((annotation) => annotation.selection.pages));
+        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+          const pageNum = Number(wrap.dataset.pageNumber);
+          if (originalPages.has(pageNum)) queuePage(pageNum, wrap);
+        }
+        await drainRenderQueue();
+
+        const results = new Map<string, SelectionReflowResult>();
+        const unresolved = [] as typeof savedAnnotations;
+        for (const annotation of savedAnnotations) {
+          const result = reflowSelectionFromQuote(annotation.quote, annotation.selection.pages);
+          results.set(annotation.id, result);
+          if (result.status !== "matched") unresolved.push(annotation);
+        }
+
+        if (unresolved.length > 0) {
+          // A layout change can move a quote to another page. Load every text
+          // layer only for this correctness fallback; normal reading remains
+          // virtualized when no reflow is needed.
+          for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+            queuePage(Number(wrap.dataset.pageNumber), wrap);
+          }
+          await drainRenderQueue();
+          for (const annotation of unresolved) {
+            results.set(annotation.id, reflowSelectionFromQuote(annotation.quote));
+          }
+        }
+
+        for (const annotation of savedAnnotations) {
+          const result = results.get(annotation.id);
+          if (!result || result.status !== "matched") {
+            onStatusRef.current?.(`Annotation ${annotation.id} could not be reflowed; verify its position`);
+            continue;
+          }
+          if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
+          onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+        }
+      }
+
       if (!cancelled) {
         const readyPages = Math.min(INITIAL_RENDER_PAGES, pdf.numPages);
         onStatusRef.current?.(`${readyPages} selectable pages ready; more pages load near the viewport`);
         syncSelectionOverlay(containerEl);
-        for (const annotation of annotationsRef.current ?? []) {
-          let result: SelectionReflowResult = reflowSelectionFromQuote(
-            annotation.quote,
-            annotation.selection.pages,
-          );
-          if (result.status === "not-found") {
-            // Pagination may have moved the quote to a different page after
-            // a font, size, or leading change; retry across the whole text layer.
-            result = reflowSelectionFromQuote(annotation.quote);
-          }
-          if (result.status !== "matched" || !onAnnotationGeometryChangeRef.current) continue;
-          if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
-          onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
-        }
+        await reflowSavedAnnotations();
       }
     }
 
