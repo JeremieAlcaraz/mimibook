@@ -269,3 +269,11 @@ La plage de lignes Markdown est désormais exportée ; elle est vérifiée dans 
 Le numéro de ligne Markdown ne correspond pas aux lignes visuelles du PDF : chaque paragraphe source tient sur une seule ligne Markdown mais se renvoie sur plusieurs lignes dans le PDF.
 
 Le handoff accepte le lot et conserve `line_start: 5` / `line_end: 7` dans `annotations.normalized.json`, avec le warning `verify` attendu pour le match multi-bloc.
+
+## R-01 / #151 — Reflow après changement d’interligne
+
+**Verdict : FAIL**
+
+Après passage de l’interligne global à `0.884em` puis reload complet du PDF, le highlight d’une annotation existante apparaît au milieu d’une zone blanche, sans glyphes correspondants.
+
+Le PDF rebuildé est bien chargé : l’échec vient du repositionnement de l’annotation. L’ancienne géométrie n’est pas correctement recalculée lorsque la mise en page est redistribuée.
