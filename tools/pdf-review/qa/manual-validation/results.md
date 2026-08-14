@@ -215,3 +215,13 @@ La géométrie relative est donc stable après changement de viewport ; la valid
 - Message ajouté : `T-01 réponse de test`.
 - Le message est visible dans le thread après rechargement.
 - L’export JSON reste inchangé sur les données d’annotation, ce qui est attendu : les threads sont persistés séparément dans le stockage local.
+
+## T-02 — Thread sur une annotation visuelle
+
+**Verdict : PASS**
+
+- Thread ouvert sur l’annotation visuelle d’indentation de la page 10.
+- Réponse de test ajoutée et visible après rechargement.
+- Annotation visuelle et crop conservés.
+- `source: null` et `reliability: unsupported` restent corrects pour cette annotation.
+- La persistance du thread est indépendante de l’export JSON, comme pour T-01.
