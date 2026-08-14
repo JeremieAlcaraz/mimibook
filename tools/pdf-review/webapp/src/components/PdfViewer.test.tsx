@@ -60,6 +60,8 @@ describe("PdfViewer", () => {
     await waitFor(() => {
       expect(container.querySelectorAll(".page-wrap")).toHaveLength(3);
     });
+    expect(container.querySelector(".pdf-page-indicator")).toHaveTextContent("PDF 1 / 3");
+    expect(container.querySelector(".pdf-page-indicator")).not.toHaveTextContent("Livre");
 
     const wraps = [...container.querySelectorAll(".page-wrap")];
     expect(wraps.map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);

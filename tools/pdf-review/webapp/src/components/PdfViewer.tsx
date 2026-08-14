@@ -96,6 +96,10 @@ const RESIZE_SETTLE_MS = 120;
 const RENDER_YIELD_MS = 0;
 const INITIAL_RENDER_PAGES = 3;
 const RENDER_OVERSCAN_PX = 1200;
+// The current reader PDF has three unnumbered front-matter pages. The first
+// printed book page is therefore PDF page 4. Keep this mapping local to the
+// viewer until the build pipeline exposes printed-page metadata explicitly.
+const PRINTED_PAGE_OFFSET = 3;
 
 function yieldToBrowser(delay = RENDER_YIELD_MS): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, delay));
@@ -155,6 +159,8 @@ export function PdfViewer({
   const activeRenderTaskRef = useRef<{ cancel: () => void } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  const [visiblePage, setVisiblePage] = useState(1);
+  const [pageCount, setPageCount] = useState<number | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
     return Math.max(320, window.innerWidth - 520);
@@ -392,6 +398,8 @@ export function PdfViewer({
     let cancelled = false;
     setError(null);
     setDoc(null);
+    setVisiblePage(1);
+    setPageCount(null);
     containerRef.current?.replaceChildren();
     observerRef.current?.disconnect();
     observerRef.current = null;
@@ -414,6 +422,7 @@ export function PdfViewer({
       if (cancelled) return;
       pdfRef.current = pdf;
       setDoc({ pdf, naturalWidth });
+      setPageCount(pdf.numPages);
       onPageCountRef.current?.(pdf.numPages);
     })();
 
@@ -462,6 +471,7 @@ export function PdfViewer({
           const pageNumber = Number((mostVisible[0] as HTMLElement).dataset.pageNumber);
           if (Number.isFinite(pageNumber)) {
             currentVisiblePageRef.current = pageNumber;
+            setVisiblePage(pageNumber);
             onVisiblePageChangeRef.current(pageNumber);
           }
         },
@@ -656,8 +666,16 @@ export function PdfViewer({
     };
   }, []);
 
+  const printedPage = visiblePage > PRINTED_PAGE_OFFSET ? visiblePage - PRINTED_PAGE_OFFSET : null;
+
   return (
     <div ref={rootRef} className={cn("relative", className)}>
+      {pageCount ? (
+        <div className="pdf-page-indicator" aria-label={`PDF page ${visiblePage} of ${pageCount}`}>
+          <span>PDF {visiblePage} / {pageCount}</span>
+          {printedPage ? <span>Livre p. {printedPage}</span> : null}
+        </div>
+      ) : null}
       {/*
         Never given JSX children: pages are appended imperatively above, and
         React must not have any virtual-DOM opinion about this node's
