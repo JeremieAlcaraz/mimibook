@@ -19,6 +19,8 @@ import type { VisualCapture, VisualRegion } from "./visualCapture";
 export interface SourceContextBlock {
   id: string;
   text: string;
+  line_start?: number;
+  line_end?: number;
 }
 
 export interface SourceContext {
@@ -100,7 +102,12 @@ function buildSourceContext(
   const matchedBlocks = fileBlocks.slice(index, endIndex);
   if (index === -1 || matchedBlocks.length !== matchedIds.length) return null;
 
-  const toContextBlock = (b: SourceBlock): SourceContextBlock => ({ id: b.id, text: b.text });
+  const toContextBlock = (b: SourceBlock): SourceContextBlock => ({
+    id: b.id,
+    text: b.text,
+    ...(b.line_start !== undefined ? { line_start: b.line_start } : {}),
+    ...(b.line_end !== undefined ? { line_end: b.line_end } : {}),
+  });
   return {
     file: match.file,
     before: fileBlocks.slice(Math.max(0, index - radius), index).map(toContextBlock),

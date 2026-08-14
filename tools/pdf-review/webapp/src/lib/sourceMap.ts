@@ -17,6 +17,9 @@ export interface SourceBlock {
   block_index: number;
   text: string;
   normalized: string;
+  /** Original Markdown line range for this source block. */
+  line_start?: number;
+  line_end?: number;
 }
 
 export interface SourceMap {

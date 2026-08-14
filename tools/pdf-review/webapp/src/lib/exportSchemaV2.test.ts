@@ -11,6 +11,8 @@ const BLOCKS: SourceBlock[] = [
     block_index: 0,
     text: "Intro block before",
     normalized: "intro block before",
+    line_start: 1,
+    line_end: 1,
   },
   {
     id: "a-b1",
@@ -19,6 +21,8 @@ const BLOCKS: SourceBlock[] = [
     block_index: 1,
     text: "PDF Review test fixture",
     normalized: "pdf review test fixture",
+    line_start: 3,
+    line_end: 3,
   },
   {
     id: "a-b2",
@@ -27,6 +31,8 @@ const BLOCKS: SourceBlock[] = [
     block_index: 2,
     text: "Block after",
     normalized: "block after",
+    line_start: 5,
+    line_end: 6,
   },
 ];
 
@@ -74,13 +80,15 @@ describe("buildAnnotationRecord", () => {
     expect(record.source).toEqual({
       file: "book/manuscript/chapters/00-a.md",
       block_id: "a-b1",
+      line_start: 3,
+      line_end: 3,
       score: 1,
     });
     expect(record.source_context).toEqual({
       file: "book/manuscript/chapters/00-a.md",
-      before: [{ id: "a-b0", text: "Intro block before" }],
-      matched: [{ id: "a-b1", text: "PDF Review test fixture" }],
-      after: [{ id: "a-b2", text: "Block after" }],
+      before: [{ id: "a-b0", text: "Intro block before", line_start: 1, line_end: 1 }],
+      matched: [{ id: "a-b1", text: "PDF Review test fixture", line_start: 3, line_end: 3 }],
+      after: [{ id: "a-b2", text: "Block after", line_start: 5, line_end: 6 }],
     });
     expect(record.reliability.status).toBe("reliable");
     expect(record.agent_instructions).toEqual({ verify_before_editing: false, warnings: [] });
@@ -90,8 +98,8 @@ describe("buildAnnotationRecord", () => {
 
   it("exports all matched source blocks and warns for a multi-block quote", () => {
     const blocks: SourceBlock[] = [
-      { id: "range-b1", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 1, text: "First source block ends here.", normalized: "first source block ends here" },
-      { id: "range-b2", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 2, text: "Second source block starts here.", normalized: "second source block starts here" },
+      { id: "range-b1", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 1, text: "First source block ends here.", normalized: "first source block ends here", line_start: 10, line_end: 11 },
+      { id: "range-b2", file: "book/manuscript/chapters/range.md", chapter_order: 1, block_index: 2, text: "Second source block starts here.", normalized: "second source block starts here", line_start: 13, line_end: 14 },
     ];
     const record = buildAnnotationRecord({
       id: "ann-range",
@@ -102,6 +110,12 @@ describe("buildAnnotationRecord", () => {
     });
     expect(record.source?.match_type).toBe("multi_block");
     expect(record.source?.block_ids).toEqual(["range-b1", "range-b2"]);
+    expect(record.source?.line_start).toBe(10);
+    expect(record.source?.line_end).toBe(14);
+    expect(record.source?.blocks).toEqual([
+      { id: "range-b1", line_start: 10, line_end: 11 },
+      { id: "range-b2", line_start: 13, line_end: 14 },
+    ]);
     expect(record.source_context?.matched.map((block) => block.id)).toEqual(["range-b1", "range-b2"]);
     expect(record.reliability.status).toBe("verify");
     expect(record.agent_instructions.verify_before_editing).toBe(true);

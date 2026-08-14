@@ -15,12 +15,21 @@
 import { normalize, type SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
 
+export interface AnnotationMatchBlock {
+  id: string;
+  line_start?: number;
+  line_end?: number;
+}
+
 export interface AnnotationMatch {
   file: string;
   block_id: string;
+  line_start?: number;
+  line_end?: number;
   score: number;
   /** Present for a contiguous source range; omitted for legacy single-block matches. */
   block_ids?: string[];
+  blocks?: AnnotationMatchBlock[];
   match_type?: "single_block" | "multi_block";
 }
 
@@ -88,7 +97,10 @@ export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationM
       file: bestRange.blocks[0]?.file ?? "",
       block_id: bestRange.blocks[0]?.id ?? "",
       block_ids: bestRange.blocks.map((block) => block.id),
+      blocks: bestRange.blocks.map((block) => ({ id: block.id, line_start: block.line_start, line_end: block.line_end })),
       match_type: "multi_block",
+      line_start: bestRange.blocks[0]?.line_start,
+      line_end: bestRange.blocks.at(-1)?.line_end,
       score: bestRange.score,
     };
   }
@@ -99,7 +111,13 @@ export function findBestMatch(quote: string, blocks: SourceBlock[]): AnnotationM
     if (!best || score > best.score) best = { block, score };
   }
   if (!best || best.score < MATCH_THRESHOLD) return null;
-  return { file: best.block.file, block_id: best.block.id, score: best.score };
+  return {
+    file: best.block.file,
+    block_id: best.block.id,
+    line_start: best.block.line_start,
+    line_end: best.block.line_end,
+    score: best.score,
+  };
 }
 
 const SEVERITY: Record<Reliability["status"], number> = {

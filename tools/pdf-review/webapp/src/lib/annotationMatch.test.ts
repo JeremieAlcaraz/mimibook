@@ -13,6 +13,8 @@ const BLOCKS: SourceBlock[] = [
     block_index: 1,
     text: "PDF Review test fixture",
     normalized: "pdf review test fixture",
+    line_start: 3,
+    line_end: 3,
   },
   {
     id: "a-b2",
@@ -21,6 +23,8 @@ const BLOCKS: SourceBlock[] = [
     block_index: 2,
     text: "Second page for pagination",
     normalized: "second page for pagination",
+    line_start: 5,
+    line_end: 6,
   },
 ];
 
@@ -32,6 +36,8 @@ const MULTI_BLOCKS: SourceBlock[] = [
     block_index: 3,
     text: "First source block ends here.",
     normalized: "first source block ends here",
+    line_start: 10,
+    line_end: 11,
   },
   {
     id: "a-b4",
@@ -40,6 +46,8 @@ const MULTI_BLOCKS: SourceBlock[] = [
     block_index: 4,
     text: "Second source block starts here.",
     normalized: "second source block starts here",
+    line_start: 13,
+    line_end: 14,
   },
 ];
 
@@ -67,7 +75,7 @@ function meta(overrides: Partial<SelectionMeta> = {}): SelectionMeta {
 describe("findBestMatch", () => {
   it("returns the block whose normalized text best overlaps the quote", () => {
     const match = findBestMatch("PDF Review test fixture", BLOCKS);
-    expect(match).toEqual({ file: BLOCKS[0]?.file, block_id: "a-b1", score: 1 });
+    expect(match).toEqual({ file: BLOCKS[0]?.file, block_id: "a-b1", line_start: 3, line_end: 3, score: 1 });
   });
 
   it("returns null when no block clears the match threshold", () => {
@@ -88,6 +96,8 @@ describe("findBestMatch", () => {
 
     expect(match?.match_type).toBe("multi_block");
     expect(match?.block_ids).toEqual(blocks.map((block) => block.id));
+    expect(match?.line_start).toBe(blocks[0]?.line_start);
+    expect(match?.line_end).toBe(blocks.at(-1)?.line_end);
   });
 
   it("handles a contiguous range longer than six blocks", () => {
@@ -103,7 +113,13 @@ describe("findBestMatch", () => {
       file: "book/manuscript/chapters/00-a.md",
       block_id: "a-b3",
       block_ids: ["a-b3", "a-b4"],
+      blocks: [
+        { id: "a-b3", line_start: 10, line_end: 11 },
+        { id: "a-b4", line_start: 13, line_end: 14 },
+      ],
       match_type: "multi_block",
+      line_start: 10,
+      line_end: 14,
       score: 1,
     });
   });
