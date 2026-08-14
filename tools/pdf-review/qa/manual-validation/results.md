@@ -239,3 +239,18 @@ Le contexte envoyé à l’agent contient bien :
 - la page et le contexte source associés côté annotation.
 
 La réponse confirme explicitement qu’aucune édition ni aucun rebuild n’ont été effectués. La qualité éditoriale de la réponse reste un sujet distinct de ce test de transmission.
+
+## S-01 — Vérification du sourcing
+
+**Verdict : PASS sur fichier, bloc, quote et confiance ; lignes non représentées**
+
+- Page PDF : `32`.
+- Fichier source : `book/manuscript/chapters/03-organiser-sa-vie-puis-s-y-perdre.md`.
+- Bloc source : `03-organiser-sa-vie-puis-s-y-perdre-b0118`.
+- Score : `1`.
+- La quote sélectionnée correspond exactement au bloc `matched`.
+- Le contexte avant/après est cohérent et encadre le bon passage.
+- Fiabilité `reliable` sans avertissement : correcte pour ce match mono-bloc.
+- La téléportation et le highlight visuel pointent vers la page PDF 32.
+
+Limite connue : l’export ne fournit toujours pas de `line_start` / `line_end` Markdown ; la précision est donc fichier + bloc, pas ligne source.
