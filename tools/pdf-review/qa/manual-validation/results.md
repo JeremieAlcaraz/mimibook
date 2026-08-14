@@ -257,7 +257,7 @@ La plage de lignes Markdown est désormais exportée ; elle est vérifiée dans 
 
 ## #149 — Vérification export réel des plages Markdown
 
-**Verdict export : PASS — handoff IA à confirmer**
+**Verdict export + handoff IA : PASS**
 
 - Annotation réelle multi-bloc créée dans `00-avant-propos-remerciements.md`.
 - Plage globale exportée : lignes `5–7`.
@@ -267,3 +267,5 @@ La plage de lignes Markdown est désormais exportée ; elle est vérifiée dans 
 - Le `verify` est correct car le match couvre deux blocs adjacents.
 
 Le numéro de ligne Markdown ne correspond pas aux lignes visuelles du PDF : chaque paragraphe source tient sur une seule ligne Markdown mais se renvoie sur plusieurs lignes dans le PDF.
+
+Le handoff accepte le lot et conserve `line_start: 5` / `line_end: 7` dans `annotations.normalized.json`, avec le warning `verify` attendu pour le match multi-bloc.
