@@ -157,6 +157,7 @@ export function PdfViewer({
   visualAnnotationsRef.current = visualAnnotations;
   const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
   const activeRenderTaskRef = useRef<{ cancel: () => void } | null>(null);
+  const reflowModeRef = useRef(false);
 
   const [error, setError] = useState<string | null>(null);
   const [visiblePage, setVisiblePage] = useState(1);
@@ -446,6 +447,7 @@ export function PdfViewer({
     );
 
     let cancelled = false;
+    reflowModeRef.current = false;
     // A real scale change invalidates the rendered canvases and their text
     // layers. Clear the previous placeholder/render window before rebuilding;
     // otherwise each resize/effect rerun appends another 82-page document and
@@ -532,9 +534,13 @@ export function PdfViewer({
         if (activeRenderTaskRef.current === renderTask) activeRenderTaskRef.current = null;
       }
       measure("canvas", "canvas:start");
-      if (annotationMode) {
+      if (annotationMode || reflowModeRef.current) {
         const textContent = await page.getTextContent();
         mark("text-layer:start");
+        if (!annotationMode) {
+          textLayerEl.style.pointerEvents = "none";
+          textLayerEl.style.userSelect = "none";
+        }
         const textLayer = new pdfjsLib.TextLayer({ textContentSource: textContent, container: textLayerEl, viewport });
         await textLayer.render();
         measure("text-layer", "text-layer:start");
@@ -592,6 +598,11 @@ export function PdfViewer({
         containerEl.appendChild(wrap);
       }
 
+      const hasSavedTextAnnotations = (annotationsRef.current ?? []).some(
+        (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
+      );
+      reflowModeRef.current = hasSavedTextAnnotations;
+
       if (!annotationMode) {
         // Reading mode deliberately pays the canvas cost once and keeps the
         // whole document immediately readable. Text layers stay disabled, so
@@ -624,7 +635,8 @@ export function PdfViewer({
         }
       }
       async function reflowSavedAnnotations() {
-        if (!annotationMode || !onAnnotationGeometryChangeRef.current) return;
+        if (!onAnnotationGeometryChangeRef.current) return;
+        reflowModeRef.current = true;
         const savedAnnotations = (annotationsRef.current ?? []).filter(
           (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
         );
