@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getSelectionMeta } from "./textSelection";
+import { getSelectionMeta, reflowSelectionFromQuote } from "./textSelection";
 
 function rect(overrides: Partial<DOMRect>): DOMRect {
   const left = overrides.left ?? 0;
@@ -148,6 +148,33 @@ describe("getSelectionMeta", () => {
 
     expect(meta?.rects[0]?.rects).toHaveLength(32);
     expect(meta?.rects[0]?.rects.at(-1)?.y).toBe(640);
+  });
+
+  it("reflows a quote across adjacent PDF.js spans that omit a separating space", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const first = document.createElement("span");
+    first.textContent = "hello";
+    const second = document.createElement("span");
+    second.textContent = "world";
+    textLayer.append(first, second);
+    page.appendChild(textLayer);
+
+    const selectionRect = rect({ left: 20, top: 30, right: 30, bottom: 45, width: 10, height: 15 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => ({
+        length: 1,
+        0: selectionRect,
+        item: (index: number) => index === 0 ? selectionRect : null,
+        [Symbol.iterator]: function* () { yield selectionRect; },
+      }) as unknown as DOMRectList,
+    });
+
+    const result = reflowSelectionFromQuote("hello world", [1]);
+    expect(result.status).toBe("matched");
+    expect(result.status === "matched" ? result.meta.pages : []).toEqual([1]);
   });
 
   it("returns an empty pages array when the selection doesn't overlap any page", () => {

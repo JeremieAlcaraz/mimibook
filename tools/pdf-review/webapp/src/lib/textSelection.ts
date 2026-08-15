@@ -256,7 +256,17 @@ export function reflowSelectionFromQuote(quote: string, pageNumbers: number[] = 
   const positions: TextPosition[] = [];
   let text = "";
   for (const node of getTextNodesForPages(pageNumbers)) {
-    for (let offset = 0; offset < (node.textContent ?? "").length; offset += 1) {
+    const nodeText = node.textContent ?? "";
+    // PDF.js usually stores one visual line per span. Adjacent spans do not
+    // contribute a separator to parent.textContent, so insert a synthetic
+    // space between nodes when the previous node did not already end in
+    // whitespace. Without this, a layout change can make a real quote such
+    // as "d’eau et" appear as "d’eauet" and silently defeat reflow.
+    if (text && !text.endsWith(" ") && nodeText && !/^\s/.test(nodeText)) {
+      text += " ";
+      positions.push({ node, offset: 0 });
+    }
+    for (let offset = 0; offset < nodeText.length; offset += 1) {
       const char = node.textContent?.[offset] ?? "";
       if (/\s/.test(char)) {
         if (text && !text.endsWith(" ")) {

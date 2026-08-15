@@ -277,3 +277,15 @@ Le handoff accepte le lot et conserve `line_start: 5` / `line_end: 7` dans `anno
 Après passage de l’interligne global à `0.884em` puis reload complet du PDF, le highlight d’une annotation existante apparaît au milieu d’une zone blanche, sans glyphes correspondants.
 
 Le PDF rebuildé est bien chargé : l’échec vient du repositionnement de l’annotation. L’ancienne géométrie n’est pas correctement recalculée lorsque la mise en page est redistribuée.
+
+### Rejeu #151 après correction
+
+**Verdict Agent Browser : PASS — confirmation humaine attendue**
+
+- Annotation de régression initialement enregistrée sur la page 4.
+- La même quote se trouve désormais sur la page 5 après augmentation de l’interligne.
+- L’application met à jour la sélection persistée de `pages: [4]` vers `pages: [5]`.
+- Les 9 rectangles sont recalculés sur la page 5 et couvrent visuellement les lignes de la quote.
+- Le commentaire et l’identifiant de l’annotation restent inchangés.
+
+La cause était double : les lignes PDF.js adjacentes perdaient leur espace lors de la recherche, et l’attente de la file de rendu se terminait avant que les couches de texte demandées soient réellement prêtes.

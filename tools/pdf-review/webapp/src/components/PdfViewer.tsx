@@ -485,7 +485,7 @@ export function PdfViewer({
     const renderedPages = new Set<number>();
     const renderingPages = new Set<number>();
     const queuedPages = new Map<number, HTMLDivElement>();
-    let queueRunning = false;
+    let queueDrainPromise: Promise<void> | null = null;
 
     async function renderPage(pageNum: number, wrap: HTMLDivElement) {
       if (cancelled || renderedPages.has(pageNum) || renderingPages.has(pageNum)) return;
@@ -556,10 +556,13 @@ export function PdfViewer({
       onStatusRef.current?.(`Page ${pageNum} ready`);
     }
 
-    async function drainRenderQueue() {
-      if (queueRunning) return;
-      queueRunning = true;
-      try {
+    function drainRenderQueue(): Promise<void> {
+      // Multiple callers can enqueue work while a drain is already running.
+      // They must all await the same drain instead of returning immediately:
+      // annotation recovery depends on the requested text layers actually
+      // existing before it searches for a moved quote.
+      if (queueDrainPromise) return queueDrainPromise;
+      queueDrainPromise = (async () => {
         while (!cancelled && queuedPages.size > 0) {
           const visiblePage = currentVisiblePageRef.current;
           const next = [...queuedPages.entries()].sort(([a], [b]) => {
@@ -572,10 +575,11 @@ export function PdfViewer({
           await yieldToBrowser();
           await renderPage(pageNum, wrap);
         }
-      } finally {
-        queueRunning = false;
+      })().finally(() => {
+        queueDrainPromise = null;
         if (!cancelled && queuedPages.size > 0) void drainRenderQueue();
-      }
+      });
+      return queueDrainPromise;
     }
 
     function queuePage(pageNum: number, wrap: HTMLDivElement) {

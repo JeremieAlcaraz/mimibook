@@ -63,9 +63,9 @@ describe("PdfViewer", () => {
     expect(container.querySelector(".pdf-page-indicator")).toHaveTextContent("PDF 1 / 3");
     expect(container.querySelector(".pdf-page-indicator")).not.toHaveTextContent("Livre");
 
-    const wraps = [...container.querySelectorAll(".page-wrap")];
-    expect(wraps.map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);
+    expect([...container.querySelectorAll(".page-wrap")].map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);
     await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
+    const wraps = [...container.querySelectorAll(".page-wrap")];
     for (const wrap of wraps) {
       expect(wrap.querySelector("canvas")).toBeInTheDocument();
       const textLayer = wrap.querySelector(".textLayer");
@@ -109,8 +109,9 @@ describe("PdfViewer", () => {
     expect(onStatus.mock.calls.map((c) => c[0])).toEqual([
       "Loading…",
       "Preparing 2 pages",
-      "2 selectable pages ready; more pages load near the viewport",
       "Page 1 ready",
+      "Page 2 ready",
+      "2 selectable pages ready; more pages load near the viewport",
     ]);
   });
 
