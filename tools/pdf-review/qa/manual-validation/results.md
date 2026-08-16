@@ -301,3 +301,18 @@ La cause était double : les lignes PDF.js adjacentes perdaient leur espace lors
 - Le badge affiche `PDF 5 / 94`.
 
 Le correctif fonctionne dans une session propre. Les annotations déjà corrompues ou un onglet resté sur une ancienne version du code doivent être rechargés et contrôlés séparément.
+
+### Rejeu humain final #150 / #151
+
+**Verdict : PASS**
+
+- Workflow agent complet validé sans rechargement manuel : édition bornée de `reader.typ`, rebuild réussi, puis rafraîchissement automatique du PDF de 91 vers 94 pages.
+- Les cinq annotations conservent leur identifiant, leur quote et leur commentaire.
+- Repositionnements confirmés : pages `5`, `5`, `6`, `44–45` et `90`.
+- Pour chaque annotation, `selection.pages` et `pdf_context.pages` sont synchronisés.
+- Les mises à jour multiples d'un même cycle ne s'écrasent plus entre elles.
+- La longue annotation traversant les pages 44–45 exclut désormais la note de bas de page et le numéro imprimé de sa géométrie.
+- Le chat fournit un résultat visible même lorsque le fournisseur termine immédiatement après l'outil de rebuild.
+- Validation utilisateur finale : « ça m'a l'air parfait ».
+
+Les issues #150 et #151 satisfont donc leur critère de validation humaine sur le workflow E2E réel.
