@@ -177,6 +177,83 @@ describe("getSelectionMeta", () => {
     expect(result.status === "matched" ? result.meta.pages : []).toEqual([1]);
   });
 
+  it("reflows a quote when a previous PDF used line-break hyphenation", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "jamais complètement solitaire";
+    textLayer.appendChild(span);
+    page.appendChild(textLayer);
+    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+    });
+
+    expect(reflowSelectionFromQuote("jamais complètement soli-\ntaire", [1]).status).toBe("matched");
+  });
+
+  it("reflows a quote when PDF.js separates a footnote marker", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    for (const text of ["stresseurs mesurables", "6", "."]) {
+      const span = document.createElement("span");
+      span.textContent = text;
+      textLayer.appendChild(span);
+    }
+    page.appendChild(textLayer);
+    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+    });
+
+    expect(reflowSelectionFromQuote("stresseurs mesurables6.", [1]).status).toBe("matched");
+  });
+
+  it("reflows across inserted footnote text rendered in a smaller font", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    for (const [text, size] of [["main text before", "calc(var(--scale-factor)*11.50px)"], ["footnote inserted here", "calc(var(--scale-factor)*9.78px)"], ["main text after", "calc(var(--scale-factor)*11.50px)"]] as const) {
+      const span = document.createElement("span");
+      span.textContent = text;
+      span.style.fontSize = size;
+      textLayer.appendChild(span);
+    }
+    page.appendChild(textLayer);
+    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+    });
+
+    expect(reflowSelectionFromQuote("main text before main text after", [1]).status).toBe("matched");
+  });
+
+  it("reflows across an inserted printed page number", () => {
+    const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    for (const [text, top] of [["text before", "80%"], ["40", "94.58%"], ["text after", "10%"]] as const) {
+      const span = document.createElement("span");
+      span.textContent = text;
+      span.style.top = top;
+      span.style.fontSize = "calc(var(--scale-factor)*11.50px)";
+      textLayer.appendChild(span);
+    }
+    page.appendChild(textLayer);
+    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+    });
+
+    expect(reflowSelectionFromQuote("text before text after", [1]).status).toBe("matched");
+  });
+
   it("returns an empty pages array when the selection doesn't overlap any page", () => {
     mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
 

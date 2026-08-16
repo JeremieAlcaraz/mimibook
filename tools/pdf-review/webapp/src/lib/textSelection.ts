@@ -226,8 +226,92 @@ interface TextPosition {
   offset: number;
 }
 
+interface SearchCharacter {
+  char: string;
+  position?: TextPosition;
+}
+
+function isLetter(value: string | undefined): boolean {
+  return Boolean(value && /[a-zà-ÿ]/i.test(value));
+}
+
+/**
+ * Makes rendered PDF text and a saved quote comparable while preserving a
+ * position for every retained rendered character. PDF layout changes can
+ * alter line-break hyphenation (`soli-\ntaire` → `solitaire`) and PDF.js can
+ * separate footnote markers (`mesurables 6 .`) that were captured without
+ * spaces (`mesurables6.`).
+ */
+function normalizeSearchCharacters(input: SearchCharacter[]): SearchCharacter[] {
+  const collapsed: SearchCharacter[] = [];
+  for (const item of input) {
+    const char = item.char.normalize("NFC");
+    if (/\s/.test(char)) {
+      if (collapsed.length > 0 && collapsed.at(-1)?.char !== " ") {
+        collapsed.push({ char: " ", position: item.position });
+      }
+    } else if (char !== "\u00ad") {
+      collapsed.push({ char, position: item.position });
+    }
+  }
+
+  const normalized: SearchCharacter[] = [];
+  for (let index = 0; index < collapsed.length; index += 1) {
+    const item = collapsed[index];
+    if (!item) continue;
+    const previous = normalized.at(-1)?.char;
+    let nextIndex = index + 1;
+    while (collapsed[nextIndex]?.char === " ") nextIndex += 1;
+    const next = collapsed[nextIndex]?.char;
+
+    if (item.char === " " && isLetter(previous) && next === "-") {
+      let afterHyphen = nextIndex + 1;
+      while (collapsed[afterHyphen]?.char === " ") afterHyphen += 1;
+      if (isLetter(collapsed[afterHyphen]?.char)) continue;
+    }
+    if (item.char === "-" && isLetter(previous) && nextIndex > index + 1 && isLetter(next)) {
+      index = nextIndex - 1;
+      continue;
+    }
+    if (/\d/.test(item.char) && isLetter(previous)) {
+      let afterMarker = index + 1;
+      while (/\d/.test(collapsed[afterMarker]?.char ?? "")) afterMarker += 1;
+      while (collapsed[afterMarker]?.char === " ") afterMarker += 1;
+      if (/[.,;:!?]/.test(collapsed[afterMarker]?.char ?? "")) {
+        index = afterMarker - 1;
+        continue;
+      }
+    }
+    if (item.char === " ") {
+      if (!previous || !next) continue;
+      if (isLetter(previous) && /\d/.test(next)) {
+        let afterMarker = nextIndex + 1;
+        while (/\d/.test(collapsed[afterMarker]?.char ?? "")) afterMarker += 1;
+        while (collapsed[afterMarker]?.char === " ") afterMarker += 1;
+        if (/[.,;:!?]/.test(collapsed[afterMarker]?.char ?? "")) continue;
+      }
+      if (/[.,!?;:]/.test(next)) continue;
+    }
+    normalized.push(item);
+  }
+  while (normalized.at(-1)?.char === " ") normalized.pop();
+  return normalized;
+}
+
 function normalizedText(value: string): string {
-  return value.normalize("NFC").replace(/\s+/g, " ").trim();
+  return normalizeSearchCharacters([...value].map((char) => ({ char })))
+    .map((item) => item.char)
+    .join("");
+}
+
+function pdfSpanFontSize(span: HTMLElement): number | null {
+  const inlineSize = span.style.fontSize.match(/\*\s*([\d.]+)px/);
+  return inlineSize?.[1] ? Number(inlineSize[1]) : null;
+}
+
+function pdfSpanTopPercent(span: HTMLElement): number | null {
+  const inlineTop = span.style.top.match(/^([\d.]+)%$/);
+  return inlineTop?.[1] ? Number(inlineTop[1]) : null;
 }
 
 function getTextNodesForPages(pageNumbers: number[]): Text[] {
@@ -238,10 +322,27 @@ function getTextNodesForPages(pageNumbers: number[]): Text[] {
     if (wanted.size > 0 && !wanted.has(pageNumber)) continue;
     const textLayer = page.querySelector<HTMLElement>(".textLayer");
     if (!textLayer || typeof NodeFilter === "undefined") continue;
+
+    // Footnotes are inserted at the bottom of a page between two pieces of
+    // main text. Ignore spans that are clearly smaller than the page's most
+    // common body size so a quote can still be followed across that page.
+    const fontSizes = [...textLayer.querySelectorAll<HTMLElement>("span")]
+      .map(pdfSpanFontSize)
+      .filter((size): size is number => size !== null);
+    const counts = new Map<number, number>();
+    for (const size of fontSizes) counts.set(size, (counts.get(size) ?? 0) + 1);
+    const bodySize = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+
     const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node) {
-      if ((node.textContent ?? "").length > 0) nodes.push(node as Text);
+      const textNode = node as Text;
+      const span = textNode.parentElement;
+      const size = span ? pdfSpanFontSize(span) : null;
+      const top = span ? pdfSpanTopPercent(span) : null;
+      const isFootnoteSize = bodySize !== null && size !== null && size < bodySize * 0.95;
+      const isPrintedPageNumber = top !== null && top > 93;
+      if (!isFootnoteSize && !isPrintedPageNumber && (textNode.textContent ?? "").length > 0) nodes.push(textNode);
       node = walker.nextNode();
     }
   }
@@ -253,32 +354,22 @@ export function reflowSelectionFromQuote(quote: string, pageNumbers: number[] = 
   const target = normalizedText(quote);
   if (!target) return { status: "not-found", meta: null };
 
-  const positions: TextPosition[] = [];
-  let text = "";
+  const rawCharacters: SearchCharacter[] = [];
   for (const node of getTextNodesForPages(pageNumbers)) {
     const nodeText = node.textContent ?? "";
     // PDF.js usually stores one visual line per span. Adjacent spans do not
-    // contribute a separator to parent.textContent, so insert a synthetic
-    // space between nodes when the previous node did not already end in
-    // whitespace. Without this, a layout change can make a real quote such
-    // as "d’eau et" appear as "d’eauet" and silently defeat reflow.
-    if (text && !text.endsWith(" ") && nodeText && !/^\s/.test(nodeText)) {
-      text += " ";
-      positions.push({ node, offset: 0 });
+    // contribute a separator to parent.textContent, so insert one before
+    // normalization; it will be kept or removed according to its neighbors.
+    if (rawCharacters.length > 0 && rawCharacters.at(-1)?.char !== " " && nodeText && !/^\s/.test(nodeText)) {
+      rawCharacters.push({ char: " ", position: { node, offset: 0 } });
     }
     for (let offset = 0; offset < nodeText.length; offset += 1) {
-      const char = node.textContent?.[offset] ?? "";
-      if (/\s/.test(char)) {
-        if (text && !text.endsWith(" ")) {
-          text += " ";
-          positions.push({ node, offset });
-        }
-      } else {
-        text += char.normalize("NFC");
-        positions.push({ node, offset });
-      }
+      rawCharacters.push({ char: nodeText[offset] ?? "", position: { node, offset } });
     }
   }
+  const normalizedCharacters = normalizeSearchCharacters(rawCharacters);
+  const text = normalizedCharacters.map((item) => item.char).join("");
+  const positions = normalizedCharacters.map((item) => item.position).filter((position): position is TextPosition => Boolean(position));
 
   const matches: number[] = [];
   let from = 0;
