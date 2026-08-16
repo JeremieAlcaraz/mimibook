@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
-import { annotationPositionIsCurrent, PdfViewer } from "./PdfViewer";
+import {
+  annotationLayoutMatches,
+  annotationPositionIsCurrent,
+  findReflowCandidatePages,
+  PdfViewer,
+  reflowSearchAnchors,
+} from "./PdfViewer";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
 
 // jsdom has no real <canvas> 2D context ("Not implemented"); stub it so
@@ -53,6 +59,29 @@ vi.mock("../lib/pdfjs", () => ({
 }));
 
 describe("PdfViewer", () => {
+  it("treats an A4-to-Pocket aspect-ratio change as a major layout reflow", () => {
+    const annotation = {
+      selection: { page_sizes: { 44: { width: 595, height: 842 } } },
+    } as unknown as AnnotationRecord;
+
+    expect(annotationLayoutMatches(annotation, { width: 306, height: 496 })).toBe(false);
+    expect(annotationLayoutMatches(annotation, { width: 420, height: 594 })).toBe(true);
+  });
+
+  it("locates a moved quote through multiple anchors when its old prefix straddles a page", () => {
+    const quote = "Une longue citation dont le début traverse désormais une page et dont le milieu reste distinctif dans le nouveau format Pocket.";
+    const anchors = reflowSearchAnchors(quote);
+    expect(anchors.length).toBeGreaterThan(1);
+    const oldSinglePrefix = quote.slice(0, 48);
+    const pageTexts = new Map([
+      [96, quote.slice(0, 20)],
+      [97, `fin de page ${anchors[2]} suite du passage`],
+      [98, quote.slice(-20)],
+    ]);
+    expect([...pageTexts.values()].some((text) => text.includes(oldSinglePrefix))).toBe(false);
+    expect(findReflowCandidatePages(quote, pageTexts)).toContain(97);
+  });
+
   it("persists reflow metadata when geometry is current but PDF context is stale", () => {
     const selection = {
       pages: [44, 45], page_start: 44, page_end: 45, page_count: 2, char_count: 10,
@@ -146,7 +175,10 @@ describe("PdfViewer", () => {
       schema_version: 2,
       quote: "quote absent from this PDF",
       comment: "test",
-      selection: { pages: [8], page_start: 8, page_end: 8, page_count: 1, char_count: 26, rects: [] },
+      selection: {
+        pages: [8], page_start: 8, page_end: 8, page_count: 1, char_count: 26,
+        rects: [{ page: 8, rects: [{ x: 5, y: 6, width: 20, height: 8 }] }],
+      },
       source: null,
       source_context: null,
       pdf_context: { selected_text: "quote absent from this PDF", page_start: 8, page_end: 8, page_count: 1, pages: [] },
@@ -154,12 +186,13 @@ describe("PdfViewer", () => {
       reliability: { status: "unsupported", warnings: [] },
       agent_instructions: { verify_before_editing: true, warnings: [] },
     };
+    const onAnnotationGeometryChange = vi.fn();
     const { container } = render(
       <PdfViewer
         src="/test-fixtures/sample.pdf"
         annotationMode={false}
         annotations={[annotation]}
-        onAnnotationGeometryChange={vi.fn()}
+        onAnnotationGeometryChange={onAnnotationGeometryChange}
         onStatus={onStatus}
       />,
     );
@@ -167,6 +200,10 @@ describe("PdfViewer", () => {
     await waitFor(() => {
       expect(onStatus).toHaveBeenCalledWith(expect.stringContaining("could not be reflowed"));
     });
+    expect(onAnnotationGeometryChange).toHaveBeenCalledWith(
+      "ann-missing",
+      expect.objectContaining({ pages: [], page_count: 0, rects: [] }),
+    );
     expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
     expect(container.querySelectorAll("canvas")).toHaveLength(4);
     expect(renderPage.mock.calls.map(([page]) => page).sort((a, b) => a - b)).toEqual([1, 2, 3, 8]);

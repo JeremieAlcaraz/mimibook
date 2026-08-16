@@ -239,11 +239,11 @@ describe("getSelectionMeta", () => {
     expect(result.status === "matched" ? result.meta.rects[0]?.rects.map((item) => item.y) : []).toEqual([30, 200]);
   });
 
-  it("reflows across an inserted printed page number", () => {
+  it("reflows across a Pocket footer page number above the body boundary", () => {
     const page = mountPage(1, rect({ left: 0, top: 0, right: 600, bottom: 800 }));
     const textLayer = document.createElement("div");
     textLayer.className = "textLayer";
-    for (const [text, top] of [["text before", "80%"], ["40", "94.58%"], ["text after", "10%"]] as const) {
+    for (const [text, top] of [["text before", "80%"], ["94", "92.62%"], ["text after", "10%"]] as const) {
       const span = document.createElement("span");
       span.textContent = text;
       span.style.top = top;
@@ -255,7 +255,7 @@ describe("getSelectionMeta", () => {
       configurable: true,
       value: function (this: Range) {
         const text = this.startContainer.textContent ?? "";
-        const top = text === "40" ? 300 : text.includes("after") ? 200 : 30;
+        const top = text === "94" ? 300 : text.includes("after") ? 200 : 30;
         const selectionRect = rect({ left: 20, top, right: 130, bottom: top + 15, width: 110, height: 15 });
         return { length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } } as unknown as DOMRectList;
       },

@@ -63,6 +63,54 @@ export function annotationPositionIsCurrent(annotation: AnnotationRecord, meta: 
     && JSON.stringify(contextPages) === JSON.stringify(meta.pages);
 }
 
+/** A page aspect-ratio change means old page numbers are not useful proximity anchors. */
+export function annotationLayoutMatches(
+  annotation: AnnotationRecord,
+  currentPage: { width: number; height: number },
+): boolean {
+  const capturedPage = Object.values(annotation.selection.page_sizes ?? {})[0];
+  if (!capturedPage || !capturedPage.width || !capturedPage.height) return true;
+  const capturedRatio = capturedPage.width / capturedPage.height;
+  const currentRatio = currentPage.width / currentPage.height;
+  return Math.abs(capturedRatio - currentRatio) <= 0.01;
+}
+
+/**
+ * Several bounded anchors let a quote be located even when its beginning now
+ * straddles a page break. A single 48-character prefix cannot occur on either
+ * page in that case, which left major A4 → Pocket reflows on old geometry.
+ */
+export function reflowSearchAnchors(quote: string): string[] {
+  const target = normalizeReflowText(quote);
+  if (!target) return [];
+  const anchorLength = Math.min(32, Math.max(8, Math.floor(target.length / 3)));
+  if (target.length <= anchorLength) return [target];
+  const lastStart = target.length - anchorLength;
+  const starts = [0, 0.25, 0.5, 0.75, 1].map((fraction) => Math.round(lastStart * fraction));
+  return [...new Set(starts.map((start) => target.slice(start, start + anchorLength).trim()).filter(Boolean))];
+}
+
+export function findReflowCandidatePages(quote: string, pageTexts: ReadonlyMap<number, string>): number[] {
+  const anchors = reflowSearchAnchors(quote);
+  if (anchors.length === 0) return [];
+  return [...pageTexts.entries()]
+    .filter(([, text]) => anchors.some((anchor) => text.includes(anchor)))
+    .map(([page]) => page)
+    .sort((a, b) => a - b);
+}
+
+function invalidSelection(quote: string): SelectionMeta {
+  return {
+    pages: [],
+    page_start: null,
+    page_end: null,
+    page_count: 0,
+    char_count: quote.trim().length,
+    rects: [],
+    page_sizes: {},
+  };
+}
+
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
   src: string;
@@ -166,6 +214,8 @@ export function PdfViewer({
   const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
   const activeRenderTaskRef = useRef<{ cancel: () => void } | null>(null);
   const reflowModeRef = useRef(false);
+  const staleAnnotationIdsRef = useRef(new Set<string>());
+  const recoveredSelectionsRef = useRef(new Map<string, SelectionMeta>());
   const pageTextCacheRef = useRef(new Map<number, Promise<string>>());
 
   const [error, setError] = useState<string | null>(null);
@@ -214,11 +264,20 @@ export function PdfViewer({
     );
     const savedPagesByNumber = new Map<number, SelectionMeta["rects"]>();
     const savedPageSizesByNumber = new Map<number, { width: number; height: number }>();
-    for (const savedSelection of annotationSelectionsRef.current ?? []) {
-      for (const page of savedSelection.rects) {
+    const savedSelections = (annotationsRef.current?.length ?? 0) > 0
+      ? (annotationsRef.current ?? []).map((annotation) => ({
+          id: annotation.id,
+          selection: recoveredSelectionsRef.current.get(annotation.id) ?? annotation.selection,
+        }))
+      : (annotationSelectionsRef.current ?? []).map((selection) => ({ id: null, selection }));
+    for (const saved of savedSelections) {
+      // Never paint coordinates from a previous document while recovery is in
+      // flight, or after recovery explicitly found them stale/unresolvable.
+      if (reflowModeRef.current || (saved.id && staleAnnotationIdsRef.current.has(saved.id))) continue;
+      for (const page of saved.selection.rects) {
         const existing = savedPagesByNumber.get(page.page) ?? [];
         savedPagesByNumber.set(page.page, [...existing, page]);
-        const pageSize = savedSelection.page_sizes?.[page.page];
+        const pageSize = saved.selection.page_sizes?.[page.page];
         if (pageSize) savedPageSizesByNumber.set(page.page, pageSize);
       }
     }
@@ -308,7 +367,7 @@ export function PdfViewer({
 
   useEffect(() => {
     if (containerRef.current) syncSelectionOverlay(containerRef.current);
-  }, [selection, selectionPageSizes, annotationSelections, visualAnnotations]);
+  }, [selection, selectionPageSizes, annotationSelections, annotations, visualAnnotations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -644,7 +703,7 @@ export function PdfViewer({
       }
 
       const hasSavedTextAnnotations = (annotationsRef.current ?? []).some(
-        (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
+        (annotation) => annotation.quote.trim(),
       );
       reflowModeRef.current = hasSavedTextAnnotations;
 
@@ -675,74 +734,84 @@ export function PdfViewer({
       async function reflowSavedAnnotations() {
         if (!onAnnotationGeometryChangeRef.current) {
           reflowModeRef.current = false;
+          staleAnnotationIdsRef.current.clear();
+          recoveredSelectionsRef.current.clear();
           return;
         }
         reflowModeRef.current = true;
         const savedAnnotations = (annotationsRef.current ?? []).filter(
-          (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
+          (annotation) => annotation.quote.trim(),
         );
+        staleAnnotationIdsRef.current = new Set(savedAnnotations.map((annotation) => annotation.id));
+        recoveredSelectionsRef.current.clear();
         if (savedAnnotations.length === 0) {
           reflowModeRef.current = false;
           return;
         }
 
-        // First render the pages where the old geometry placed each annotation.
-        // This keeps the common case cheap while still giving the text matcher
-        // a real text layer to inspect after every PDF reload.
-        const originalPages = new Set(savedAnnotations.flatMap((annotation) => annotation.selection.pages));
+        // Reuse old pages only when the PDF still has the same page shape.
+        // A4 page numbers are actively misleading in a 108 × 175 mm edition.
+        const sameLayoutAnnotations = savedAnnotations.filter((annotation) => annotationLayoutMatches(
+          annotation,
+          { width: placeholderViewport.width, height: placeholderViewport.height },
+        ));
+        const originalPages = new Set(sameLayoutAnnotations.flatMap((annotation) => annotation.selection.pages));
         for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
           const pageNum = Number(wrap.dataset.pageNumber);
           if (originalPages.has(pageNum)) queuePage(pageNum, wrap);
         }
         await drainRenderQueue();
 
+        const sameLayoutIds = new Set(sameLayoutAnnotations.map((annotation) => annotation.id));
         const results = new Map<string, SelectionReflowResult>();
         const unresolved = [] as typeof savedAnnotations;
         for (const annotation of savedAnnotations) {
-          const result = reflowSelectionFromQuote(annotation.quote, annotation.selection.pages);
+          const result = sameLayoutIds.has(annotation.id)
+            ? reflowSelectionFromQuote(annotation.quote, annotation.selection.pages)
+            : { status: "not-found", meta: null } as SelectionReflowResult;
           results.set(annotation.id, result);
           if (result.status !== "matched") unresolved.push(annotation);
         }
 
-        if (unresolved.length > 0) {
-          // Locate moved quotes with PDF.js text extraction, then materialize
-          // text layers only for the small matching window. The previous
-          // fallback rendered all ~100 canvases/text layers on the main thread.
-          const candidatePages = new Map<string, number[]>();
+        if (unresolved.length > 0 && !cancelled) {
+          // Extract every page once, yielding frequently. Multiple anchors per
+          // quote survive a page break inside the old single-prefix locator.
+          const pageTexts = new Map<number, string>();
+          for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+            pageTexts.set(pageNumber, await getNormalizedPdfPageText(pdf, pageNumber));
+            if (pageNumber % 4 === 0) await yieldToBrowser();
+            if (cancelled) return;
+          }
+
+          const candidateWindows = new Map<string, number[]>();
           for (const annotation of unresolved) {
-            const needle = normalizeReflowText(annotation.quote).slice(0, 48);
-            const oldPage = annotation.selection.page_start ?? 1;
-            const nearby = [oldPage];
-            for (let distance = 1; distance <= 8; distance += 1) {
-              nearby.push(oldPage - distance, oldPage + distance);
+            const locatedPages = findReflowCandidatePages(annotation.quote, pageTexts);
+            // Very common short anchors are not safe enough to materialize an
+            // unbounded part of the book. Leave them explicitly ambiguous.
+            if (locatedPages.length === 0 || locatedPages.length > 32) {
+              results.set(annotation.id, {
+                status: locatedPages.length > 32 ? "ambiguous" : "not-found",
+                meta: null,
+              });
+              continue;
             }
-            const searchOrder = [...new Set([
-              ...nearby.filter((page) => page >= 1 && page <= pdf.numPages),
-              ...Array.from({ length: pdf.numPages }, (_, index) => index + 1),
-            ])];
-            let locatedPage: number | undefined;
-            for (let index = 0; index < searchOrder.length; index += 1) {
-              const pageNumber = searchOrder[index];
-              if (!pageNumber) continue;
-              if ((await getNormalizedPdfPageText(pdf, pageNumber)).includes(needle)) {
-                locatedPage = pageNumber;
-                break;
+            const radius = Math.min(8, Math.max(3, annotation.selection.page_count + 2));
+            const pages = new Set<number>();
+            for (const locatedPage of locatedPages) {
+              for (let page = locatedPage - radius; page <= locatedPage + radius; page += 1) {
+                if (page >= 1 && page <= pdf.numPages) pages.add(page);
               }
-              if (index % 4 === 3) await yieldToBrowser();
             }
-            if (!locatedPage) continue;
-            const windowSize = Math.min(8, Math.max(3, annotation.selection.page_count + 2));
-            const pages = Array.from({ length: windowSize }, (_, index) => locatedPage + index)
-              .filter((page) => page <= pdf.numPages);
-            candidatePages.set(annotation.id, pages);
-            for (const pageNumber of pages) {
+            const sortedPages = [...pages].sort((a, b) => a - b);
+            candidateWindows.set(annotation.id, sortedPages);
+            for (const pageNumber of sortedPages) {
               const wrap = containerEl.querySelector<HTMLDivElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
               if (wrap) queuePage(pageNumber, wrap);
             }
           }
           await drainRenderQueue();
           for (const annotation of unresolved) {
-            const pages = candidatePages.get(annotation.id);
+            const pages = candidateWindows.get(annotation.id);
             if (pages) results.set(annotation.id, reflowSelectionFromQuote(annotation.quote, pages));
           }
         }
@@ -751,13 +820,20 @@ export function PdfViewer({
           const result = results.get(annotation.id);
           if (!result || result.status !== "matched") {
             onStatusRef.current?.(`Annotation ${annotation.id} could not be reflowed; verify its position`);
+            if (annotation.selection.page_count > 0 || annotation.selection.rects.length > 0) {
+              onAnnotationGeometryChangeRef.current(annotation.id, invalidSelection(annotation.quote));
+            }
             continue;
           }
-          if (annotationPositionIsCurrent(annotation, result.meta)) continue;
-          onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+          recoveredSelectionsRef.current.set(annotation.id, result.meta);
+          staleAnnotationIdsRef.current.delete(annotation.id);
+          if (!annotationPositionIsCurrent(annotation, result.meta)) {
+            onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+          }
         }
         // Reading-mode pages rendered after recovery need canvases only.
         reflowModeRef.current = false;
+        syncSelectionOverlay(containerEl);
       }
 
       if (!cancelled) {

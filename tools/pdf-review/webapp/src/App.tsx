@@ -398,7 +398,7 @@ export default function App() {
               selectionPageSizes={selection?.pageSizes}
               annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
               visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
-              annotations={annotations.filter((annotation) => annotation.selection.page_count > 0)}
+              annotations={annotations.filter((annotation) => annotation.quote.trim())}
               captureMode={captureMode}
               annotationMode={annotationMode}
               onVisualCapture={handleVisualCapture}

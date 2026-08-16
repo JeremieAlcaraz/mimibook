@@ -344,7 +344,10 @@ function getTextNodesForPages(pageNumbers: number[]): Text[] {
       const size = span ? pdfSpanFontSize(span) : null;
       const top = span ? pdfSpanTopPercent(span) : null;
       const isFootnoteSize = bodySize !== null && size !== null && size < bodySize * 0.95;
-      const isPrintedPageNumber = top !== null && top > 93;
+      // Pocket pages place the footer baseline around 92.6%, while body text
+      // ends before 90%. The old >93% A4 threshold leaked printed page numbers
+      // into cross-page quote matching after the format change.
+      const isPrintedPageNumber = top !== null && top > 90;
       if (!isFootnoteSize && !isPrintedPageNumber && (textNode.textContent ?? "").length > 0) nodes.push(textNode);
       node = walker.nextNode();
     }
