@@ -81,6 +81,27 @@ describe("useAnnotations", () => {
     expect(result.current.annotations[0]?.comment).toBe("comment");
   });
 
+  it("preserves every annotation when several reflow updates arrive in one batch", () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([makeRecord("ann-1"), makeRecord("ann-2")]));
+    const { result } = renderHook(() => useAnnotations());
+    const first = {
+      pages: [2], page_start: 2, page_end: 2, page_count: 1, char_count: 5,
+      rects: [{ page: 2, rects: [{ x: 10, y: 20, width: 30, height: 12 }] }],
+    };
+    const second = {
+      pages: [8], page_start: 8, page_end: 8, page_count: 1, char_count: 5,
+      rects: [{ page: 8, rects: [{ x: 40, y: 50, width: 60, height: 12 }] }],
+    };
+
+    act(() => {
+      result.current.updateSelection("ann-1", first);
+      result.current.updateSelection("ann-2", second);
+    });
+
+    expect(result.current.annotations.map((annotation) => annotation.selection.pages)).toEqual([[2], [8]]);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]").map((annotation: AnnotationRecord) => annotation.selection.pages)).toEqual([[2], [8]]);
+  });
+
   it("removes an annotation", () => {
     const { result } = renderHook(() => useAnnotations());
     act(() => result.current.add(makeRecord("ann-1")));

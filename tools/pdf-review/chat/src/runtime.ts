@@ -211,22 +211,49 @@ async function streamPiTurn(options: {
       const editedPaths = new Set<string>();
       const toolNameByCallId = new Map<string, string>();
       let rebuildResultText: string | undefined;
+      let rebuildCompleted = false;
+      let hasPostRebuildText = false;
       try {
         for await (const message of session.query(options.conversation)) {
+          if (message.type === "text_delta" && rebuildCompleted && message.delta.trim()) {
+            hasPostRebuildText = true;
+          }
           writeAIMessage(writer, message, textId);
           if (message.type === "tool_use") {
             toolNameByCallId.set(message.toolUseId, message.toolName);
             const path = message.toolInput.path;
             if (message.toolName === "edit_file" && typeof path === "string") editedPaths.add(path);
           } else if (message.type === "tool_result" && message.toolUseId) {
-            if (toolNameByCallId.get(message.toolUseId) === "rebuild") rebuildResultText = message.result;
+            if (toolNameByCallId.get(message.toolUseId) === "rebuild") {
+              rebuildResultText = message.result;
+              rebuildCompleted = true;
+            }
           }
         }
       } catch (error) {
         if (textId.current) writer.write({ type: "text-end", id: textId.current });
         throw error;
       }
-      if (textId.current) writer.write({ type: "text-end", id: textId.current });
+      if (textId.current) {
+        writer.write({ type: "text-end", id: textId.current });
+        textId.current = undefined;
+      }
+      if (rebuildResultText && !hasPostRebuildText) {
+        const fallbackId = crypto.randomUUID();
+        const succeeded = rebuildResultText.startsWith(REBUILD_SUCCEEDED_PREFIX);
+        const editedSummary = editedPaths.size > 0
+          ? `\nFichier${editedPaths.size > 1 ? "s" : ""} modifié${editedPaths.size > 1 ? "s" : ""} : ${[...editedPaths].map((path) => `\`${path}\``).join(", ")}.`
+          : "";
+        writer.write({ type: "text-start", id: fallbackId });
+        writer.write({
+          type: "text-delta",
+          id: fallbackId,
+          delta: succeeded
+            ? `Reconstruction du PDF terminée avec succès.${editedSummary}`
+            : `La reconstruction du PDF a échoué.${editedSummary}\n\n${rebuildResultText}`,
+        });
+        writer.write({ type: "text-end", id: fallbackId });
+      }
       if (rebuildResultText?.startsWith(REBUILD_SUCCEEDED_PREFIX)) {
         await writeSessionRecap({
           repoRoot: options.repoRoot,

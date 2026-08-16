@@ -122,6 +122,12 @@ test("end-to-end: a question streams text, then an edit_file + rebuild round tri
     ),
   );
   assert.ok(chunks.some((chunk) => chunk.type === "tool-input-available" && chunk.toolName === "rebuild"));
+  assert.ok(chunks.some(
+    (chunk) => chunk.type === "text-delta" && chunk.delta.includes("Reconstruction du PDF terminée avec succès"),
+  ));
+  assert.ok(chunks.some(
+    (chunk) => chunk.type === "text-delta" && chunk.delta.includes("book/manuscript/chapters/chapter.md"),
+  ));
 
   const session = provider.sessions[0];
   assert.equal(session.options.cwd, repoRoot);

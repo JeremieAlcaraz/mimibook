@@ -37,27 +37,30 @@ export function useAnnotations() {
 
   const edit = useCallback(
     (id: string, comment: string) => {
-      persist(annotations.map((a) => (a.id === id ? { ...a, comment } : a)));
+      persist(readStored().map((a) => (a.id === id ? { ...a, comment } : a)));
     },
-    [annotations, persist],
+    [persist],
   );
 
   const remove = useCallback(
-    (id: string) => persist(annotations.filter((a) => a.id !== id)),
-    [annotations, persist],
+    (id: string) => persist(readStored().filter((a) => a.id !== id)),
+    [persist],
   );
 
   const clear = useCallback(() => persist([]), [persist]);
 
   const updateSelection = useCallback(
     (id: string, selection: SelectionMeta) => {
-      persist(annotations.map((annotation) => (
+      // Reflow can report several annotations in one render pass. Read the
+      // synchronously persisted list for each update so React's batched state
+      // snapshot cannot make a later annotation overwrite earlier repairs.
+      persist(readStored().map((annotation) => (
         annotation.id === id
           ? { ...annotation, selection, pdf_context: buildPdfContext(annotation.quote, selection) }
           : annotation
       )));
     },
-    [annotations, persist],
+    [persist],
   );
 
   return { annotations, add, edit, remove, clear, updateSelection };
