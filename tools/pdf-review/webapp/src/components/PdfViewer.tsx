@@ -55,6 +55,15 @@ import type { AnnotationRecord } from "../lib/exportSchemaV2";
 import { normalize } from "../lib/sourceMap";
 import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
 
+export function annotationPositionIsCurrent(annotation: AnnotationRecord, meta: SelectionMeta): boolean {
+  const contextPages = annotation.pdf_context.pages.map((page) => page.page);
+  return JSON.stringify(meta.rects) === JSON.stringify(annotation.selection.rects)
+    && annotation.pdf_context.page_start === meta.page_start
+    && annotation.pdf_context.page_end === meta.page_end
+    && annotation.pdf_context.page_count === meta.page_count
+    && JSON.stringify(contextPages) === JSON.stringify(meta.pages);
+}
+
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
   src: string;
@@ -683,7 +692,7 @@ export function PdfViewer({
             onStatusRef.current?.(`Annotation ${annotation.id} could not be reflowed; verify its position`);
             continue;
           }
-          if (JSON.stringify(result.meta.rects) === JSON.stringify(annotation.selection.rects)) continue;
+          if (annotationPositionIsCurrent(annotation, result.meta)) continue;
           onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
         }
       }

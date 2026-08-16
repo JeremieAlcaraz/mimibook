@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, waitFor } from "@testing-library/react";
-import { PdfViewer } from "./PdfViewer";
+import { annotationPositionIsCurrent, PdfViewer } from "./PdfViewer";
+import type { AnnotationRecord } from "../lib/exportSchemaV2";
 
 // jsdom has no real <canvas> 2D context ("Not implemented"); stub it so
 // page.render() is reached and its call count is observable, same as any
@@ -52,6 +53,23 @@ vi.mock("../lib/pdfjs", () => ({
 }));
 
 describe("PdfViewer", () => {
+  it("persists reflow metadata when geometry is current but PDF context is stale", () => {
+    const selection = {
+      pages: [44, 45], page_start: 44, page_end: 45, page_count: 2, char_count: 10,
+      rects: [{ page: 44, rects: [{ x: 1, y: 2, width: 3, height: 4 }] }],
+    };
+    const annotation = {
+      selection,
+      pdf_context: { selected_text: "quote", page_start: 41, page_end: 41, page_count: 1, pages: [{ page: 41, text_excerpt: "old" }] },
+    } as AnnotationRecord;
+
+    expect(annotationPositionIsCurrent(annotation, selection)).toBe(false);
+    expect(annotationPositionIsCurrent({
+      ...annotation,
+      pdf_context: { selected_text: "quote", page_start: 44, page_end: 45, page_count: 2, pages: [{ page: 44, text_excerpt: "" }, { page: 45, text_excerpt: "" }] },
+    }, selection)).toBe(true);
+  });
+
   it("renders one .page-wrap with a canvas and textLayer per page, in order", async () => {
     numPages = 3;
     failLoad = false;

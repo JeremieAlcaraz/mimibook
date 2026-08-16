@@ -77,7 +77,7 @@ export interface AnnotationRecord {
   agent_instructions: { verify_before_editing: boolean; warnings: string[] };
 }
 
-function buildPdfContext(quote: string, meta: SelectionMeta): PdfContext {
+export function buildPdfContext(quote: string, meta: SelectionMeta): PdfContext {
   return {
     selected_text: quote,
     page_start: meta.page_start,

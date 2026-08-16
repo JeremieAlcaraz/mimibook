@@ -57,7 +57,7 @@ describe("useAnnotations", () => {
     expect(result.current.annotations[0]?.comment).toBe("updated");
   });
 
-  it("updates only an annotation's selection geometry", () => {
+  it("updates an annotation's selection geometry and PDF context together", () => {
     const { result } = renderHook(() => useAnnotations());
     act(() => result.current.add(makeRecord("ann-1")));
     const selection = {
@@ -71,6 +71,13 @@ describe("useAnnotations", () => {
     act(() => result.current.updateSelection("ann-1", selection));
 
     expect(result.current.annotations[0]?.selection).toEqual(selection);
+    expect(result.current.annotations[0]?.pdf_context).toEqual({
+      selected_text: "quote",
+      page_start: 2,
+      page_end: 2,
+      page_count: 1,
+      pages: [{ page: 2, text_excerpt: "" }],
+    });
     expect(result.current.annotations[0]?.comment).toBe("comment");
   });
 
