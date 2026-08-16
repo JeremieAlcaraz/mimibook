@@ -289,3 +289,15 @@ Le PDF rebuildé est bien chargé : l’échec vient du repositionnement de l’
 - Le commentaire et l’identifiant de l’annotation restent inchangés.
 
 La cause était double : les lignes PDF.js adjacentes perdaient leur espace lors de la recherche, et l’attente de la file de rendu se terminait avant que les couches de texte demandées soient réellement prêtes.
+
+### Rejeu E2E sur le PDF de 94 pages
+
+**Verdict Agent Browser : PASS — annotations utilisateur à revalider**
+
+- PDF courant : 94 pages, interligne global `1.05em`.
+- Annotation de régression injectée avec une ancienne géométrie page 4.
+- Après chargement, la sélection persistée passe automatiquement à la page 5.
+- Neuf rectangles sont recalculés et couvrent visuellement la quote sur la page 5.
+- Le badge affiche `PDF 5 / 94`.
+
+Le correctif fonctionne dans une session propre. Les annotations déjà corrompues ou un onglet resté sur une ancienne version du code doivent être rechargés et contrôlés séparément.

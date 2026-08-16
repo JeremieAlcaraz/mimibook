@@ -137,8 +137,21 @@ export default function App() {
   // value, so a selection made after opening the tab is still captured.
   const visibleContext = useVisibleContext(visiblePage, sourceBlocks);
   const getChatSettings = useMemo(() => () => chatSettings, [chatSettings]);
+  const handleAgentRebuildSuccess = useCallback(() => {
+    const at = new Date().toISOString();
+    setBuildState("ok");
+    setStatusMessage("Agent rebuild finished");
+    setPdfRevision((revision) => revision + 1);
+    setLastRebuildEvidence({
+      status: "ok",
+      at,
+      message: "PDF rebuild completed successfully by the agent.",
+      pdfPath: "/public/book.pdf",
+    });
+  }, []);
   const { messages, status, error, sendMessage, stop } = useChat({
     getSettings: getChatSettings,
+    onRebuildSuccess: handleAgentRebuildSuccess,
     getResource: () => {
       const context = computeVisibleContext(visiblePage, sourceBlocks);
       const capture = captureForChatRef.current;

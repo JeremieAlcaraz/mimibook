@@ -43,6 +43,34 @@ describe("useChat", () => {
     expect(result.current.messages).toHaveLength(1);
   });
 
+  it("reports each successful agent rebuild tool call once", () => {
+    fakeChats.length = 0;
+    const onRebuildSuccess = vi.fn();
+    renderHook(() => useChat({ getResource: vi.fn(), onRebuildSuccess }));
+    const chat = fakeChats[0];
+    const snapshot = {
+      status: "ready" as const,
+      error: undefined,
+      messages: [{
+        id: "a1",
+        role: "assistant",
+        parts: [{
+          type: "dynamic-tool",
+          toolName: "rebuild",
+          toolCallId: "rebuild-1",
+          state: "output-available",
+          input: {},
+          output: "Rebuild succeeded (return code 0).",
+        }],
+      } as UIMessage],
+    };
+
+    act(() => chat?.onChange(snapshot));
+    act(() => chat?.onChange(snapshot));
+
+    expect(onRebuildSuccess).toHaveBeenCalledTimes(1);
+  });
+
   it("delegates sendMessage and stop to the underlying chat", () => {
     fakeChats.length = 0;
     const { result } = renderHook(() => useChat({ getResource: vi.fn() }));

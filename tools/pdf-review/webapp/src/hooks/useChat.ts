@@ -18,6 +18,8 @@ export interface UseChatOptions {
   api?: string;
   getResource: () => PdfReviewChatResource | Promise<PdfReviewChatResource>;
   getSettings?: () => PdfReviewChatSettings;
+  /** Called once when an agent rebuild tool reports a successful PDF rebuild. */
+  onRebuildSuccess?: (output: unknown) => void;
 }
 
 export interface UseChatResult {
@@ -34,13 +36,44 @@ const INITIAL_SNAPSHOT: ObservableChatSnapshot<UIMessage> = {
   messages: [],
 };
 
-export function useChat({ api, getResource, getSettings }: UseChatOptions): UseChatResult {
+export function useChat({ api, getResource, getSettings, onRebuildSuccess }: UseChatOptions): UseChatResult {
   const getResourceRef = useRef(getResource);
   getResourceRef.current = getResource;
   const getSettingsRef = useRef(getSettings);
   getSettingsRef.current = getSettings;
+  const onRebuildSuccessRef = useRef(onRebuildSuccess);
+  onRebuildSuccessRef.current = onRebuildSuccess;
+  const handledRebuildCallsRef = useRef(new Set<string>());
 
   const [snapshot, setSnapshot] = useState<ObservableChatSnapshot<UIMessage>>(INITIAL_SNAPSHOT);
+
+  const handleSnapshot = useCallback((next: ObservableChatSnapshot<UIMessage>) => {
+    setSnapshot(next);
+    for (const message of next.messages) {
+      if (message.role !== "assistant") continue;
+      for (const part of message.parts) {
+        const toolPart = part as unknown as {
+          type?: string;
+          toolName?: string;
+          toolCallId?: string;
+          state?: string;
+          output?: unknown;
+        };
+        const toolName = toolPart.type === "dynamic-tool"
+          ? toolPart.toolName
+          : toolPart.type?.startsWith("tool-")
+            ? toolPart.type.slice("tool-".length)
+            : undefined;
+        if (toolName !== "rebuild" || toolPart.state !== "output-available" || !toolPart.toolCallId) continue;
+        const outputText = typeof toolPart.output === "string"
+          ? toolPart.output
+          : JSON.stringify(toolPart.output ?? "");
+        if (!outputText.includes("Rebuild succeeded") || handledRebuildCallsRef.current.has(toolPart.toolCallId)) continue;
+        handledRebuildCallsRef.current.add(toolPart.toolCallId);
+        onRebuildSuccessRef.current?.(toolPart.output);
+      }
+    }
+  }, []);
 
   const chat = useMemo(
     () =>
@@ -48,10 +81,10 @@ export function useChat({ api, getResource, getSettings }: UseChatOptions): UseC
         api,
         getResource: () => getResourceRef.current(),
         getSettings: () => getSettingsRef.current?.(),
-        onChange: setSnapshot,
+        onChange: handleSnapshot,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- getResource intentionally excluded: read via getResourceRef so a new inline callback each render doesn't recreate the chat client (and its message history) from scratch.
-    [api],
+    [api, handleSnapshot],
   );
 
   useEffect(() => {
