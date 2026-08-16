@@ -114,6 +114,64 @@ describe("PdfViewer", () => {
     expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
   });
 
+  it("virtualizes reading mode instead of eagerly rendering the whole document", async () => {
+    renderPage.mockClear();
+    textLayerRender.mockClear();
+    numPages = 10;
+    failLoad = false;
+    const onStatus = vi.fn();
+    const { container } = render(
+      <PdfViewer src="/test-fixtures/sample.pdf" annotationMode={false} onStatus={onStatus} />,
+    );
+
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith("3 selectable pages ready; more pages load near the viewport");
+    });
+    expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
+    expect(container.querySelectorAll("canvas")).toHaveLength(3);
+    expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
+    expect(textLayerRender).not.toHaveBeenCalled();
+  });
+
+  it("does not render the full document when an annotation cannot be reflowed", async () => {
+    renderPage.mockClear();
+    textLayerRender.mockClear();
+    getTextContent.mockResolvedValue({ items: [] });
+    numPages = 10;
+    failLoad = false;
+    const onStatus = vi.fn();
+    const annotation: AnnotationRecord = {
+      id: "ann-missing",
+      created_at: "2026-08-16T00:00:00.000Z",
+      schema_version: 2,
+      quote: "quote absent from this PDF",
+      comment: "test",
+      selection: { pages: [8], page_start: 8, page_end: 8, page_count: 1, char_count: 26, rects: [] },
+      source: null,
+      source_context: null,
+      pdf_context: { selected_text: "quote absent from this PDF", page_start: 8, page_end: 8, page_count: 1, pages: [] },
+      visual_context: null,
+      reliability: { status: "unsupported", warnings: [] },
+      agent_instructions: { verify_before_editing: true, warnings: [] },
+    };
+    const { container } = render(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        annotationMode={false}
+        annotations={[annotation]}
+        onAnnotationGeometryChange={vi.fn()}
+        onStatus={onStatus}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith(expect.stringContaining("could not be reflowed"));
+    });
+    expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
+    expect(container.querySelectorAll("canvas")).toHaveLength(4);
+    expect(renderPage.mock.calls.map(([page]) => page).sort((a, b) => a - b)).toEqual([1, 2, 3, 8]);
+  });
+
   it("reports status as it loads and renders each page", async () => {
     numPages = 2;
     failLoad = false;

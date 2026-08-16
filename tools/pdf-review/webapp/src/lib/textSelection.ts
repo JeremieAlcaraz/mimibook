@@ -301,7 +301,7 @@ function normalizeSearchCharacters(input: SearchCharacter[]): SearchCharacter[] 
   return normalized;
 }
 
-function normalizedText(value: string): string {
+export function normalizeReflowText(value: string): string {
   return normalizeSearchCharacters([...value].map((char) => ({ char })))
     .map((item) => item.char)
     .join("");
@@ -354,7 +354,7 @@ function getTextNodesForPages(pageNumbers: number[]): Text[] {
 
 /** Rebuilds selection rectangles from the current PDF.js text layer after a PDF reflow. */
 export function reflowSelectionFromQuote(quote: string, pageNumbers: number[] = []): SelectionReflowResult {
-  const target = normalizedText(quote);
+  const target = normalizeReflowText(quote);
   if (!target) return { status: "not-found", meta: null };
 
   const rawCharacters: SearchCharacter[] = [];

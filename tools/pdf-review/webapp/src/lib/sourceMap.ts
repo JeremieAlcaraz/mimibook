@@ -46,6 +46,24 @@ export function normalize(text: string): string {
   return out.trim();
 }
 
+/**
+ * Best single source block represented in a page excerpt. Unlike the
+ * annotation matcher this is deliberately linear: live page navigation only
+ * needs one contextual source ID and must never run the exhaustive 24-block
+ * range search on the main thread.
+ */
+export function bestBlockForPageText(pageNormalizedText: string, blocks: SourceBlock[]): SourceBlock | null {
+  let best: { block: SourceBlock; score: number } | null = null;
+  for (const block of blocks) {
+    const words = block.normalized.split(" ").filter((word) => word.length > 2);
+    if (words.length === 0) continue;
+    const hits = words.filter((word) => pageNormalizedText.includes(word)).length;
+    const score = hits / words.length;
+    if (!best || score > best.score) best = { block, score };
+  }
+  return best && best.score >= 0.6 ? best.block : null;
+}
+
 /** Files in chapter order, deduplicated (a chapter can contribute many blocks). */
 export function orderedFiles(blocks: SourceBlock[]): string[] {
   const seen = new Map<string, number>();

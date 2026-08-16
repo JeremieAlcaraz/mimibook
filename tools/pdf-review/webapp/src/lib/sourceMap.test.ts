@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesForPageText, normalize, orderedFiles, type SourceBlock } from "./sourceMap";
+import { bestBlockForPageText, filesForPageText, normalize, orderedFiles, type SourceBlock } from "./sourceMap";
 
 const BLOCKS: SourceBlock[] = [
   {
@@ -36,6 +36,16 @@ describe("orderedFiles", () => {
       "book/manuscript/chapters/00-b.md",
       "book/manuscript/chapters/01-a.md",
     ]);
+  });
+});
+
+describe("bestBlockForPageText", () => {
+  it("returns the strongest single block without a multi-block range search", () => {
+    expect(bestBlockForPageText(normalize("PDF Review test fixture"), BLOCKS)?.id).toBe("b-b1");
+  });
+
+  it("returns null below the page-context confidence threshold", () => {
+    expect(bestBlockForPageText("unrelated words", BLOCKS)).toBeNull();
   });
 });
 

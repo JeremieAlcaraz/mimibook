@@ -6,19 +6,17 @@
  * with matched source-map block IDs attached. This is what both the
  * Annotation and Chat tabs' "what will be sent" context is built from.
  *
- * Matching reuses T10's `findBestMatch` word-overlap heuristic against the
- * selection (or a leading slice of the visible page text) — the legacy
- * viewer's own `getVisibleContext()` allows low-confidence matches here
- * (`includeLowConfidence: true`) since this is informational context, not
- * a saved annotation's reliability, so no threshold beyond `findBestMatch`'s
- * own is applied.
+ * Explicit selections still use T10's full `findBestMatch` mapping. Ordinary
+ * page changes use a linear single-block overlap matcher instead: this is
+ * informational context, and running the exhaustive multi-block annotation
+ * search during navigation previously blocked the main thread for seconds.
  */
 import { useEffect, useState } from "react";
 import { findBestMatch } from "../lib/annotationMatch";
 import { pageText } from "../lib/pageText";
 import { getSelectionMeta } from "../lib/textSelection";
 import { buildVisibleContext, type VisibleContext } from "../lib/visibleContext";
-import type { SourceBlock } from "../lib/sourceMap";
+import { bestBlockForPageText, normalize, type SourceBlock } from "../lib/sourceMap";
 
 const VISIBLE_TEXT_MATCH_SLICE = 1800;
 
@@ -34,14 +32,16 @@ export function computeVisibleContext(
   const selectedText = meta ? (selection?.toString().trim() ?? "") : "";
   const effectivePage = pageNumber ?? meta?.page_start ?? null;
   const visibleText = effectivePage ? pageText(effectivePage) : "";
-  const matchText = selectedText || visibleText.slice(0, VISIBLE_TEXT_MATCH_SLICE);
-  const match = matchText ? findBestMatch(matchText, blocks) : null;
+  const selectedMatch = selectedText ? findBestMatch(selectedText, blocks) : null;
+  const visibleBlock = !selectedText && visibleText
+    ? bestBlockForPageText(normalize(visibleText.slice(0, VISIBLE_TEXT_MATCH_SLICE)), blocks)
+    : null;
 
   return buildVisibleContext({
     pageNumber: effectivePage,
     visibleText,
     selectedText,
-    sourceBlockIds: match ? [match.block_id] : [],
+    sourceBlockIds: selectedMatch ? [selectedMatch.block_id] : visibleBlock ? [visibleBlock.id] : [],
   });
 }
 

@@ -49,10 +49,9 @@ import {
 } from "../lib/pdfjs";
 import { cn } from "../lib/utils";
 import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection";
-import { reflowSelectionFromQuote } from "../lib/textSelection";
+import { normalizeReflowText, reflowSelectionFromQuote } from "../lib/textSelection";
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
-import { normalize } from "../lib/sourceMap";
 import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
 
 export function annotationPositionIsCurrent(annotation: AnnotationRecord, meta: SelectionMeta): boolean {
@@ -167,6 +166,7 @@ export function PdfViewer({
   const captureStartRef = useRef<{ wrap: HTMLElement; page: number; x: number; y: number } | null>(null);
   const activeRenderTaskRef = useRef<{ cancel: () => void } | null>(null);
   const reflowModeRef = useRef(false);
+  const pageTextCacheRef = useRef(new Map<number, Promise<string>>());
 
   const [error, setError] = useState<string | null>(null);
   const [visiblePage, setVisiblePage] = useState(1);
@@ -177,6 +177,34 @@ export function PdfViewer({
   });
   const [doc, setDoc] = useState<LoadedDoc | null>(null);
   const pdfRef = useRef<PDFDocumentProxy | null>(null);
+
+  function getNormalizedPdfPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
+    const cached = pageTextCacheRef.current.get(pageNumber);
+    if (cached) return cached;
+    const pending = pdf.getPage(pageNumber)
+      .then((page) => page.getTextContent())
+      .then((content) => normalizeReflowText(content.items
+        .map((item) => ("str" in item ? item.str : ""))
+        .join(" ")))
+      .catch((error) => {
+        pageTextCacheRef.current.delete(pageNumber);
+        throw error;
+      });
+    pageTextCacheRef.current.set(pageNumber, pending);
+    return pending;
+  }
+
+  function jumpToPage(page: HTMLElement) {
+    const root = rootRef.current;
+    const scrollContainer = root?.closest<HTMLElement>("main");
+    if (root && scrollContainer) {
+      // Avoid scrollIntoView on the 94-page surface: Chromium may synchronously
+      // walk/rasterize the entire ancestor chain, especially on backward jumps.
+      scrollContainer.scrollTop = root.offsetTop + page.offsetTop;
+      return;
+    }
+    page.scrollIntoView({ behavior: "auto", block: "start" });
+  }
 
   function syncSelectionOverlay(container: HTMLDivElement) {
     const currentSelection = selectionRef.current;
@@ -290,24 +318,27 @@ export function PdfViewer({
       ? container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${scrollToPage}"]`)
       : null;
     if (directPage) {
-      directPage.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Teleports must be instant. Smooth-scrolling across dozens of page
+      // placeholders causes IntersectionObserver to enqueue every page on
+      // the path and can starve subsequent clicks for many seconds.
+      jumpToPage(directPage);
       return;
     }
     if (!scrollToText || !pdfRef.current) return;
     const pdf = pdfRef.current;
+    const target = normalizeReflowText(scrollToText);
     void (async () => {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
         const page = container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
         const renderedText = page?.querySelector(".textLayer")?.textContent ?? "";
-        const text = renderedText || (await (await pdf.getPage(pageNumber)).getTextContent()).items
-          .map((item) => ("str" in item ? item.str : ""))
-          .join(" ");
-        // PDF text items may contain line-break hyphenation and punctuation
-        // spacing that differs from the source-map block text.
-        if (normalize(text).includes(normalize(scrollToText))) {
-          if (!cancelled) page?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const text = renderedText ? normalizeReflowText(renderedText) : await getNormalizedPdfPageText(pdf, pageNumber);
+        if (text.includes(target)) {
+          if (!cancelled && page) jumpToPage(page);
           return;
         }
+        // Keep chapter lookup interruptible while progressively filling the
+        // page-text cache used by later sidebar clicks.
+        if (pageNumber % 4 === 0) await yieldToBrowser();
       }
     })();
     return () => { cancelled = true; };
@@ -408,6 +439,7 @@ export function PdfViewer({
     let cancelled = false;
     setError(null);
     setDoc(null);
+    pageTextCacheRef.current.clear();
     setVisiblePage(1);
     setPageCount(null);
     containerRef.current?.replaceChildren();
@@ -616,44 +648,43 @@ export function PdfViewer({
       );
       reflowModeRef.current = hasSavedTextAnnotations;
 
-      if (!annotationMode) {
-        // Reading mode deliberately pays the canvas cost once and keeps the
-        // whole document immediately readable. Text layers stay disabled, so
-        // scrolling does not trigger selection/layout work.
-        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
-          queuePage(Number(wrap.dataset.pageNumber), wrap);
-        }
-        await drainRenderQueue();
-      } else {
-        renderObserverRef.current = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              const wrap = entry.target as HTMLDivElement;
-              const pageNum = Number(wrap.dataset.pageNumber);
-              renderObserverRef.current?.unobserve(wrap);
-              queuePage(pageNum, wrap);
-            }
-          },
-          { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
-        );
-        for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
-          const pageNum = Number(wrap.dataset.pageNumber);
-          if (pageNum <= INITIAL_RENDER_PAGES) {
+      // Both modes render only the initial/near-viewport window. Rendering
+      // every canvas (and, during recovery, every text layer) monopolized the
+      // main thread for tens of seconds and delayed annotation/sidebar clicks.
+      renderObserverRef.current = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const wrap = entry.target as HTMLDivElement;
+            const pageNum = Number(wrap.dataset.pageNumber);
+            renderObserverRef.current?.unobserve(wrap);
             queuePage(pageNum, wrap);
-            await drainRenderQueue();
-          } else {
-            renderObserverRef.current.observe(wrap);
           }
+        },
+        { rootMargin: `${RENDER_OVERSCAN_PX}px 0px` },
+      );
+      for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
+        const pageNum = Number(wrap.dataset.pageNumber);
+        if (pageNum <= INITIAL_RENDER_PAGES) {
+          queuePage(pageNum, wrap);
+        } else {
+          renderObserverRef.current.observe(wrap);
         }
       }
+      await drainRenderQueue();
       async function reflowSavedAnnotations() {
-        if (!onAnnotationGeometryChangeRef.current) return;
+        if (!onAnnotationGeometryChangeRef.current) {
+          reflowModeRef.current = false;
+          return;
+        }
         reflowModeRef.current = true;
         const savedAnnotations = (annotationsRef.current ?? []).filter(
           (annotation) => annotation.selection.page_count > 0 && annotation.quote.trim(),
         );
-        if (savedAnnotations.length === 0) return;
+        if (savedAnnotations.length === 0) {
+          reflowModeRef.current = false;
+          return;
+        }
 
         // First render the pages where the old geometry placed each annotation.
         // This keeps the common case cheap while still giving the text matcher
@@ -674,15 +705,45 @@ export function PdfViewer({
         }
 
         if (unresolved.length > 0) {
-          // A layout change can move a quote to another page. Load every text
-          // layer only for this correctness fallback; normal reading remains
-          // virtualized when no reflow is needed.
-          for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
-            queuePage(Number(wrap.dataset.pageNumber), wrap);
+          // Locate moved quotes with PDF.js text extraction, then materialize
+          // text layers only for the small matching window. The previous
+          // fallback rendered all ~100 canvases/text layers on the main thread.
+          const candidatePages = new Map<string, number[]>();
+          for (const annotation of unresolved) {
+            const needle = normalizeReflowText(annotation.quote).slice(0, 48);
+            const oldPage = annotation.selection.page_start ?? 1;
+            const nearby = [oldPage];
+            for (let distance = 1; distance <= 8; distance += 1) {
+              nearby.push(oldPage - distance, oldPage + distance);
+            }
+            const searchOrder = [...new Set([
+              ...nearby.filter((page) => page >= 1 && page <= pdf.numPages),
+              ...Array.from({ length: pdf.numPages }, (_, index) => index + 1),
+            ])];
+            let locatedPage: number | undefined;
+            for (let index = 0; index < searchOrder.length; index += 1) {
+              const pageNumber = searchOrder[index];
+              if (!pageNumber) continue;
+              if ((await getNormalizedPdfPageText(pdf, pageNumber)).includes(needle)) {
+                locatedPage = pageNumber;
+                break;
+              }
+              if (index % 4 === 3) await yieldToBrowser();
+            }
+            if (!locatedPage) continue;
+            const windowSize = Math.min(8, Math.max(3, annotation.selection.page_count + 2));
+            const pages = Array.from({ length: windowSize }, (_, index) => locatedPage + index)
+              .filter((page) => page <= pdf.numPages);
+            candidatePages.set(annotation.id, pages);
+            for (const pageNumber of pages) {
+              const wrap = containerEl.querySelector<HTMLDivElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
+              if (wrap) queuePage(pageNumber, wrap);
+            }
           }
           await drainRenderQueue();
           for (const annotation of unresolved) {
-            results.set(annotation.id, reflowSelectionFromQuote(annotation.quote));
+            const pages = candidatePages.get(annotation.id);
+            if (pages) results.set(annotation.id, reflowSelectionFromQuote(annotation.quote, pages));
           }
         }
 
@@ -695,6 +756,8 @@ export function PdfViewer({
           if (annotationPositionIsCurrent(annotation, result.meta)) continue;
           onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
         }
+        // Reading-mode pages rendered after recovery need canvases only.
+        reflowModeRef.current = false;
       }
 
       if (!cancelled) {
