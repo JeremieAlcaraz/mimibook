@@ -224,13 +224,19 @@ describe("getSelectionMeta", () => {
       textLayer.appendChild(span);
     }
     page.appendChild(textLayer);
-    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
     Object.defineProperty(Range.prototype, "getClientRects", {
       configurable: true,
-      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+      value: function (this: Range) {
+        const text = this.startContainer.textContent ?? "";
+        const top = text.includes("footnote") ? 100 : text.includes("after") ? 200 : 30;
+        const selectionRect = rect({ left: 20, top, right: 130, bottom: top + 15, width: 110, height: 15 });
+        return { length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } } as unknown as DOMRectList;
+      },
     });
 
-    expect(reflowSelectionFromQuote("main text before main text after", [1]).status).toBe("matched");
+    const result = reflowSelectionFromQuote("main text before main text after", [1]);
+    expect(result.status).toBe("matched");
+    expect(result.status === "matched" ? result.meta.rects[0]?.rects.map((item) => item.y) : []).toEqual([30, 200]);
   });
 
   it("reflows across an inserted printed page number", () => {
@@ -245,13 +251,19 @@ describe("getSelectionMeta", () => {
       textLayer.appendChild(span);
     }
     page.appendChild(textLayer);
-    const selectionRect = rect({ left: 20, top: 30, right: 130, bottom: 45, width: 110, height: 15 });
     Object.defineProperty(Range.prototype, "getClientRects", {
       configurable: true,
-      value: () => ({ length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } }) as unknown as DOMRectList,
+      value: function (this: Range) {
+        const text = this.startContainer.textContent ?? "";
+        const top = text === "40" ? 300 : text.includes("after") ? 200 : 30;
+        const selectionRect = rect({ left: 20, top, right: 130, bottom: top + 15, width: 110, height: 15 });
+        return { length: 1, 0: selectionRect, item: () => selectionRect, [Symbol.iterator]: function* () { yield selectionRect; } } as unknown as DOMRectList;
+      },
     });
 
-    expect(reflowSelectionFromQuote("text before text after", [1]).status).toBe("matched");
+    const result = reflowSelectionFromQuote("text before text after", [1]);
+    expect(result.status).toBe("matched");
+    expect(result.status === "matched" ? result.meta.rects[0]?.rects.map((item) => item.y) : []).toEqual([30, 200]);
   });
 
   it("returns an empty pages array when the selection doesn't overlap any page", () => {

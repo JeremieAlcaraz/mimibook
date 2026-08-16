@@ -155,14 +155,13 @@ function getPreciseSelectionRects(range: Range): DOMRect[] {
  * client rects translated into page-relative coordinates for each of them.
  * Returns `null` for an empty/collapsed selection, same as the source.
  */
-export function getSelectionMetaFromRange(range: Range, selectedText = range.toString()): SelectionMeta | null {
+function getSelectionMetaFromClientRects(rects: DOMRect[], selectedText: string): SelectionMeta | null {
   if (!selectedText.trim()) return null;
-
-  const rects = getPreciseSelectionRects(range);
+  const mergedRects = mergeSelectionRects(rects);
   const pageWraps = [...document.querySelectorAll<HTMLElement>(".page-wrap")];
 
   const pages = pageWraps
-    .filter((page) => rects.some((rect) => rectIntersectsPage(rect, page.getBoundingClientRect())))
+    .filter((page) => mergedRects.some((rect) => rectIntersectsPage(rect, page.getBoundingClientRect())))
     .map((page) => Number(page.dataset.pageNumber))
     .filter((n) => Number.isFinite(n));
   const uniquePages = [...new Set(pages)].sort((a, b) => a - b);
@@ -181,7 +180,7 @@ export function getSelectionMetaFromRange(range: Range, selectedText = range.toS
     const pageNumber = Number(page.dataset.pageNumber);
     if (!uniquePages.includes(pageNumber)) continue;
     const pageRect = page.getBoundingClientRect();
-    const rectsForPage = rects
+    const rectsForPage = mergedRects
       .filter((rect) => rectIntersectsPage(rect, pageRect))
       // Keep a bounded payload, but cover long single-page selections such as
       // the H-02-R2 manual-validation range without silently truncating them.
@@ -210,6 +209,10 @@ export function getSelectionMetaFromRange(range: Range, selectedText = range.toS
     rects: pageRects,
     page_sizes: pageSizes,
   };
+}
+
+export function getSelectionMetaFromRange(range: Range, selectedText = range.toString()): SelectionMeta | null {
+  return getSelectionMetaFromClientRects(getPreciseSelectionRects(range), selectedText);
 }
 
 export function getSelectionMeta(selection: Selection | null): SelectionMeta | null {
@@ -385,13 +388,41 @@ export function reflowSelectionFromQuote(quote: string, pageNumbers: number[] = 
 
   const matchIndex = matches[0];
   if (matchIndex === undefined) return { status: "not-found", meta: null };
-  const start = positions[matchIndex];
-  const end = positions[matchIndex + target.length - 1];
-  if (!start || !end) return { status: "not-found", meta: null };
-  const range = document.createRange();
-  range.setStart(start.node, start.offset);
-  range.setEnd(end.node, end.offset + 1);
-  const meta = getSelectionMetaFromRange(range, quote);
+  const matchedPositions = positions.slice(matchIndex, matchIndex + target.length);
+  if (matchedPositions.length !== target.length) return { status: "not-found", meta: null };
+
+  // Build one range per contiguous retained text node. A single broad DOM
+  // range would also paint excluded nodes located between the match pieces,
+  // notably footnote prose and the printed page number at a page break.
+  const ranges: Range[] = [];
+  let groupStart: TextPosition | undefined;
+  let groupEnd: TextPosition | undefined;
+  const flushGroup = () => {
+    if (!groupStart || !groupEnd) return;
+    const range = document.createRange();
+    range.setStart(groupStart.node, groupStart.offset);
+    range.setEnd(groupEnd.node, Math.min((groupEnd.node.textContent ?? "").length, groupEnd.offset + 1));
+    if (!range.collapsed) ranges.push(range);
+    groupStart = undefined;
+    groupEnd = undefined;
+  };
+  for (const position of matchedPositions) {
+    if (!groupStart) {
+      groupStart = position;
+      groupEnd = position;
+      continue;
+    }
+    if (groupEnd && position.node === groupEnd.node && position.offset <= groupEnd.offset + 1) {
+      if (position.offset > groupEnd.offset) groupEnd = position;
+      continue;
+    }
+    flushGroup();
+    groupStart = position;
+    groupEnd = position;
+  }
+  flushGroup();
+
+  const meta = getSelectionMetaFromClientRects(ranges.flatMap(getPreciseSelectionRects), quote);
   return meta && meta.rects.length > 0
     ? { status: "matched", meta }
     : { status: "not-found", meta: null };
