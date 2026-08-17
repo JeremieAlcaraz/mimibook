@@ -136,6 +136,8 @@ export interface PdfViewerProps {
   scrollToPage?: number | null;
   /** Text fragment used to locate a source chapter in rendered text layers. */
   scrollToText?: string | null;
+  /** Increments for every source click, including repeated clicks on the same file. */
+  sourceNavigationRequest?: number;
   /** When false, skip text-layer rendering and text annotation work. */
   annotationMode?: boolean;
   /** Called after a bounded visual crop is created from one PDF page. */
@@ -179,6 +181,7 @@ export function PdfViewer({
   captureMode = false,
   scrollToPage = null,
   scrollToText = null,
+  sourceNavigationRequest = 0,
   annotationMode = true,
   onVisualCapture,
   visualAnnotations,
@@ -219,6 +222,7 @@ export function PdfViewer({
   const pageTextCacheRef = useRef(new Map<number, Promise<string>>());
 
   const [error, setError] = useState<string | null>(null);
+  const [sourceNavigationError, setSourceNavigationError] = useState<string | null>(null);
   const [visiblePage, setVisiblePage] = useState(1);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [fitWidth, setFitWidth] = useState<number | null>(() => {
@@ -386,6 +390,7 @@ export function PdfViewer({
     if (!scrollToText || !pdfRef.current) return;
     const pdf = pdfRef.current;
     const target = normalizeSourceNavigationText(scrollToText);
+    setSourceNavigationError(null);
     void (async () => {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
         const page = container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
@@ -393,17 +398,24 @@ export function PdfViewer({
         const pageText = renderedText ? renderedText : await getNormalizedPdfPageText(pdf, pageNumber);
         const text = normalizeSourceNavigationText(pageText);
         if (text.includes(target)) {
-          if (!cancelled && page) jumpToPage(page);
+          if (!cancelled && page) {
+            setSourceNavigationError(null);
+            jumpToPage(page);
+          }
           return;
         }
         // Keep chapter lookup interruptible while progressively filling the
         // page-text cache used by later sidebar clicks.
         if (pageNumber % 4 === 0) await yieldToBrowser();
       }
-      if (!cancelled) onStatusRef.current?.("Source passage not found in this PDF");
+      if (!cancelled) {
+        const message = "Source passage not found in this PDF";
+        setSourceNavigationError(message);
+        onStatusRef.current?.(message);
+      }
     })();
     return () => { cancelled = true; };
-  }, [scrollToPage, scrollToText]);
+  }, [scrollToPage, scrollToText, sourceNavigationRequest]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -876,6 +888,7 @@ export function PdfViewer({
         <div className="pdf-page-indicator" aria-label={`PDF page ${visiblePage} of ${pageCount}`}>
           <span>PDF {visiblePage} / {pageCount}</span>
           {printedPage ? <span>Livre p. {printedPage}</span> : null}
+          {sourceNavigationError ? <span role="status">{sourceNavigationError}</span> : null}
         </div>
       ) : null}
       {/*

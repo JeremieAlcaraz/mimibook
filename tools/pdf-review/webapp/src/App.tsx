@@ -58,6 +58,7 @@ export default function App() {
   const [visiblePage, setVisiblePage] = useState<number | null>(null);
   const [scrollToPage, setScrollToPage] = useState<number | null>(null);
   const [scrollToText, setScrollToText] = useState<string | null>(null);
+  const [sourceNavigationRequest, setSourceNavigationRequest] = useState(0);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [pdfRevision, setPdfRevision] = useState(0);
   const reviewSessions = useReviewSessions(pageCount ?? 1);
@@ -115,8 +116,10 @@ export default function App() {
   const goToText = useCallback((text: string | null | undefined) => {
     if (!text) return;
     setScrollToPage(null);
-    setScrollToText(null);
-    window.requestAnimationFrame(() => setScrollToText(text));
+    setScrollToText(text);
+    // A request token makes repeated clicks on the same source observable to
+    // PdfViewer instead of relying on React committing an intermediate null.
+    setSourceNavigationRequest((request) => request + 1);
   }, []);
   const visibleSourceFiles = useVisibleSourceFiles(visiblePage, sourceBlocks);
   const { selection, clear: clearSelection } = useTextSelection();
@@ -394,6 +397,7 @@ export default function App() {
               onPageCount={setPageCount}
               scrollToPage={scrollToPage}
               scrollToText={scrollToText}
+              sourceNavigationRequest={sourceNavigationRequest}
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
               annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}

@@ -200,6 +200,18 @@ describe("PdfViewer", () => {
     );
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     expect((scrollIntoView.mock.instances.at(-1) as HTMLElement).dataset.pageNumber).toBe("1");
+
+    scrollIntoView.mockClear();
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        scrollToText="Ce n’est pas tous les jours qu’on écrit un livre."
+        sourceNavigationRequest={1}
+        onStatus={onStatus}
+      />,
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect((scrollIntoView.mock.instances.at(-1) as HTMLElement).dataset.pageNumber).toBe("1");
   });
 
   it("reports a visible status when a source passage cannot be found", async () => {
@@ -213,6 +225,7 @@ describe("PdfViewer", () => {
       <PdfViewer src="/test-fixtures/sample.pdf" scrollToText="passage totalement absent" onStatus={onStatus} />,
     );
     await waitFor(() => expect(onStatus).toHaveBeenCalledWith("Source passage not found in this PDF"));
+    expect(container.querySelector('[role="status"]')).toHaveTextContent("Source passage not found in this PDF");
   });
 
   it("does not render the full document when an annotation cannot be reflowed", async () => {
