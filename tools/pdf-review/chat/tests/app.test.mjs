@@ -128,7 +128,9 @@ test("static serving is limited to public assets and ignores cache-busting queri
   assert.equal(index.status, 200);
   assert.match(index.headers.get("content-type") ?? "", /^text\/html/);
   assert.match(await index.text(), /fixture/);
-  assert.equal((await app.request("http://localhost/public/asset.txt")).status, 200);
+  const publicAsset = await app.request("http://localhost/public/asset.txt?revision=current");
+  assert.equal(publicAsset.status, 200);
+  assert.equal(publicAsset.headers.get("cache-control"), "no-store");
   assert.equal((await app.request("http://localhost/public/missing.txt")).status, 404);
   assert.equal((await app.request("http://localhost/scripts/private.py")).status, 404);
   assert.equal((await app.request("http://localhost/public/../scripts/private.py")).status, 404);

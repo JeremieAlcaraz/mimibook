@@ -159,6 +159,10 @@ export function createApp(options: GatewayOptions): Hono {
     );
   });
 
+  app.use("/public/*", async (context, next) => {
+    context.header("Cache-Control", "no-store");
+    await next();
+  });
   app.use("/public/*", serveStatic({ root: options.toolRoot }));
   app.use("/legacy/*", serveStatic({
     root: join(options.toolRoot, "_legacy"),

@@ -23,9 +23,11 @@ function serveRealBook(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith("/public/")) return next();
-        const filePath = resolve(REAL_BOOK_DIR, req.url.slice("/public/".length));
+        const pathname = new URL(req.url, "http://pdf-review.local").pathname;
+        const filePath = resolve(REAL_BOOK_DIR, pathname.slice("/public/".length));
         if (!filePath.startsWith(REAL_BOOK_DIR) || !existsSync(filePath)) return next();
         res.setHeader("Content-Type", filePath.endsWith(".pdf") ? "application/pdf" : "application/json");
+        res.setHeader("Cache-Control", "no-store");
         res.end(readFileSync(filePath));
       });
     },

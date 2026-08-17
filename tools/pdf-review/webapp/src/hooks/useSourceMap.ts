@@ -19,7 +19,7 @@ export function useSourceMap(src = "/test-fixtures/source-map.json"): UseSourceM
   useEffect(() => {
     let cancelled = false;
     setStatus("Loading source map…");
-    fetch(src)
+    fetch(src, { cache: "no-store" })
       .then((r) => r.json())
       .then((data: { blocks: SourceBlock[] }) => {
         if (cancelled) return;

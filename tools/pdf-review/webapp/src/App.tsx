@@ -61,6 +61,8 @@ export default function App() {
   const [sourceNavigationRequest, setSourceNavigationRequest] = useState(0);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [pdfRevision, setPdfRevision] = useState(0);
+  const assetSessionRevision = useRef(Date.now()).current;
+  const assetRevision = `${assetSessionRevision}-${pdfRevision}`;
   const reviewSessions = useReviewSessions(pageCount ?? 1);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
@@ -93,7 +95,10 @@ export default function App() {
     // Load capabilities once; settings are persisted locally and intentionally not global Pi config.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const { blocks: sourceBlocks } = useSourceMap("/public/source-map.json");
+  // PDF and source map are one canonical pair. A session nonce avoids a
+  // browser reusing either half from an older composition, while pdfRevision
+  // refreshes both together after an in-app rebuild.
+  const { blocks: sourceBlocks } = useSourceMap(`/public/source-map.json?revision=${assetRevision}`);
   const sourceFiles = orderedFiles(sourceBlocks);
   const firstBlockByFile = useMemo(() => {
     const blocks = new Map<string, string>();
@@ -392,7 +397,7 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src={`/public/book.pdf?revision=${pdfRevision}`}
+              src={`/public/book.pdf?revision=${assetRevision}`}
               onVisiblePageChange={setVisiblePage}
               onPageCount={setPageCount}
               scrollToPage={scrollToPage}
