@@ -4,13 +4,14 @@
 
 ## État actuel
 
-Ce dossier contient uniquement la fondation documentaire du projet :
+Ce dossier contient la fondation documentaire et le premier moteur de domaine du projet :
 
-- un point d’entrée pour les futures commandes avec [`justfile`](justfile) ;
-- un espace réservé aux exigences officielles de Lulu dans [`docs/lulu/`](docs/lulu/) ;
-- une séparation explicite entre règles vérifiées et décisions de conception à venir.
+- un point d’entrée reproductible avec [`justfile`](justfile) ;
+- les exigences officielles de Lulu dans [`docs/lulu/`](docs/lulu/) ;
+- un moteur TypeScript pur sous [`src/domain/`](src/domain/) ;
+- le profil audité `lulu-pocketbook-paperback` et ses tests.
 
-Aucune application ni génération de couverture n’est encore implémentée.
+Aucune interface ni génération de couverture n’est encore implémentée.
 
 ## Périmètre visé
 
@@ -24,17 +25,28 @@ Aucune application ni génération de couverture n’est encore implémentée.
 
 Ce périmètre reste indicatif. Les formats, paramètres, règles de calcul et choix d’export seront cadrés dans des issues dédiées à partir des sources officielles.
 
-## Hors scope de cette fondation
+## Moteur géométrique
 
-Cette première étape n’inclut pas :
+L’API publique calcule la planche physique sans pixels ni arrondi d’affichage :
+
+```ts
+import { computeCoverGeometry } from "./src/index";
+
+const geometry = computeCoverGeometry("lulu-pocketbook-paperback", 204);
+```
+
+Le résultat décrit le dos, le canvas, les régions de quatrième/dos/première, les guides, les zones sûres et la faisabilité du texte de dos. Le nombre de pages reste toujours une entrée dynamique.
+
+## Hors scope actuel
+
+Cette étape n’inclut pas :
 
 - le scaffolding Vite/React ;
 - une interface utilisateur ;
-- un modèle de paramètres ;
-- le calcul du dos ou des dimensions finales ;
+- la lecture du nombre de pages dans un PDF ;
 - la création, l’import ou l’export d’un PDF ;
 - la validation automatique d’un fichier ;
-- la prise en charge d’un autre printer.
+- les hardcovers, jaquettes, autres formats ou autres printers.
 
 ## Commandes
 
@@ -46,7 +58,7 @@ just check
 just status
 ```
 
-Ces commandes documentent et vérifient uniquement la fondation actuelle. Elles ne génèrent pas de couverture.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck et les tests du moteur. Ces commandes ne génèrent pas encore de couverture.
 
 ## Documentation Lulu
 

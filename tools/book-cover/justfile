@@ -1,4 +1,4 @@
-# Fondation documentaire uniquement : aucune application n'est encore implémentée.
+# Fondation documentaire et moteur géométrique pur ; aucune UI n'est encore implémentée.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -6,8 +6,12 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Vérifier que la fondation documentaire attendue est présente.
-check:
+# Installer les dépendances verrouillées du moteur.
+install:
+    @pnpm install --frozen-lockfile
+
+# Vérifier la documentation et le moteur géométrique.
+check: install
     @test -f README.md
     @test -f docs/lulu/README.md
     @test -f docs/lulu/sources.md
@@ -16,9 +20,10 @@ check:
     @grep -q "page_count / 444 + 0.06" docs/lulu/spine-calculation.md
     @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
     @grep -q 'trim_height_in.*6.875' docs/lulu/spine-calculation.md
-    @echo "Fondation book-cover et profil Pocketbook paperback valides."
+    @pnpm run check
+    @echo "Fondation book-cover et moteur Pocketbook paperback valides."
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : fondation documentaire uniquement"
-    @echo "Vite, React et la génération de couverture ne sont pas encore implémentés."
+    @echo "book-cover : documentation + moteur géométrique Pocketbook paperback"
+    @echo "Vite, React, la lecture PDF et la génération de couverture ne sont pas encore implémentés."

@@ -98,6 +98,7 @@ Exigences Lulu confirmées :
 - marge de sécurité générale : `0.5 in / 12.7 mm` à l’intérieur des lignes de coupe pour le texte et les éléments importants ;
 - texte du dos : au moins `0.125 in / 3.175 mm` entre le texte et chacun des deux bords du dos ;
 - 80 pages ou moins : aucun texte sur le dos ;
+- au-delà de 80 pages, cette recommandation ne garantit pas à elle seule assez de largeur : le moteur exige aussi une largeur positive après les deux retraits de `0.125 in` ; avec la formule officielle, la première valeur entière qui satisfait les deux règles est 85 pages ;
 - tolérance de coupe annoncée : `0.125 in / 3.175 mm` vers la première ou la quatrième ;
 - le fond ou graphisme du dos doit rester cohérent avec le reste de la couverture.
 
