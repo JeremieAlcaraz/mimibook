@@ -121,7 +121,6 @@ Cette étape n’inclut pas :
 - l'undo/redo avancé et les outils graphiques libres de type Figma ;
 - la création ou l’export d’une couverture PDF ;
 - l'interface de sauvegarde et de sélection d'un projet ;
-- les éléments texte/image et leurs contraintes d'édition ;
 - le preflight complet de l'artefact de release ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
 
