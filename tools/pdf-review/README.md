@@ -48,19 +48,21 @@ python3 tools/pdf-review/scripts/launch.py --server hono --pdf releases/v1/le-mo
 
 Generated files live under `tools/pdf-review/public/` and are ignored by git:
 
-- `book.pdf`
+- `book.pdf` — canonical 108 × 175 mm Lulu Pocket composition
+- `work.pdf` — A4 reading and annotation composition
 - `source-map.json`
 - `build-status.json`
 
 ## Rebuild behavior
 
-The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which runs the canonical reader build:
+The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which builds both real compositions before regenerating the shared source map:
 
 ```bash
-python3 scripts/build_reader_pdf.py --output tools/pdf-review/public/book.pdf
+python3 scripts/build_reader_pdf.py --profile book --output tools/pdf-review/public/book.pdf
+python3 scripts/build_reader_pdf.py --profile work --output tools/pdf-review/public/work.pdf
 ```
 
-Then it regenerates the source map and reloads the viewer with a `pdfBust` cache-busting query.
+The floating **Travail A4 / Livre Pocket** selector swaps these already-built artifacts without invoking Typst. The choice is remembered locally. Pocket remains the canonical release; annotations are reflowed from their quote before geometry from another profile is shown.
 
 The frozen HTTP, static-serving, worker-process, error, and rollback baseline for the Python fallback is documented in [`docs/server-contracts.md`](docs/server-contracts.md). Run its isolated executable checks with:
 

@@ -214,31 +214,40 @@ export function buildVisualAnnotationRecord({
 export interface ExportPayload {
   schema_version: 2;
   exported_at: string;
+  layout_profile?: "book" | "work";
+  source_pdf?: string;
   annotation_count: number;
   annotations: AnnotationRecord[];
 }
 
-export function buildExportPayload(annotations: AnnotationRecord[]): ExportPayload {
+export function buildExportPayload(
+  annotations: AnnotationRecord[],
+  layoutProfile?: "book" | "work",
+): ExportPayload {
   return {
     schema_version: 2,
     exported_at: new Date().toISOString(),
+    ...(layoutProfile ? {
+      layout_profile: layoutProfile,
+      source_pdf: layoutProfile === "book" ? "public/book.pdf" : "public/work.pdf",
+    } : {}),
     annotation_count: annotations.length,
     annotations,
   };
 }
 
-export function exportJsonText(annotations: AnnotationRecord[]): string {
-  return JSON.stringify(buildExportPayload(annotations), null, 2);
+export function exportJsonText(annotations: AnnotationRecord[], layoutProfile?: "book" | "work"): string {
+  return JSON.stringify(buildExportPayload(annotations, layoutProfile), null, 2);
 }
 
 /** Copies the export payload to the clipboard for quick review handoff. */
-export async function copyExport(annotations: AnnotationRecord[]): Promise<void> {
-  await navigator.clipboard.writeText(exportJsonText(annotations));
+export async function copyExport(annotations: AnnotationRecord[], layoutProfile?: "book" | "work"): Promise<void> {
+  await navigator.clipboard.writeText(exportJsonText(annotations, layoutProfile));
 }
 
 /** Triggers a browser download of the export payload as `review-annotations.json`, same filename the legacy viewer uses. */
-export function downloadExport(annotations: AnnotationRecord[]): void {
-  const blob = new Blob([exportJsonText(annotations)], {
+export function downloadExport(annotations: AnnotationRecord[], layoutProfile?: "book" | "work"): void {
+  const blob = new Blob([exportJsonText(annotations, layoutProfile)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);

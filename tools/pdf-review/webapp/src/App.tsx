@@ -9,6 +9,7 @@ import { AnnotationDraftForm } from "./components/AnnotationDraftForm";
 import { AnnotationPanel } from "./components/AnnotationPanel";
 import { VisualCaptureDialog, type VisualCaptureAction } from "./components/VisualCaptureDialog";
 import { CaptureDock } from "./components/CaptureDock";
+import { LayoutModeSelector } from "./components/LayoutModeSelector";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
@@ -27,6 +28,7 @@ import { buildChatEntries } from "./lib/chatEntries";
 import { fetchPdfReviewChatCapabilities, type PdfReviewChatCapabilities, type PdfReviewChatSettings } from "./lib/chatClient";
 import type { VisualCapture } from "./lib/visualCapture";
 import type { RebuildEvidence } from "./lib/annotationThreads";
+import { LAYOUT_PROFILES, LAYOUT_PROFILE_STORAGE_KEY, readLayoutProfile, type LayoutProfile } from "./lib/layoutProfile";
 
 type RightSidebarTab = "annotation" | "ai";
 
@@ -59,11 +61,16 @@ export default function App() {
   const [scrollToPage, setScrollToPage] = useState<number | null>(null);
   const [scrollToText, setScrollToText] = useState<string | null>(null);
   const [sourceNavigationRequest, setSourceNavigationRequest] = useState(0);
-  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [bookPageCount, setBookPageCount] = useState<number>(() => {
+    const stored = Number(window.localStorage.getItem("pdf-review-book-page-count-v1"));
+    return Number.isInteger(stored) && stored > 0 ? stored : 1;
+  });
   const [pdfRevision, setPdfRevision] = useState(0);
+  const [layoutProfile, setLayoutProfile] = useState<LayoutProfile>(readLayoutProfile);
+  const [workLayoutAvailable, setWorkLayoutAvailable] = useState(true);
   const assetSessionRevision = useRef(Date.now()).current;
   const assetRevision = `${assetSessionRevision}-${pdfRevision}`;
-  const reviewSessions = useReviewSessions(pageCount ?? 1);
+  const reviewSessions = useReviewSessions(bookPageCount);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [captureMode, setCaptureMode] = useState(false);
@@ -99,6 +106,22 @@ export default function App() {
   // browser reusing either half from an older composition, while pdfRevision
   // refreshes both together after an in-app rebuild.
   const { blocks: sourceBlocks } = useSourceMap(`/public/source-map.json?revision=${assetRevision}`);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`${LAYOUT_PROFILES.work.pdfPath}?revision=${assetRevision}`, { method: "HEAD", cache: "no-store" })
+      .then((response) => {
+        if (cancelled) return;
+        setWorkLayoutAvailable(response.ok);
+        if (!response.ok) {
+          setLayoutProfile("book");
+          window.localStorage.setItem(LAYOUT_PROFILE_STORAGE_KEY, "book");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setWorkLayoutAvailable(false);
+      });
+    return () => { cancelled = true; };
+  }, [assetRevision]);
   const sourceFiles = orderedFiles(sourceBlocks);
   const firstBlockByFile = useMemo(() => {
     const blocks = new Map<string, string>();
@@ -178,11 +201,12 @@ export default function App() {
   });
   const chatEntries = buildChatEntries(messages, status, error);
   const isChatStreaming = status === "submitted" || status === "streaming";
+  const activeLayout = LAYOUT_PROFILES[layoutProfile];
   const chatContextSummary = visualCapture
-    ? `Capture ready: page ${visualCapture.region.page}, ${visualCapture.width}×${visualCapture.height} WebP`
+    ? `Capture ready: ${activeLayout.label}, page ${visualCapture.region.page}, ${visualCapture.width}×${visualCapture.height} WebP`
     : visibleContext.pageNumber
     ? [
-        `Sending: page ${visibleContext.pageNumber}`,
+        `Sending: ${activeLayout.label}, page ${visibleContext.pageNumber}`,
         visibleContext.selectedText ? "selection" : null,
         visibleContext.sourceBlockIds.length
           ? `${visibleContext.sourceBlockIds.length} matched source ID(s)`
@@ -191,6 +215,28 @@ export default function App() {
         .filter(Boolean)
         .join(", ")
     : "Waiting for a visible PDF page…";
+
+  const handleBookPageCount = useCallback((count: number) => {
+    if (layoutProfile !== "book") return;
+    setBookPageCount(count);
+    window.localStorage.setItem("pdf-review-book-page-count-v1", String(count));
+  }, [layoutProfile]);
+
+  const handleLayoutProfileChange = useCallback((next: LayoutProfile) => {
+    if (next === layoutProfile) return;
+    const semanticAnchor = visibleContext.sourceBlockIds
+      .map((id) => sourceBlocks.find((block) => block.id === id))
+      .find((block) => block && !block.text.trim().startsWith("#") && block.text.trim().length >= 40)
+      ?.text.trim().slice(0, 120);
+    clearSelection();
+    setLayoutProfile(next);
+    try {
+      window.localStorage.setItem(LAYOUT_PROFILE_STORAGE_KEY, next);
+    } catch {
+      // The switch remains usable when persistent browser storage is blocked.
+    }
+    if (semanticAnchor) goToText(semanticAnchor);
+  }, [clearSelection, goToText, layoutProfile, sourceBlocks, visibleContext.sourceBlockIds]);
 
   // T09's "Ask AI" (deferred there): send the draft's text as a chat
   // question and switch to the Chat tab, same destination Plannotator's
@@ -207,8 +253,11 @@ export default function App() {
 
   const handleVisualCapture = useCallback((capture: VisualCapture) => {
     setCaptureMode(false);
-    setVisualCapture(capture);
-  }, []);
+    setVisualCapture({
+      ...capture,
+      region: { ...capture.region, layout_profile: layoutProfile },
+    });
+  }, [layoutProfile]);
 
   const handleVisualCaptureAction = useCallback((action: VisualCaptureAction, comment: string) => {
     if (!visualCapture) return;
@@ -301,13 +350,13 @@ export default function App() {
           id: `ann-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
           quote: selection.contextText,
           comment,
-          meta: selection.meta,
+          meta: { ...selection.meta, layout_profile: layoutProfile },
           blocks: sourceBlocks,
         }),
       );
       clearSelection();
     },
-    [selection, clearSelection, addAnnotation, sourceBlocks],
+    [selection, clearSelection, addAnnotation, sourceBlocks, layoutProfile],
   );
 
   // Ported verbatim from Plannotator's App.tsx:606-639 (handleAnnotationPanelToggle /
@@ -384,10 +433,18 @@ export default function App() {
             element="main"
             className="bg-grid min-w-0 flex-1 px-5 py-5 md:px-8 md:py-8 lg:px-10 lg:py-10 xl:px-12 xl:py-12"
           >
-            <CaptureDock
-              captureMode={captureMode}
-              onCapture={() => setCaptureMode((current) => !current)}
-            />
+            <div className="sticky top-0 z-20 flex flex-wrap justify-center gap-2 px-2 pb-3 pt-1">
+              <LayoutModeSelector
+                value={layoutProfile}
+                onChange={handleLayoutProfileChange}
+                workAvailable={workLayoutAvailable}
+              />
+              <CaptureDock
+                captureMode={captureMode}
+                onCapture={() => setCaptureMode((current) => !current)}
+                embedded
+              />
+            </div>
             {/*
               Plain padding is enough here: PdfViewer now fits the page to
               whatever width it measures itself (ResizeObserver, capped at
@@ -397,16 +454,22 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src={`/public/book.pdf?revision=${assetRevision}`}
+              src={`${activeLayout.pdfPath}?revision=${assetRevision}`}
+              layoutProfile={layoutProfile}
               onVisiblePageChange={setVisiblePage}
-              onPageCount={setPageCount}
+              onPageCount={handleBookPageCount}
               scrollToPage={scrollToPage}
               scrollToText={scrollToText}
               sourceNavigationRequest={sourceNavigationRequest}
               selection={selection?.meta}
               selectionPageSizes={selection?.pageSizes}
               annotationSelections={annotations.filter((annotation) => annotation.selection.page_count > 0).map((annotation) => annotation.selection)}
-              visualAnnotations={annotations.flatMap((annotation) => annotation.visual_region ? [{ id: annotation.id, region: annotation.visual_region }] : [])}
+              visualAnnotations={annotations.flatMap((annotation) => (
+                annotation.visual_region
+                && (annotation.visual_region.layout_profile ?? "book") === layoutProfile
+                  ? [{ id: annotation.id, region: annotation.visual_region }]
+                  : []
+              ))}
               annotations={annotations.filter((annotation) => annotation.quote.trim())}
               captureMode={captureMode}
               annotationMode={annotationMode}
@@ -454,12 +517,12 @@ export default function App() {
                       variant="outline"
                       size="xs"
                       onClick={() => {
-                        void copyExport(annotations);
+                        void copyExport(annotations, layoutProfile);
                       }}
                     >
                       Copy JSON
                     </Button>
-                    <Button variant="outline" size="xs" onClick={() => downloadExport(annotations)}>
+                    <Button variant="outline" size="xs" onClick={() => downloadExport(annotations, layoutProfile)}>
                       Export JSON
                     </Button>
                   </div>

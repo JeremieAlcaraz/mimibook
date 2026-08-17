@@ -14,6 +14,7 @@ import argparse
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,33 @@ DEFAULT_OUTPUT = Path.home() / "Downloads" / "le-monde-va-vite-pas-nous-reader.p
 PUBLICATION_DIR = ROOT / "book" / "publication"
 TEMPLATE = PUBLICATION_DIR / "reader.typ"
 CHAPTER_MANIFEST = PUBLICATION_DIR / "chapters.txt"
+
+
+@dataclass(frozen=True)
+class ReaderProfile:
+    page: str
+    body_size: str
+    paragraph: str
+    heading_leading: str
+    heading_size: str
+
+
+PROFILES = {
+    "book": ReaderProfile(
+        page="width: 108mm,\n  height: 175mm,\n  margin: (top: 15mm, bottom: 18mm, inside: 25mm, outside: 13mm),",
+        body_size="10.25pt",
+        paragraph="leading: 0.6em, first-line-indent: 1.1em, spacing: 0.6em",
+        heading_leading="0.35em",
+        heading_size="20pt",
+    ),
+    "work": ReaderProfile(
+        page='paper: "a4",\n  margin: (top: 22.5mm, bottom: 22.5mm, left: 28.5mm, right: 25.5mm),',
+        body_size="11.5pt",
+        paragraph="leading: 1.05em, first-line-indent: 1.25em, spacing: 0.72em",
+        heading_leading="0.45em",
+        heading_size="22pt",
+    ),
+}
 
 
 def chapter_paths() -> list[Path]:
@@ -72,7 +100,8 @@ def typst_content_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("]", "\\]")
 
 
-def build_reader_typst(output: Path, toc_depth: int, keep_typst: Path | None) -> None:
+def build_reader_typst(output: Path, toc_depth: int, keep_typst: Path | None, profile_name: str = "book") -> None:
+    profile = PROFILES[profile_name]
     with tempfile.TemporaryDirectory(prefix="book-reader-pdf-") as tmp:
         tmpdir = Path(tmp)
         clean_md = tmpdir / "reader.md"
@@ -99,6 +128,11 @@ def build_reader_typst(output: Path, toc_depth: int, keep_typst: Path | None) ->
             .replace("%%AUTHOR%%", typst_content_escape("Jeremie Alcaraz"))
             .replace("%%DATE%%", typst_content_escape("Version de lecture"))
             .replace("%%TOC_DEPTH%%", str(toc_depth))
+            .replace("%%PAGE_CONFIG%%", profile.page)
+            .replace("%%BODY_SIZE%%", profile.body_size)
+            .replace("%%PARAGRAPH_CONFIG%%", profile.paragraph)
+            .replace("%%HEADING_LEADING%%", profile.heading_leading)
+            .replace("%%HEADING_SIZE%%", profile.heading_size)
             .replace("%%BODY%%", body_typ.read_text(encoding="utf-8"))
         )
         full_typ.write_text(rendered, encoding="utf-8")
@@ -115,6 +149,12 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--toc-depth", type=int, default=2)
     parser.add_argument(
+        "--profile",
+        choices=tuple(PROFILES),
+        default="book",
+        help="Reader composition profile (default: book, the canonical Lulu release).",
+    )
+    parser.add_argument(
         "--keep-typst",
         type=Path,
         default=None,
@@ -122,7 +162,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    build_reader_typst(args.output.expanduser(), args.toc_depth, args.keep_typst)
+    build_reader_typst(args.output.expanduser(), args.toc_depth, args.keep_typst, args.profile)
     print(args.output.expanduser())
 
 

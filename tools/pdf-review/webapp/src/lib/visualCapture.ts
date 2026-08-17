@@ -5,6 +5,8 @@ export const VISUAL_CAPTURE_LIMITS = Object.freeze({
 });
 
 export interface VisualRegion {
+  /** Composition whose page-relative region produced this capture. */
+  layout_profile?: "book" | "work";
   page: number;
   /** Coordinates normalized to the PDF page, not the browser viewport. */
   x: number;

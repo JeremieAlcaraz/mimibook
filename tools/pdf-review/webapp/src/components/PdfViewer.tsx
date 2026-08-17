@@ -53,10 +53,12 @@ import { normalizeReflowText, normalizeSourceNavigationText, reflowSelectionFrom
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
 import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
+import type { LayoutProfile } from "../lib/layoutProfile";
 
 export function annotationPositionIsCurrent(annotation: AnnotationRecord, meta: SelectionMeta): boolean {
   const contextPages = annotation.pdf_context.pages.map((page) => page.page);
   return JSON.stringify(meta.rects) === JSON.stringify(annotation.selection.rects)
+    && (annotation.selection.layout_profile ?? "book") === (meta.layout_profile ?? "book")
     && annotation.pdf_context.page_start === meta.page_start
     && annotation.pdf_context.page_end === meta.page_end
     && annotation.pdf_context.page_count === meta.page_count
@@ -67,7 +69,9 @@ export function annotationPositionIsCurrent(annotation: AnnotationRecord, meta: 
 export function annotationLayoutMatches(
   annotation: AnnotationRecord,
   currentPage: { width: number; height: number },
+  currentProfile: LayoutProfile = "book",
 ): boolean {
+  if ((annotation.selection.layout_profile ?? "book") !== currentProfile) return false;
   const capturedPage = Object.values(annotation.selection.page_sizes ?? {})[0];
   if (!capturedPage || !capturedPage.width || !capturedPage.height) return true;
   const capturedRatio = capturedPage.width / capturedPage.height;
@@ -99,8 +103,9 @@ export function findReflowCandidatePages(quote: string, pageTexts: ReadonlyMap<n
     .sort((a, b) => a - b);
 }
 
-function invalidSelection(quote: string): SelectionMeta {
+function invalidSelection(quote: string, layoutProfile: LayoutProfile): SelectionMeta {
   return {
+    layout_profile: layoutProfile,
     pages: [],
     page_start: null,
     page_end: null,
@@ -114,6 +119,8 @@ function invalidSelection(quote: string): SelectionMeta {
 export interface PdfViewerProps {
   /** URL of the PDF to load, e.g. the built book PDF or a test fixture. */
   src: string;
+  /** Real publication composition represented by src. */
+  layoutProfile?: LayoutProfile;
   /** Called with a short human-readable status as loading/rendering progresses. */
   onStatus?: (status: string) => void;
   /** Called with the page number that's most visible in the scroll container. */
@@ -170,6 +177,7 @@ interface LoadedDoc {
 
 export function PdfViewer({
   src,
+  layoutProfile = "book",
   onStatus,
   onVisiblePageChange,
   onPageCount,
@@ -230,7 +238,6 @@ export function PdfViewer({
     return Math.max(320, window.innerWidth - 520);
   });
   const [doc, setDoc] = useState<LoadedDoc | null>(null);
-  const pdfRef = useRef<PDFDocumentProxy | null>(null);
 
   function getNormalizedPdfPageText(pdf: PDFDocumentProxy, pageNumber: number): Promise<string> {
     const cached = pageTextCacheRef.current.get(pageNumber);
@@ -277,7 +284,11 @@ export function PdfViewer({
     for (const saved of savedSelections) {
       // Never paint coordinates from a previous document while recovery is in
       // flight, or after recovery explicitly found them stale/unresolvable.
-      if (reflowModeRef.current || (saved.id && staleAnnotationIdsRef.current.has(saved.id))) continue;
+      if (
+        reflowModeRef.current
+        || (saved.id && staleAnnotationIdsRef.current.has(saved.id))
+        || (saved.selection.layout_profile ?? "book") !== layoutProfile
+      ) continue;
       for (const page of saved.selection.rects) {
         const existing = savedPagesByNumber.get(page.page) ?? [];
         savedPagesByNumber.set(page.page, [...existing, page]);
@@ -371,7 +382,7 @@ export function PdfViewer({
 
   useEffect(() => {
     if (containerRef.current) syncSelectionOverlay(containerRef.current);
-  }, [selection, selectionPageSizes, annotationSelections, annotations, visualAnnotations]);
+  }, [selection, selectionPageSizes, annotationSelections, annotations, visualAnnotations, layoutProfile]);
 
   useEffect(() => {
     let cancelled = false;
@@ -387,8 +398,8 @@ export function PdfViewer({
       jumpToPage(directPage);
       return;
     }
-    if (!scrollToText || !pdfRef.current) return;
-    const pdf = pdfRef.current;
+    if (!scrollToText || !doc) return;
+    const pdf = doc.pdf;
     const target = normalizeSourceNavigationText(scrollToText);
     setSourceNavigationError(null);
     void (async () => {
@@ -415,7 +426,7 @@ export function PdfViewer({
       }
     })();
     return () => { cancelled = true; };
-  }, [scrollToPage, scrollToText, sourceNavigationRequest]);
+  }, [doc, scrollToPage, scrollToText, sourceNavigationRequest]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -535,7 +546,6 @@ export function PdfViewer({
       if (cancelled) return;
       const naturalWidth = (await pdf.getPage(1)).getViewport({ scale: 1 }).width;
       if (cancelled) return;
-      pdfRef.current = pdf;
       setDoc({ pdf, naturalWidth });
       setPageCount(pdf.numPages);
       onPageCountRef.current?.(pdf.numPages);
@@ -768,6 +778,7 @@ export function PdfViewer({
         const sameLayoutAnnotations = savedAnnotations.filter((annotation) => annotationLayoutMatches(
           annotation,
           { width: placeholderViewport.width, height: placeholderViewport.height },
+          layoutProfile,
         ));
         const originalPages = new Set(sameLayoutAnnotations.flatMap((annotation) => annotation.selection.pages));
         for (const wrap of containerEl.querySelectorAll<HTMLDivElement>(".page-wrap")) {
@@ -835,14 +846,15 @@ export function PdfViewer({
           if (!result || result.status !== "matched") {
             onStatusRef.current?.(`Annotation ${annotation.id} could not be reflowed; verify its position`);
             if (annotation.selection.page_count > 0 || annotation.selection.rects.length > 0) {
-              onAnnotationGeometryChangeRef.current(annotation.id, invalidSelection(annotation.quote));
+              onAnnotationGeometryChangeRef.current(annotation.id, invalidSelection(annotation.quote, layoutProfile));
             }
             continue;
           }
-          recoveredSelectionsRef.current.set(annotation.id, result.meta);
+          const profileMeta = { ...result.meta, layout_profile: layoutProfile };
+          recoveredSelectionsRef.current.set(annotation.id, profileMeta);
           staleAnnotationIdsRef.current.delete(annotation.id);
-          if (!annotationPositionIsCurrent(annotation, result.meta)) {
-            onAnnotationGeometryChangeRef.current(annotation.id, result.meta);
+          if (!annotationPositionIsCurrent(annotation, profileMeta)) {
+            onAnnotationGeometryChangeRef.current(annotation.id, profileMeta);
           }
         }
         // Reading-mode pages rendered after recovery need canvases only.
@@ -869,7 +881,7 @@ export function PdfViewer({
       activeRenderTaskRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onStatus intentionally omitted: re-firing status text on every settled resize isn't useful, only on load/doc-change (handled in the loading effect above) and per-page render progress within this effect's own closure.
-  }, [doc, fitWidth, annotationMode]);
+  }, [doc, fitWidth, annotationMode, layoutProfile]);
 
   // Cleans up the visible-page observer on unmount (the loading effect
   // already disconnects+nulls it on every `src` change).
@@ -885,9 +897,10 @@ export function PdfViewer({
   return (
     <div ref={rootRef} className={cn("relative", className)}>
       {pageCount ? (
-        <div className="pdf-page-indicator" aria-label={`PDF page ${visiblePage} of ${pageCount}`}>
+        <div className="pdf-page-indicator" aria-label={`PDF page ${visiblePage} of ${pageCount}, ${layoutProfile} layout`}>
+          <span>{layoutProfile === "book" ? "Livre Pocket" : "Travail A4"}</span>
           <span>PDF {visiblePage} / {pageCount}</span>
-          {printedPage ? <span>Livre p. {printedPage}</span> : null}
+          {printedPage ? <span>{layoutProfile === "book" ? "Livre" : "Travail"} p. {printedPage}</span> : null}
           {sourceNavigationError ? <span role="status">{sourceNavigationError}</span> : null}
         </div>
       ) : null}

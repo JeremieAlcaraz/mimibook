@@ -148,8 +148,12 @@ def main() -> int:
         rebuild_status, rebuild = json_request(f"{hono_base}/__rebuild", method="POST")
         if rebuild_status != 200 or rebuild.get("status") != "ok":
             raise RuntimeError(f"Hono rebuild failed: HTTP {rebuild_status} {rebuild}")
-        if rebuild.get("pdf") != "public/book.pdf" or rebuild.get("source_map") != "public/source-map.json":
-            raise RuntimeError(f"Hono rebuild response lost canonical paths: {rebuild}")
+        if (
+            rebuild.get("pdf") != "public/book.pdf"
+            or rebuild.get("work_pdf") != "public/work.pdf"
+            or rebuild.get("source_map") != "public/source-map.json"
+        ):
+            raise RuntimeError(f"Hono rebuild response lost dual-profile paths: {rebuild}")
         if not isinstance(rebuild.get("elapsed_ms"), int):
             raise RuntimeError("Hono rebuild response has no integer elapsed_ms")
 

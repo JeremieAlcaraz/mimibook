@@ -151,6 +151,17 @@ describe("buildExportPayload", () => {
     expect(payload.annotations).toEqual([record]);
     expect(() => new Date(payload.exported_at).toISOString()).not.toThrow();
   });
+
+  it("identifies the active real composition when requested by the viewer", () => {
+    expect(buildExportPayload([], "book")).toMatchObject({
+      layout_profile: "book",
+      source_pdf: "public/book.pdf",
+    });
+    expect(buildExportPayload([], "work")).toMatchObject({
+      layout_profile: "work",
+      source_pdf: "public/work.pdf",
+    });
+  });
 });
 
 describe("copyExport", () => {

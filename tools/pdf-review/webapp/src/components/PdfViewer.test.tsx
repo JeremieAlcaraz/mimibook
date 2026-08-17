@@ -68,6 +68,10 @@ describe("PdfViewer", () => {
 
     expect(annotationLayoutMatches(annotation, { width: 306, height: 496 })).toBe(false);
     expect(annotationLayoutMatches(annotation, { width: 420, height: 594 })).toBe(true);
+    expect(annotationLayoutMatches({
+      ...annotation,
+      selection: { ...annotation.selection, layout_profile: "work" },
+    }, { width: 420, height: 594 }, "book")).toBe(false);
   });
 
   it("locates a moved quote through multiple anchors when its old prefix straddles a page", () => {
@@ -110,7 +114,8 @@ describe("PdfViewer", () => {
       expect(container.querySelectorAll(".page-wrap")).toHaveLength(3);
     });
     expect(container.querySelector(".pdf-page-indicator")).toHaveTextContent("PDF 1 / 3");
-    expect(container.querySelector(".pdf-page-indicator")).not.toHaveTextContent("Livre");
+    expect(container.querySelector(".pdf-page-indicator")).toHaveTextContent("Livre Pocket");
+    expect(container.querySelector(".pdf-page-indicator")).not.toHaveTextContent("Livre p.");
 
     expect([...container.querySelectorAll(".page-wrap")].map((w) => (w as HTMLElement).dataset.pageNumber)).toEqual(["1", "2", "3"]);
     await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
@@ -159,7 +164,7 @@ describe("PdfViewer", () => {
       expect(onStatus).toHaveBeenCalledWith("3 selectable pages ready; more pages load near the viewport");
     });
     expect(container.querySelectorAll(".page-wrap")).toHaveLength(10);
-    expect(container.querySelectorAll("canvas")).toHaveLength(3);
+    await waitFor(() => expect(container.querySelectorAll("canvas")).toHaveLength(3));
     expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
     expect(textLayerRender).not.toHaveBeenCalled();
   });

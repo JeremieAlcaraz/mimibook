@@ -3,8 +3,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { ThemeProvider } from "./theme/ThemeProvider";
+import { LAYOUT_PROFILE_STORAGE_KEY } from "./lib/layoutProfile";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.removeItem(LAYOUT_PROFILE_STORAGE_KEY);
+  localStorage.removeItem("pdf-review-book-page-count-v1");
+});
 
 describe("App (real scene)", () => {
   it("mounts the top bar, source sidebar, PDF viewer and review panel together", () => {
@@ -20,6 +25,26 @@ describe("App (real scene)", () => {
     expect(screen.getByRole("complementary", { name: "Review panel" })).toHaveTextContent(
       "Annotation",
     );
+  });
+
+  it("defaults to the canonical book and persists the work composition", async () => {
+    const fetchImpl = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === "HEAD"
+        ? Promise.resolve(new Response(null, { status: 200 }))
+        : fetchImpl(input, init)
+    )));
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Livre Pocket" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Travail A4" }));
+    expect(screen.getByRole("button", { name: "Travail A4" })).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem(LAYOUT_PROFILE_STORAGE_KEY)).toBe("work");
   });
 
   it("reflects a rebuild in the top bar's status", async () => {

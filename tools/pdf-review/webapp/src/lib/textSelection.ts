@@ -13,6 +13,8 @@ export interface SelectionPageRects {
 }
 
 export interface SelectionMeta {
+  /** Composition whose page-relative geometry produced this selection. */
+  layout_profile?: "book" | "work";
   pages: number[];
   page_start: number | null;
   page_end: number | null;

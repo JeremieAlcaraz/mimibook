@@ -11,6 +11,7 @@ webapp/.vite/
 public-webapp/
 data/
 public/book.pdf
+public/work.pdf
 public/source-map.json
 public/build-status.json
 public/chat-client.js

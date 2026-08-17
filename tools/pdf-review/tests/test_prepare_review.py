@@ -29,15 +29,26 @@ class PrepareReviewTest(unittest.TestCase):
             source = root / "release.pdf"
             public = root / "public"
             output = public / "book.pdf"
+            work_output = public / "work.pdf"
             status = public / "build-status.json"
             source.write_bytes(b"explicit release")
+            public.mkdir(parents=True)
+            work_output.write_bytes(b"stale work composition")
             with (
-                mock.patch.multiple(prepare_review, TOOL_ROOT=root, PUBLIC=public, OUT_PDF=output, STATUS=status),
+                mock.patch.multiple(
+                    prepare_review,
+                    TOOL_ROOT=root,
+                    PUBLIC=public,
+                    OUT_PDF=output,
+                    WORK_PDF=work_output,
+                    STATUS=status,
+                ),
                 mock.patch.object(prepare_review, "run_build_blocks", return_value="map ok"),
             ):
                 result = prepare_review.prepare(source)
             self.assertEqual(result["mode"], "explicit-pdf")
             self.assertEqual(output.read_bytes(), b"explicit release")
+            self.assertFalse(work_output.exists())
 
 
 if __name__ == "__main__":

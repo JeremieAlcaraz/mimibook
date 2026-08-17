@@ -14,6 +14,7 @@ TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PUBLIC = TOOL_ROOT / "public"
 OUT_PDF = PUBLIC / "book.pdf"
+WORK_PDF = PUBLIC / "work.pdf"
 STATUS = PUBLIC / "build-status.json"
 
 
@@ -68,6 +69,9 @@ def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
     if not source.exists():
         raise FileNotFoundError(f"PDF not found: {source}")
     shutil.copy2(source, OUT_PDF)
+    # An explicit historical/external PDF has no genuine A4 companion. Never
+    # leave a stale work artifact that the profile selector could mislabel.
+    WORK_PDF.unlink(missing_ok=True)
     stdout = run_build_blocks()
     elapsed_ms = round((time.time() - started) * 1000)
     payload = {

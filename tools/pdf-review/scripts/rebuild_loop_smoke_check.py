@@ -35,6 +35,7 @@ from browser_reliability_smoke_check import (  # type: ignore
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PDF = TOOL_ROOT / "public" / "book.pdf"
+WORK_PDF = TOOL_ROOT / "public" / "work.pdf"
 SOURCE_MAP = TOOL_ROOT / "public" / "source-map.json"
 BUILD_STATUS = TOOL_ROOT / "public" / "build-status.json"
 BUILD_DIR = TOOL_ROOT / "build"
@@ -85,7 +86,7 @@ def main() -> int:
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common paths.")
     parser.add_argument("--viewer-timeout", type=float, default=180.0, help="Seconds to wait for all selectable PDF pages (default: 180).")
     parser.add_argument("--inject-smoke-failure", action="store_true", help="Drop a required response field to verify the smoke fails.")
-    parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt public/book.pdf, source-map, and build status instead of restoring originals.")
+    parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt public/book.pdf, public/work.pdf, source-map, and build status instead of restoring originals.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/dev server running for debugging.")
     args = parser.parse_args()
 
@@ -95,6 +96,7 @@ def main() -> int:
         return 2
 
     original_pdf = read_bytes_if_exists(PDF)
+    original_work_pdf = read_bytes_if_exists(WORK_PDF)
     original_map = read_bytes_if_exists(SOURCE_MAP)
     original_status = read_bytes_if_exists(BUILD_STATUS)
     server_port = args.port or find_free_port()
@@ -135,12 +137,16 @@ def main() -> int:
 
         assert_condition(failures, rebuild.get("status") == "ok", "POST /__rebuild did not return status=ok")
         assert_condition(failures, rebuild.get("pdf") == "public/book.pdf", "POST /__rebuild missing pdf path")
+        assert_condition(failures, rebuild.get("work_pdf") == "public/work.pdf", "POST /__rebuild missing work_pdf path")
         assert_condition(failures, rebuild.get("source_map") == "public/source-map.json", "POST /__rebuild missing source_map path")
         assert_condition(failures, isinstance(rebuild.get("pdf_bytes"), int) and rebuild["pdf_bytes"] > 100_000, "POST /__rebuild pdf_bytes is invalid")
+        assert_condition(failures, isinstance(rebuild.get("work_pdf_bytes"), int) and rebuild["work_pdf_bytes"] > 100_000, "POST /__rebuild work_pdf_bytes is invalid")
         assert_condition(failures, PDF.exists() and PDF.stat().st_size > 100_000, "public/book.pdf was not generated")
+        assert_condition(failures, WORK_PDF.exists() and WORK_PDF.stat().st_size > 100_000, "public/work.pdf was not generated")
         assert_condition(failures, SOURCE_MAP.exists() and SOURCE_MAP.stat().st_size > 100_000, "public/source-map.json was not generated")
         assert_condition(failures, status.get("status") == "ok", "GET /__build-status did not return status=ok")
         assert_condition(failures, status.get("pdf") == "public/book.pdf", "GET /__build-status missing pdf path")
+        assert_condition(failures, status.get("work_pdf") == "public/work.pdf", "GET /__build-status missing work_pdf path")
         if failures:
             print(f"FAIL rebuild loop smoke: {len(failures)} failure(s)")
             for failure in failures:
@@ -212,6 +218,7 @@ def main() -> int:
             print(f"Kept {args.server} server open at http://{DEFAULT_HOST}:{server_port}; Chrome CDP port {cdp_port}")
         if not args.keep_artifacts:
             restore_file(PDF, original_pdf)
+            restore_file(WORK_PDF, original_work_pdf)
             restore_file(SOURCE_MAP, original_map)
             restore_file(BUILD_STATUS, original_status)
             if BUILD_DIR.exists() and not any(BUILD_DIR.iterdir()):
