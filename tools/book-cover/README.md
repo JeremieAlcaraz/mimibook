@@ -13,9 +13,10 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - un validateur de gabarit personnalisé sous [`src/lulu/`](src/lulu/) ;
 - un format de projet JSON versionné sous [`src/project/`](src/project/) ;
 - une application Vite/React responsive sous [`src/app/`](src/app/) ;
+- un éditeur contraint de textes et images attachés aux régions ;
 - le profil audité `lulu-pocketbook-paperback`, ses fixtures et ses tests.
 
-L'interface prévisualise la géométrie ; l'édition du contenu et la génération du PDF print ne sont pas encore implémentées.
+L'interface prévisualise et édite la composition ; la génération du PDF print n'est pas encore implémentée.
 
 ## Périmètre visé
 
@@ -77,7 +78,7 @@ LULU_COVER_TEMPLATE_204=/path/to/cover_template.pdf pnpm test
 
 ## Projet de couverture versionné
 
-Le schéma v1 conserve le profil, la version des règles et le fingerprint du PDF intérieur, mais jamais la largeur du dos ou les guides recalculables :
+Le schéma courant v2 conserve le profil, la version des règles, le fingerprint, les éléments régionaux et leurs images incorporées, mais jamais la largeur du dos ou les guides recalculables :
 
 ```ts
 import {
@@ -109,13 +110,15 @@ just dev
 
 L'aperçu SVG utilise directement les points PDF du moteur dans son `viewBox`. Modifier la pagination recalcule le dos, la largeur de planche, les régions et les guides ; le CSS ne contient aucune formule Lulu. Les repères de coupe et zones sûres sont affichables indépendamment et ne font pas partie d'un futur export print.
 
+La section `Contenu` ajoute des textes ou images sur la première, le dos ou la quatrième. Les éléments se déplacent à la souris ou au clavier, se redimensionnent depuis l'inspecteur et restent attachés à leur région lorsque la pagination change. Les sorties de zone sûre et le texte de dos interdit sont signalés. Le projet est sauvegardé localement après chaque modification.
+
 La pagination initiale `204` est uniquement l'exemple de référence audité, jamais une constante géométrique. Toute valeur entière admissible recalcule la planche.
 
 ## Hors scope actuel
 
 Cette étape n’inclut pas :
 
-- l'édition et la persistance visuelle des contenus de couverture ;
+- l'undo/redo avancé et les outils graphiques libres de type Figma ;
 - la création ou l’export d’une couverture PDF ;
 - l'interface de sauvegarde et de sélection d'un projet ;
 - les éléments texte/image et leurs contraintes d'édition ;

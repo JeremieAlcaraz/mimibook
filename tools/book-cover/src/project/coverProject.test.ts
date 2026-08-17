@@ -10,6 +10,8 @@ import {
   CoverProjectError,
   assessCoverProjectFreshness,
   createCoverProject,
+  migrateCoverProjectToLatest,
+  migrateCoverProjectV1ToV2,
   parseCoverProject,
   serializeCoverProject,
   validateCoverProject,
@@ -17,6 +19,7 @@ import {
 } from "./coverProject";
 
 const FIXTURE_PATH = resolve(process.cwd(), "tests/fixtures/projects/cover-project-v1.json");
+const V2_FIXTURE_PATH = resolve(process.cwd(), "tests/fixtures/projects/cover-project-v2.json");
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
 
@@ -51,7 +54,7 @@ function expectProjectError(action: () => unknown, code: string, field?: string)
   }
 }
 
-describe("cover project schema v1", () => {
+describe("versioned cover project schemas", () => {
   it("creates a canonical project from the printer profile and interior fingerprint", () => {
     expect(project()).toEqual({
       schemaVersion: COVER_PROJECT_SCHEMA_VERSION,
@@ -64,6 +67,7 @@ describe("cover project schema v1", () => {
         sourcePath: "releases/v1/interior.pdf",
         fingerprint: fingerprint(),
       },
+      assets: [],
       content: {
         backCover: [],
         spine: [],
@@ -84,6 +88,47 @@ describe("cover project schema v1", () => {
     expect(serialized.endsWith("\n")).toBe(true);
   });
 
+  it("loads and round-trips text, image assets, and layer order in schema v2", async () => {
+    const source = await readFile(V2_FIXTURE_PATH, "utf8");
+    const parsed = parseCoverProject(source);
+
+    expect(parsed.schemaVersion).toBe(2);
+    if (parsed.schemaVersion !== 2) throw new Error("Expected v2 fixture");
+    expect(parsed.assets).toHaveLength(1);
+    expect(parsed.content.frontCover.map((element) => element.id)).toEqual(["cover-art", "cover-title"]);
+    expect(serializeCoverProject(parsed)).toBe(source);
+  });
+
+  it("migrates v1 to v2 without mutating the source project", async () => {
+    const v1 = parseCoverProject(await readFile(FIXTURE_PATH, "utf8"));
+    if (v1.schemaVersion !== 1) throw new Error("Expected v1 fixture");
+    const before = serializeCoverProject(v1);
+    const migrated = migrateCoverProjectV1ToV2(v1);
+
+    expect(migrated).toMatchObject({ schemaVersion: 2, assets: [], content: { backCover: [], spine: [], frontCover: [] } });
+    expect(migrateCoverProjectToLatest(v1)).toEqual(migrated);
+    expect(serializeCoverProject(v1)).toBe(before);
+  });
+
+  it("rejects duplicate element ids and unknown image asset references", async () => {
+    const parsed = parseCoverProject(await readFile(V2_FIXTURE_PATH, "utf8"));
+    if (parsed.schemaVersion !== 2) throw new Error("Expected v2 fixture");
+    const duplicate = {
+      ...parsed,
+      content: { ...parsed.content, backCover: [{ ...parsed.content.frontCover[1] }] },
+    };
+    expectProjectError(() => validateCoverProject(duplicate), "INVALID_PROJECT", "content");
+
+    const unknownAsset = {
+      ...parsed,
+      content: {
+        ...parsed.content,
+        frontCover: parsed.content.frontCover.map((element) => element.type === "image" ? { ...element, assetId: "missing" } : element),
+      },
+    };
+    expectProjectError(() => validateCoverProject(unknownAsset), "INVALID_PROJECT", "content");
+  });
+
   it("rejects invalid JSON with a stable code", () => {
     expectProjectError(() => parseCoverProject("{not-json"), "INVALID_JSON");
   });
@@ -93,7 +138,7 @@ describe("cover project schema v1", () => {
     expectProjectError(() => validateCoverProject(value), "INVALID_PROJECT", "schemaVersion");
   });
 
-  it.each([0, 2, 99])("rejects unsupported schema version %s explicitly", (schemaVersion) => {
+  it.each([0, 3, 99])("rejects unsupported schema version %s explicitly", (schemaVersion) => {
     const value = { ...project(), schemaVersion };
     expectProjectError(() => validateCoverProject(value), "UNSUPPORTED_SCHEMA_VERSION", "schemaVersion");
   });
@@ -138,13 +183,13 @@ describe("cover project schema v1", () => {
   });
 
   it.each(["backCover", "spine", "frontCover"] as const)(
-    "refuses to guess the future %s element schema",
+    "rejects an untyped %s element",
     (region) => {
       const value = {
         ...project(),
         content: { ...project().content, [region]: [{ x: 12, width: 300 }] },
       };
-      expectProjectError(() => validateCoverProject(value), "INVALID_PROJECT", `content.${region}`);
+      expectProjectError(() => validateCoverProject(value), "INVALID_PROJECT", `content.${region}[0].type`);
     },
   );
 

@@ -1,4 +1,13 @@
 export {
+  constrainNormalizedFrame,
+  layoutCoverContent,
+  moveNormalizedFrame,
+  resizeNormalizedFrame,
+  type ContentLayoutWarning,
+  type LaidOutCoverElement,
+  type PhysicalElementFrame,
+} from "./domain/contentLayout";
+export {
   computeCoverGeometry,
   type CoverGeometry,
   type CoverGuides,
@@ -34,18 +43,33 @@ export {
   CoverProjectError,
   assessCoverProjectFreshness,
   createCoverProject,
+  migrateCoverProjectToLatest,
+  migrateCoverProjectV1ToV2,
   parseCoverProject,
   serializeCoverProject,
   validateCoverProject,
   type CoverProject,
   type CoverProjectContentV1,
+  type CoverProjectV1,
+  type CoverProjectV2,
+  type LatestCoverProject,
   type CoverProjectErrorCode,
   type CoverProjectFreshness,
   type CoverProjectStaleReason,
-  type CoverProjectV1,
   type CoverRegionId,
   type CreateCoverProjectInput,
 } from "./project/coverProject";
+export {
+  DEFAULT_ELEMENT_FRAME,
+  type CoverContent,
+  type CoverElement,
+  type CoverImageElement,
+  type CoverTextElement,
+  type EmbeddedCoverAsset,
+  type ImageFit,
+  type NormalizedFrame,
+  type TextAlign,
+} from "./project/coverElements";
 export {
   getLayoutProfile,
   LULU_POCKETBOOK_PAPERBACK_PROFILE,

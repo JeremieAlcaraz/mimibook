@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 2,
+  "projectId": "le-monde-va-vite-pas-nous-cover",
+  "profile": {
+    "id": "lulu-pocketbook-paperback",
+    "ruleVersion": "lulu-personalized-template-2026-08"
+  },
+  "interior": {
+    "sourcePath": "releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf",
+    "fingerprint": {
+      "algorithm": "sha256",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "byteSize": 1234567,
+      "pageCount": 204
+    }
+  },
+  "assets": [
+    {
+      "id": "asset-cover-art",
+      "fileName": "cover-art.png",
+      "mediaType": "image/png",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "dataUrl": "data:image/png;base64,iVBORw0KGgo="
+    }
+  ],
+  "content": {
+    "backCover": [],
+    "spine": [],
+    "frontCover": [
+      {
+        "id": "cover-art",
+        "name": "Illustration",
+        "frame": {
+          "x": 0.1,
+          "y": 0.1,
+          "width": 0.8,
+          "height": 0.8
+        },
+        "rotationDegrees": 0,
+        "opacity": 1,
+        "type": "image",
+        "assetId": "asset-cover-art",
+        "fit": "cover",
+        "alt": "Illustration de couverture"
+      },
+      {
+        "id": "cover-title",
+        "name": "Titre",
+        "frame": {
+          "x": 0.15,
+          "y": 0.18,
+          "width": 0.7,
+          "height": 0.2
+        },
+        "rotationDegrees": 0,
+        "opacity": 1,
+        "type": "text",
+        "text": "Le monde va vite, pas nous",
+        "fontFamily": "serif",
+        "fontSizePoints": 28,
+        "color": "#24211e",
+        "align": "center"
+      }
+    ]
+  }
+}

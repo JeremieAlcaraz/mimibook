@@ -1,23 +1,24 @@
 import { getLayoutProfile, type LayoutProfileId } from "../domain/layoutProfile";
 import type { InteriorPdfFingerprint, InteriorPdfInspection } from "../io/inspectInteriorPdf";
+import type {
+  CoverContent,
+  CoverElement,
+  CoverImageElement,
+  CoverRegionId,
+  CoverTextElement,
+  EmbeddedCoverAsset,
+  NormalizedFrame,
+} from "./coverElements";
 
-export const COVER_PROJECT_SCHEMA_VERSION = 1 as const;
+export const COVER_PROJECT_SCHEMA_VERSION = 2 as const;
 
-export type CoverRegionId = "backCover" | "spine" | "frontCover";
-
-/**
- * V1 establishes semantic content ownership without anticipating #164's
- * element/editor contract. Non-empty region arrays require a future schema
- * version and an explicit migration.
- */
 export interface CoverProjectContentV1 {
   readonly backCover: readonly [];
   readonly spine: readonly [];
   readonly frontCover: readonly [];
 }
 
-export interface CoverProjectV1 {
-  readonly schemaVersion: typeof COVER_PROJECT_SCHEMA_VERSION;
+interface CoverProjectBase {
   readonly projectId: string;
   readonly profile: {
     readonly id: LayoutProfileId;
@@ -28,15 +29,24 @@ export interface CoverProjectV1 {
     readonly sourcePath: string;
     readonly fingerprint: InteriorPdfFingerprint;
   };
+}
+
+export interface CoverProjectV1 extends CoverProjectBase {
+  readonly schemaVersion: 1;
   readonly content: CoverProjectContentV1;
 }
 
-export type CoverProject = CoverProjectV1;
+export interface CoverProjectV2 extends CoverProjectBase {
+  readonly schemaVersion: 2;
+  readonly assets: readonly EmbeddedCoverAsset[];
+  readonly content: CoverContent;
+}
 
-export type CoverProjectErrorCode =
-  | "INVALID_JSON"
-  | "INVALID_PROJECT"
-  | "UNSUPPORTED_SCHEMA_VERSION";
+export type CoverProject = CoverProjectV1 | CoverProjectV2;
+export type LatestCoverProject = CoverProjectV2;
+export type { CoverRegionId } from "./coverElements";
+
+export type CoverProjectErrorCode = "INVALID_JSON" | "INVALID_PROJECT" | "UNSUPPORTED_SCHEMA_VERSION";
 
 export class CoverProjectError extends TypeError {
   readonly code: CoverProjectErrorCode;
@@ -95,6 +105,13 @@ function nonEmptyString(value: unknown, field: string): string {
   return value;
 }
 
+function finiteNumber(value: unknown, field: string, minimum: number, maximum: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) {
+    fail(field, `must be a finite number between ${minimum} and ${maximum}`);
+  }
+  return value;
+}
+
 function safeNonNegativeInteger(value: unknown, field: string): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) fail(field, "must be a non-negative safe integer");
   return value as number;
@@ -104,6 +121,14 @@ function safePositiveInteger(value: unknown, field: string): number {
   const number = safeNonNegativeInteger(value, field);
   if (number === 0) fail(field, "must be greater than zero");
   return number;
+}
+
+function stableId(value: unknown, field: string): string {
+  const id = nonEmptyString(value, field);
+  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,126}[a-zA-Z0-9])?$/.test(id)) {
+    fail(field, "must be a stable alphanumeric id using optional hyphens or underscores");
+  }
+  return id;
 }
 
 function parseProjectId(value: unknown): string {
@@ -119,9 +144,7 @@ function parseFingerprint(value: unknown): InteriorPdfFingerprint {
   exactKeys(fingerprint, "interior.fingerprint", ["algorithm", "sha256", "byteSize", "pageCount"]);
   if (fingerprint.algorithm !== "sha256") fail("interior.fingerprint.algorithm", "must equal sha256");
   const sha256 = nonEmptyString(fingerprint.sha256, "interior.fingerprint.sha256");
-  if (!/^[a-f0-9]{64}$/.test(sha256)) {
-    fail("interior.fingerprint.sha256", "must be a lowercase SHA-256 digest");
-  }
+  if (!/^[a-f0-9]{64}$/.test(sha256)) fail("interior.fingerprint.sha256", "must be a lowercase SHA-256 digest");
   return {
     algorithm: "sha256",
     sha256,
@@ -133,22 +156,36 @@ function parseFingerprint(value: unknown): InteriorPdfFingerprint {
 function parseProfile(value: unknown): CoverProjectV1["profile"] {
   const profile = record(value, "profile");
   exactKeys(profile, "profile", ["id", "ruleVersion"]);
-  if (profile.id !== "lulu-pocketbook-paperback") {
-    fail("profile.id", `unsupported profile: ${String(profile.id)}`);
+  if (profile.id !== "lulu-pocketbook-paperback") fail("profile.id", `unsupported profile: ${String(profile.id)}`);
+  return { id: profile.id, ruleVersion: nonEmptyString(profile.ruleVersion, "profile.ruleVersion") };
+}
+
+function parseBase(project: Record<string, unknown>): CoverProjectBase {
+  const profile = parseProfile(project.profile);
+  const interior = record(project.interior, "interior");
+  exactKeys(interior, "interior", ["sourcePath", "fingerprint"]);
+  const fingerprint = parseFingerprint(interior.fingerprint);
+  const minimumPageCount = getLayoutProfile(profile.id).minimumPageCount;
+  if (fingerprint.pageCount < minimumPageCount) {
+    fail("interior.fingerprint.pageCount", `must be at least ${minimumPageCount} for ${profile.id}`);
   }
   return {
-    id: profile.id,
-    ruleVersion: nonEmptyString(profile.ruleVersion, "profile.ruleVersion"),
+    projectId: parseProjectId(project.projectId),
+    profile,
+    interior: {
+      sourcePath: nonEmptyString(interior.sourcePath, "interior.sourcePath"),
+      fingerprint,
+    },
   };
 }
 
 function emptyRegion(value: unknown, field: string): readonly [] {
   if (!Array.isArray(value)) fail(field, "must be an array");
-  if (value.length > 0) fail(field, "must remain empty in schema v1; content elements require a migration");
+  if (value.length > 0) fail(field, "must remain empty in schema v1; content elements require migration to v2");
   return [];
 }
 
-function parseContent(value: unknown): CoverProjectContentV1 {
+function parseContentV1(value: unknown): CoverProjectContentV1 {
   const content = record(value, "content");
   exactKeys(content, "content", ["backCover", "spine", "frontCover"]);
   return {
@@ -158,37 +195,137 @@ function parseContent(value: unknown): CoverProjectContentV1 {
   };
 }
 
+function parseFrame(value: unknown, field: string): NormalizedFrame {
+  const frame = record(value, field);
+  exactKeys(frame, field, ["x", "y", "width", "height"]);
+  const width = finiteNumber(frame.width, `${field}.width`, 0.01, 1);
+  const height = finiteNumber(frame.height, `${field}.height`, 0.01, 1);
+  const x = finiteNumber(frame.x, `${field}.x`, 0, 1);
+  const y = finiteNumber(frame.y, `${field}.y`, 0, 1);
+  if (x + width > 1 + Number.EPSILON) fail(field, "x + width must stay inside its semantic region");
+  if (y + height > 1 + Number.EPSILON) fail(field, "y + height must stay inside its semantic region");
+  return { x, y, width, height };
+}
+
+function parseElementBase(element: Record<string, unknown>, field: string) {
+  return {
+    id: stableId(element.id, `${field}.id`),
+    name: nonEmptyString(element.name, `${field}.name`),
+    frame: parseFrame(element.frame, `${field}.frame`),
+    rotationDegrees: finiteNumber(element.rotationDegrees, `${field}.rotationDegrees`, -180, 180),
+    opacity: finiteNumber(element.opacity, `${field}.opacity`, 0, 1),
+  };
+}
+
+function parseTextElement(element: Record<string, unknown>, field: string): CoverTextElement {
+  exactKeys(element, field, [
+    "id", "type", "name", "frame", "rotationDegrees", "opacity",
+    "text", "fontFamily", "fontSizePoints", "color", "align",
+  ]);
+  if (element.type !== "text") fail(`${field}.type`, "must equal text");
+  if (element.fontFamily !== "serif" && element.fontFamily !== "sans") fail(`${field}.fontFamily`, "must be serif or sans");
+  if (element.align !== "left" && element.align !== "center" && element.align !== "right") fail(`${field}.align`, "must be left, center, or right");
+  const color = nonEmptyString(element.color, `${field}.color`);
+  if (!/^#[0-9a-fA-F]{6}$/.test(color)) fail(`${field}.color`, "must be a six-digit hex color");
+  return {
+    ...parseElementBase(element, field),
+    type: "text",
+    text: typeof element.text === "string" ? element.text : fail(`${field}.text`, "must be a string"),
+    fontFamily: element.fontFamily,
+    fontSizePoints: finiteNumber(element.fontSizePoints, `${field}.fontSizePoints`, 4, 200),
+    color: color.toLowerCase(),
+    align: element.align,
+  };
+}
+
+function parseImageElement(element: Record<string, unknown>, field: string): CoverImageElement {
+  exactKeys(element, field, [
+    "id", "type", "name", "frame", "rotationDegrees", "opacity", "assetId", "fit", "alt",
+  ]);
+  if (element.type !== "image") fail(`${field}.type`, "must equal image");
+  if (element.fit !== "contain" && element.fit !== "cover") fail(`${field}.fit`, "must be contain or cover");
+  return {
+    ...parseElementBase(element, field),
+    type: "image",
+    assetId: stableId(element.assetId, `${field}.assetId`),
+    fit: element.fit,
+    alt: typeof element.alt === "string" ? element.alt : fail(`${field}.alt`, "must be a string"),
+  };
+}
+
+function parseElement(value: unknown, field: string): CoverElement {
+  const element = record(value, field);
+  if (element.type === "text") return parseTextElement(element, field);
+  if (element.type === "image") return parseImageElement(element, field);
+  return fail(`${field}.type`, `unsupported element type: ${String(element.type)}`);
+}
+
+function parseContentV2(value: unknown): CoverContent {
+  const content = record(value, "content");
+  exactKeys(content, "content", ["backCover", "spine", "frontCover"]);
+  const parsed = {} as Record<CoverRegionId, readonly CoverElement[]>;
+  for (const region of ["backCover", "spine", "frontCover"] as const) {
+    const elements = content[region];
+    if (!Array.isArray(elements)) fail(`content.${region}`, "must be an array");
+    parsed[region] = elements.map((element, index) => parseElement(element, `content.${region}[${index}]`));
+  }
+  const ids = Object.values(parsed).flat().map((element) => element.id);
+  if (new Set(ids).size !== ids.length) fail("content", "element ids must be unique across all regions");
+  return parsed;
+}
+
+function parseAsset(value: unknown, index: number): EmbeddedCoverAsset {
+  const field = `assets[${index}]`;
+  const asset = record(value, field);
+  exactKeys(asset, field, ["id", "fileName", "mediaType", "sha256", "dataUrl"]);
+  if (asset.mediaType !== "image/png" && asset.mediaType !== "image/jpeg" && asset.mediaType !== "image/webp") {
+    fail(`${field}.mediaType`, "must be image/png, image/jpeg, or image/webp");
+  }
+  const sha256 = nonEmptyString(asset.sha256, `${field}.sha256`);
+  if (!/^[a-f0-9]{64}$/.test(sha256)) fail(`${field}.sha256`, "must be a lowercase SHA-256 digest");
+  const dataUrl = nonEmptyString(asset.dataUrl, `${field}.dataUrl`);
+  const prefix = `data:${asset.mediaType};base64,`;
+  if (!dataUrl.startsWith(prefix) || !/^[A-Za-z0-9+/]*={0,2}$/.test(dataUrl.slice(prefix.length))) {
+    fail(`${field}.dataUrl`, "must be a matching base64 data URL");
+  }
+  return {
+    id: stableId(asset.id, `${field}.id`),
+    fileName: nonEmptyString(asset.fileName, `${field}.fileName`),
+    mediaType: asset.mediaType,
+    sha256,
+    dataUrl,
+  };
+}
+
+function validateV1(project: Record<string, unknown>): CoverProjectV1 {
+  exactKeys(project, "project", ["schemaVersion", "projectId", "profile", "interior", "content"]);
+  return { schemaVersion: 1, ...parseBase(project), content: parseContentV1(project.content) };
+}
+
+function validateV2(project: Record<string, unknown>): CoverProjectV2 {
+  exactKeys(project, "project", ["schemaVersion", "projectId", "profile", "interior", "assets", "content"]);
+  if (!Array.isArray(project.assets)) fail("assets", "must be an array");
+  const assets = project.assets.map(parseAsset);
+  const assetIds = assets.map((asset) => asset.id);
+  if (new Set(assetIds).size !== assetIds.length) fail("assets", "asset ids must be unique");
+  const content = parseContentV2(project.content);
+  const knownAssets = new Set(assetIds);
+  for (const element of Object.values(content).flat()) {
+    if (element.type === "image" && !knownAssets.has(element.assetId)) fail("content", `unknown assetId: ${element.assetId}`);
+  }
+  return { schemaVersion: 2, ...parseBase(project), assets, content };
+}
+
 export function validateCoverProject(value: unknown): CoverProject {
   const project = record(value, "project");
   if (!("schemaVersion" in project)) fail("schemaVersion", "is required");
-  if (project.schemaVersion !== COVER_PROJECT_SCHEMA_VERSION) {
-    throw new CoverProjectError(
-      "UNSUPPORTED_SCHEMA_VERSION",
-      `Unsupported cover project schemaVersion: ${String(project.schemaVersion)}`,
-      "schemaVersion",
-    );
-  }
-  exactKeys(project, "project", ["schemaVersion", "projectId", "profile", "interior", "content"]);
-
-  const profile = parseProfile(project.profile);
-  const interior = record(project.interior, "interior");
-  exactKeys(interior, "interior", ["sourcePath", "fingerprint"]);
-  const fingerprint = parseFingerprint(interior.fingerprint);
-  const minimumPageCount = getLayoutProfile(profile.id).minimumPageCount;
-  if (fingerprint.pageCount < minimumPageCount) {
-    fail("interior.fingerprint.pageCount", `must be at least ${minimumPageCount} for ${profile.id}`);
-  }
-
-  return {
-    schemaVersion: COVER_PROJECT_SCHEMA_VERSION,
-    projectId: parseProjectId(project.projectId),
-    profile,
-    interior: {
-      sourcePath: nonEmptyString(interior.sourcePath, "interior.sourcePath"),
-      fingerprint,
-    },
-    content: parseContent(project.content),
-  };
+  if (project.schemaVersion === 1) return validateV1(project);
+  if (project.schemaVersion === 2) return validateV2(project);
+  throw new CoverProjectError(
+    "UNSUPPORTED_SCHEMA_VERSION",
+    `Unsupported cover project schemaVersion: ${String(project.schemaVersion)}`,
+    "schemaVersion",
+  );
 }
 
 export function parseCoverProject(json: string): CoverProject {
@@ -202,28 +339,34 @@ export function parseCoverProject(json: string): CoverProject {
 }
 
 export function serializeCoverProject(project: CoverProject): string {
-  const canonical = validateCoverProject(project);
-  return `${JSON.stringify(canonical, null, 2)}\n`;
+  return `${JSON.stringify(validateCoverProject(project), null, 2)}\n`;
 }
 
-export function createCoverProject(input: CreateCoverProjectInput): CoverProject {
+export function migrateCoverProjectV1ToV2(projectInput: CoverProjectV1): CoverProjectV2 {
+  const project = validateCoverProject(projectInput);
+  if (project.schemaVersion !== 1) fail("schemaVersion", "migration requires a v1 project");
+  return validateV2({
+    ...project,
+    schemaVersion: 2,
+    assets: [],
+    content: { backCover: [], spine: [], frontCover: [] },
+  });
+}
+
+export function migrateCoverProjectToLatest(projectInput: CoverProject): LatestCoverProject {
+  const project = validateCoverProject(projectInput);
+  return project.schemaVersion === 1 ? migrateCoverProjectV1ToV2(project) : project;
+}
+
+export function createCoverProject(input: CreateCoverProjectInput): LatestCoverProject {
   const profile = getLayoutProfile(input.profileId);
-  return validateCoverProject({
-    schemaVersion: COVER_PROJECT_SCHEMA_VERSION,
+  return validateV2({
+    schemaVersion: 2,
     projectId: input.projectId,
-    profile: {
-      id: profile.id,
-      ruleVersion: profile.ruleVersion,
-    },
-    interior: {
-      sourcePath: input.sourcePath,
-      fingerprint: input.fingerprint,
-    },
-    content: {
-      backCover: [],
-      spine: [],
-      frontCover: [],
-    },
+    profile: { id: profile.id, ruleVersion: profile.ruleVersion },
+    interior: { sourcePath: input.sourcePath, fingerprint: input.fingerprint },
+    assets: [],
+    content: { backCover: [], spine: [], frontCover: [] },
   });
 }
 
@@ -235,13 +378,9 @@ export function assessCoverProjectFreshness(
   const currentFingerprint = "fingerprint" in currentInterior ? currentInterior.fingerprint : currentInterior;
   const currentProfile = getLayoutProfile(project.profile.id);
   const reasons: CoverProjectStaleReason[] = [];
-
   if (project.interior.fingerprint.sha256 !== currentFingerprint.sha256) reasons.push("sha256-changed");
   if (project.interior.fingerprint.byteSize !== currentFingerprint.byteSize) reasons.push("byte-size-changed");
   if (project.interior.fingerprint.pageCount !== currentFingerprint.pageCount) reasons.push("page-count-changed");
   if (project.profile.ruleVersion !== currentProfile.ruleVersion) reasons.push("profile-rule-version-changed");
-
-  return reasons.length === 0
-    ? { status: "current", reasons: [] }
-    : { status: "stale", reasons };
+  return reasons.length === 0 ? { status: "current", reasons: [] } : { status: "stale", reasons };
 }

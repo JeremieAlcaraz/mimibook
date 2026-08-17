@@ -2,11 +2,13 @@
 
 Le projet de couverture est un document JSON versionné. Il conserve les entrées nécessaires pour rouvrir une composition et prouver à quel PDF intérieur elle correspond, sans transformer la géométrie recalculable en état canonique.
 
-## Schéma v1
+## Version courante : schéma v2
+
+Le schéma v2 ajoute les éléments texte/image et les ressources incorporées aux trois régions sémantiques :
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "projectId": "le-monde-va-vite-pas-nous-cover",
   "profile": {
     "id": "lulu-pocketbook-paperback",
@@ -21,6 +23,7 @@ Le projet de couverture est un document JSON versionné. Il conserve les entrée
       "pageCount": 204
     }
   },
+  "assets": [],
   "content": {
     "backCover": [],
     "spine": [],
@@ -29,19 +32,53 @@ Le projet de couverture est un document JSON versionné. Il conserve les entrée
 }
 ```
 
-Le fichier de référence exécutable est `tests/fixtures/projects/cover-project-v1.json`.
+Fixtures exécutables :
 
-## Responsabilité des champs
+- `tests/fixtures/projects/cover-project-v1.json` ;
+- `tests/fixtures/projects/cover-project-v2.json`.
 
-- `schemaVersion` choisit le parseur et la future chaîne de migrations.
-- `projectId` est un identifiant stable sous forme de slug, pas un titre utilisateur.
-- `profile.id` sélectionne les règles du printer.
-- `profile.ruleVersion` permet de signaler qu'un projet a été créé avec une ancienne règle même lorsque le PDF intérieur est inchangé.
-- `interior.sourcePath` est un locator pratique. Un déplacement de fichier ne rend pas le projet périmé si les octets sont identiques.
-- `interior.fingerprint` est l'identité canonique produite par `inspectInteriorPdf`.
-- `content` possède dès v1 les trois régions sémantiques dans l'ordre quatrième, dos, première.
+## Éléments de contenu
 
-Les tableaux de contenu restent vides en v1. Le contrat des éléments texte et image appartient à l'édition contrainte (#164) et exigera un schéma plus récent accompagné d'une migration explicite. V1 refuse les éléments inconnus plutôt que de tolérer des coordonnées sans sémantique.
+Chaque élément appartient à un tableau régional. Sa région n'est donc jamais déduite d'une coordonnée globale.
+
+Champs communs :
+
+- `id` stable et unique dans tout le projet ;
+- `name` pour l'interface ;
+- `frame` normalisé avec `x`, `y`, `width`, `height` compris entre 0 et 1 ;
+- `rotationDegrees` ;
+- `opacity`.
+
+Un élément texte ajoute `text`, `fontFamily`, `fontSizePoints`, `color` et `align`. Un élément image référence un `assetId` et choisit `contain` ou `cover`.
+
+L'ordre des éléments dans chaque tableau est l'ordre des calques, du fond vers le premier plan.
+
+## Ressources image
+
+Les images PNG, JPEG et WebP sont incorporées sous forme de data URL avec :
+
+- nom original ;
+- type MIME ;
+- SHA-256 ;
+- identifiant stable.
+
+Le projet reste ainsi autonome après rechargement. Cette stratégie convient au premier profil local ; une future archive avec sidecars nécessiterait une nouvelle version explicite.
+
+## Coordonnées relatives
+
+Le frame est relatif à sa région :
+
+```text
+position physique = rectangle de région courant × frame normalisé
+```
+
+Quand le dos grandit :
+
+- les éléments de quatrième ne bougent pas ;
+- les éléments de première suivent automatiquement la première ;
+- les éléments du dos restent attachés au dos.
+
+`contentLayout.ts` effectue cette conversion et signale les sorties de zone sûre. Les mouvements et redimensionnements sont contraints à la région, sans modifier silencieusement l'intention de zone sûre.
 
 ## Données volontairement absentes
 
@@ -51,7 +88,7 @@ Le projet ne persiste jamais comme vérité canonique :
 - dimensions du canvas ;
 - bleed calculé ;
 - guides ;
-- rectangles de première, dos et quatrième ;
+- rectangles physiques de première, dos et quatrième ;
 - zones sûres ;
 - coordonnées physiques dérivées de la pagination.
 
@@ -62,45 +99,38 @@ profile.id + interior.fingerprint.pageCount
 → computeCoverGeometry()
 ```
 
-Changer le PDF intérieur rend le projet périmé ; cela ne justifie jamais de faire confiance à une ancienne largeur enregistrée.
-
 ## Validation et sérialisation
 
-`parseCoverProject` et `validateCoverProject` appliquent une validation stricte :
+`parseCoverProject` et `validateCoverProject` valident strictement v1 et v2 :
 
-- objets et champs requis exacts ;
+- objets et champs exacts ;
 - aucune propriété inconnue ;
-- profil supporté ;
-- hash SHA-256 minuscule sur 64 caractères ;
-- entiers positifs sûrs pour taille et pagination ;
-- contenu v1 vide.
+- ids uniques ;
+- image référant un asset existant ;
+- data URL cohérente avec le type MIME ;
+- frame restant dans sa région ;
+- types et bornes de style explicites.
 
-`serializeCoverProject` reconstruit d'abord la forme canonique, écrit une indentation de deux espaces et termine par une nouvelle ligne. Un round-trip produit donc les mêmes octets JSON.
+`serializeCoverProject` reconstruit la forme canonique, écrit deux espaces d'indentation et termine par une nouvelle ligne.
+
+## Migration v1 → v2
+
+Le parseur v1 et sa fixture restent disponibles. `migrateCoverProjectV1ToV2` :
+
+1. valide v1 ;
+2. ne modifie jamais l'objet source ;
+3. ajoute `assets: []` ;
+4. conserve les trois régions vides ;
+5. retourne un projet v2 validé.
+
+`migrateCoverProjectToLatest` applique cette migration uniquement lorsque nécessaire. Une version future inconnue produit toujours `UNSUPPORTED_SCHEMA_VERSION` ; aucune migration silencieuse ou heuristique n'est autorisée.
 
 ## Fraîcheur
 
-`assessCoverProjectFreshness(project, currentInterior)` compare :
+`assessCoverProjectFreshness(project, currentInterior)` compare SHA-256, taille, nombre de pages et version actuelle des règles. Le chemin source et les métadonnées PDF ne déterminent pas la fraîcheur.
 
-- SHA-256 ;
-- taille en octets ;
-- nombre de pages ;
-- version actuelle des règles du profil.
+## Persistance de l'éditeur
 
-Le résultat est `current` ou `stale` avec une liste stable de raisons. Le chemin source et les métadonnées PDF ne participent pas à cette décision.
+Le workspace conserve automatiquement le projet v2 dans `localStorage` sous `book-cover:workspace:v2`. Un projet v1 présent est migré lors du chargement. Une donnée invalide est ignorée au profit d'un workspace vide ; un dépassement de quota est signalé sans interrompre l'édition.
 
-## Stratégie de migration
-
-Lorsqu'une version 2 sera nécessaire :
-
-1. conserver le parseur strict de v1 et sa fixture ;
-2. ajouter le type, le parseur et la fixture v2 ;
-3. écrire une fonction pure `migrateV1ToV2` sans modifier l'objet source ;
-4. tester `v1 → v2 → serialize → parse` ;
-5. ne jamais deviner le sens d'un champ inconnu ;
-6. refuser explicitement toute version future sans migrateur disponible.
-
-Une version inconnue produit aujourd'hui `UNSUPPORTED_SCHEMA_VERSION`. Aucune migration silencieuse n'est autorisée.
-
-## Limites
-
-Ce format ne définit pas encore les éléments éditables, les ressources graphiques, les coordonnées relatives de contenu, l'historique d'édition ni le format de release. Ces couches seront ajoutées par des versions et migrations dédiées, sans réintroduire de géométrie printer dérivée comme état canonique.
+Cette persistance locale prépare les commandes de projet et de release sans prétendre remplacer leur futur stockage explicite.

@@ -32,6 +32,7 @@ check: install
     @grep -q 'cover_trim_height_in.*6.87' docs/lulu/spine-calculation.md
     @test -f tests/fixtures/lulu/pocketbook-paperback-204-cream-glossy.json
     @test -f tests/fixtures/projects/cover-project-v1.json
+    @test -f tests/fixtures/projects/cover-project-v2.json
     @grep -q 'UNSUPPORTED_SCHEMA_VERSION' docs/project-format.md
     @test -f index.html
     @test -f src/app/App.tsx

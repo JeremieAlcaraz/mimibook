@@ -1,11 +1,17 @@
 import { useId } from "react";
 
 import type { CoverGeometry, Rectangle } from "../domain/coverGeometry";
+import type { LatestCoverProject } from "../project/coverProject";
+import { CoverElementLayer } from "./CoverElementLayer";
 
 export interface CoverPreviewProps {
   readonly geometry: CoverGeometry;
   readonly showGuides: boolean;
   readonly showSafeAreas: boolean;
+  readonly project?: LatestCoverProject;
+  readonly selectedId?: string | null;
+  readonly onSelectElement?: (id: string) => void;
+  readonly onMoveElement?: (id: string, deltaX: number, deltaY: number) => void;
 }
 
 function regionCenter(region: Rectangle): { x: number; y: number } {
@@ -15,7 +21,15 @@ function regionCenter(region: Rectangle): { x: number; y: number } {
   };
 }
 
-export function CoverPreview({ geometry, showGuides, showSafeAreas }: CoverPreviewProps) {
+export function CoverPreview({
+  geometry,
+  showGuides,
+  showSafeAreas,
+  project,
+  selectedId = null,
+  onSelectElement = () => undefined,
+  onMoveElement = () => undefined,
+}: CoverPreviewProps) {
   const titleId = useId();
   const descriptionId = useId();
   const backCenter = regionCenter(geometry.regions.backCover);
@@ -61,6 +75,16 @@ export function CoverPreview({ geometry, showGuides, showSafeAreas }: CoverPrevi
             </text>
             <text x={frontCenter.x} y={frontCenter.y}>PREMIÈRE</text>
           </g>
+
+          {project ? (
+            <CoverElementLayer
+              geometry={geometry}
+              project={project}
+              selectedId={selectedId}
+              onSelect={onSelectElement}
+              onMove={onMoveElement}
+            />
+          ) : null}
 
           {showSafeAreas ? (
             <g className="safe-area-guides" data-testid="safe-area-guides" aria-hidden="true">

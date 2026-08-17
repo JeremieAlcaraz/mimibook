@@ -5,6 +5,9 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "node",
+    environmentOptions: {
+      jsdom: { url: "http://book-cover.test/" },
+    },
     setupFiles: ["./src/test/setup.ts"],
   },
 });
