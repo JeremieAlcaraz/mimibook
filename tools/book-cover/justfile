@@ -21,9 +21,9 @@ check: install
     @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
     @grep -q 'trim_height_in.*6.875' docs/lulu/spine-calculation.md
     @pnpm run check
-    @echo "Fondation book-cover et moteur Pocketbook paperback valides."
+    @echo "Fondation book-cover, moteur et inspecteur PDF valides."
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + moteur géométrique Pocketbook paperback"
+    @echo "book-cover : documentation + moteur géométrique + inspecteur PDF"
     @echo "Vite, React, la lecture PDF et la génération de couverture ne sont pas encore implémentés."

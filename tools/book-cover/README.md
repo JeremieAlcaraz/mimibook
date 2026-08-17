@@ -9,6 +9,7 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - un point d’entrée reproductible avec [`justfile`](justfile) ;
 - les exigences officielles de Lulu dans [`docs/lulu/`](docs/lulu/) ;
 - un moteur TypeScript pur sous [`src/domain/`](src/domain/) ;
+- un inspecteur déterministe du PDF intérieur sous [`src/io/`](src/io/) ;
 - le profil audité `lulu-pocketbook-paperback` et ses tests.
 
 Aucune interface ni génération de couverture n’est encore implémentée.
@@ -37,6 +38,19 @@ const geometry = computeCoverGeometry("lulu-pocketbook-paperback", 204);
 
 Le résultat décrit le dos, le canvas, les régions de quatrième/dos/première, les guides, les zones sûres et la faisabilité du texte de dos. Le nombre de pages reste toujours une entrée dynamique.
 
+## Inspection du PDF intérieur
+
+L’inspecteur fournit l’entrée canonique sans modifier le fichier :
+
+```ts
+import { computeCoverGeometry, inspectInteriorPdf } from "./src/index";
+
+const inspection = await inspectInteriorPdf("../../releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf");
+const geometry = computeCoverGeometry("lulu-pocketbook-paperback", inspection.fingerprint.pageCount);
+```
+
+Le résultat contient le SHA-256 des octets, la taille, le nombre de pages, les dimensions physiques de chaque page, leur uniformité et les métadonnées disponibles. Le chemin source reste un diagnostic et ne fait pas partie du fingerprint.
+
 ## Hors scope actuel
 
 Cette étape n’inclut pas :
@@ -58,7 +72,7 @@ just check
 just status
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck et les tests du moteur. Ces commandes ne génèrent pas encore de couverture.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck et les tests du moteur et de l’inspecteur. Ces commandes ne génèrent pas encore de couverture.
 
 ## Documentation Lulu
 
