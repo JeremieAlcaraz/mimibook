@@ -109,7 +109,7 @@ just dev
 
 L'aperçu SVG utilise directement les points PDF du moteur dans son `viewBox`. Modifier la pagination recalcule le dos, la largeur de planche, les régions et les guides ; le CSS ne contient aucune formule Lulu. Les repères de coupe et zones sûres sont affichables indépendamment et ne font pas partie d'un futur export print.
 
-La pagination initiale `204` est uniquement l'exemple de référence audité. Les valeurs `32`, `80`, `85`, `204` et `240` sont des raccourcis de démonstration, jamais des constantes géométriques.
+La pagination initiale `204` est uniquement l'exemple de référence audité, jamais une constante géométrique. Toute valeur entière admissible recalcule la planche.
 
 ## Hors scope actuel
 

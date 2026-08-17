@@ -83,10 +83,7 @@ export function CoverPreview({ geometry, showGuides, showSafeAreas }: CoverPrevi
         </svg>
       </div>
       <figcaption id={`${titleId}-caption`} className="cover-caption">
-        <span>Planche physique</span>
-        <strong>{formatInches(geometry.canvas.width.inches)} × {formatInches(geometry.canvas.height.inches)} in</strong>
-        <span aria-hidden="true">·</span>
-        <span>{formatMillimeters(geometry.canvas.width.millimeters)} × {formatMillimeters(geometry.canvas.height.millimeters)} mm</span>
+        {formatMillimeters(geometry.canvas.width.millimeters)} × {formatMillimeters(geometry.canvas.height.millimeters)} mm
       </figcaption>
     </figure>
   );
@@ -99,10 +96,6 @@ function rectProps(rectangle: Rectangle) {
     width: rectangle.width.points,
     height: rectangle.height.points,
   };
-}
-
-function formatInches(value: number): string {
-  return value.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 function formatMillimeters(value: number): string {

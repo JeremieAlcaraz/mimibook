@@ -1,5 +1,3 @@
-const PAGE_COUNT_PRESETS = [32, 80, 85, 204, 240] as const;
-
 export interface PageCountControlProps {
   readonly value: string;
   readonly minimum: number;
@@ -12,13 +10,9 @@ export function PageCountControl({ value, minimum, error, onChange }: PageCountC
 
   return (
     <section className="page-control" aria-labelledby="page-control-title">
-      <div className="section-heading">
-        <p className="eyebrow">Intérieur</p>
-        <h2 id="page-control-title">Pagination</h2>
-      </div>
-
+      <h2 id="page-control-title">Pagination</h2>
       <label className="page-input-label" htmlFor="page-count">
-        Pages intérieures finales
+        Pages intérieures
       </label>
       <div className={`page-input-shell${error ? " page-input-shell--error" : ""}`}>
         <input
@@ -35,25 +29,8 @@ export function PageCountControl({ value, minimum, error, onChange }: PageCountC
         />
         <span>pages</span>
       </div>
-      <p id="page-count-hint" className="field-hint">Minimum pour ce profil paperback : {minimum}</p>
+      <p id="page-count-hint" className="field-hint">Minimum : {minimum}</p>
       {error ? <p id={errorId} className="field-error" role="alert">{error}</p> : null}
-
-      <div className="preset-group" aria-label="Exemples de pagination">
-        <span>Exemples</span>
-        <div className="preset-list">
-          {PAGE_COUNT_PRESETS.map((pageCount) => (
-            <button
-              key={pageCount}
-              type="button"
-              className={value === String(pageCount) ? "preset-button preset-button--active" : "preset-button"}
-              aria-pressed={value === String(pageCount)}
-              onClick={() => onChange(String(pageCount))}
-            >
-              {pageCount}
-            </button>
-          ))}
-        </div>
-      </div>
     </section>
   );
 }
