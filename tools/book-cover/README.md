@@ -12,9 +12,10 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - un inspecteur déterministe du PDF intérieur sous [`src/io/`](src/io/) ;
 - un validateur de gabarit personnalisé sous [`src/lulu/`](src/lulu/) ;
 - un format de projet JSON versionné sous [`src/project/`](src/project/) ;
+- une application Vite/React responsive sous [`src/app/`](src/app/) ;
 - le profil audité `lulu-pocketbook-paperback`, ses fixtures et ses tests.
 
-Aucune interface ni génération de couverture n’est encore implémentée.
+L'interface prévisualise la géométrie ; l'édition du contenu et la génération du PDF print ne sont pas encore implémentées.
 
 ## Périmètre visé
 
@@ -98,12 +99,23 @@ const freshness = assessCoverProjectFreshness(project, inspection);
 
 Le contrat complet et la stratégie de migration sont documentés dans [`docs/project-format.md`](docs/project-format.md).
 
+## Aperçu interactif
+
+Lancer l'espace de travail :
+
+```bash
+just dev
+```
+
+L'aperçu SVG utilise directement les points PDF du moteur dans son `viewBox`. Modifier la pagination recalcule le dos, la largeur de planche, les régions et les guides ; le CSS ne contient aucune formule Lulu. Les repères de coupe et zones sûres sont affichables indépendamment et ne font pas partie d'un futur export print.
+
+La pagination initiale `204` est uniquement l'exemple de référence audité. Les valeurs `32`, `80`, `85`, `204` et `240` sont des raccourcis de démonstration, jamais des constantes géométriques.
+
 ## Hors scope actuel
 
 Cette étape n’inclut pas :
 
-- le scaffolding Vite/React ;
-- une interface utilisateur ;
+- l'édition et la persistance visuelle des contenus de couverture ;
 - la création ou l’export d’une couverture PDF ;
 - l'interface de sauvegarde et de sélection d'un projet ;
 - les éléments texte/image et leurs contraintes d'édition ;
@@ -116,11 +128,13 @@ Depuis ce dossier :
 
 ```bash
 just
+just dev
+just build
 just check
 just status
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck et les tests du moteur et de l’inspecteur. Ces commandes ne génèrent pas encore de couverture.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l'aperçu local ; aucune de ces commandes ne génère encore de couverture PDF.
 
 ## Documentation Lulu
 

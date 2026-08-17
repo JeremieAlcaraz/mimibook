@@ -1,4 +1,4 @@
-# Fondation documentaire et moteur géométrique pur ; aucune UI n'est encore implémentée.
+# Fondation documentaire, moteur géométrique et aperçu Vite/React.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -10,7 +10,15 @@ default:
 install:
     @pnpm install --frozen-lockfile
 
-# Vérifier la documentation et le moteur géométrique.
+# Lancer l'aperçu interactif local.
+dev: install
+    @pnpm dev
+
+# Construire l'aperçu de production.
+build: install
+    @pnpm build
+
+# Vérifier la documentation, le moteur et l'aperçu.
 check: install
     @test -f README.md
     @test -f docs/lulu/README.md
@@ -25,10 +33,12 @@ check: install
     @test -f tests/fixtures/lulu/pocketbook-paperback-204-cream-glossy.json
     @test -f tests/fixtures/projects/cover-project-v1.json
     @grep -q 'UNSUPPORTED_SCHEMA_VERSION' docs/project-format.md
+    @test -f index.html
+    @test -f src/app/App.tsx
     @pnpm run check
-    @echo "Fondation book-cover, projet versionné, moteur, inspecteur PDF et validation Lulu valides."
+    @echo "Fondation book-cover, projet versionné, moteur, validation Lulu et aperçu Vite valides."
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu"
-    @echo "Vite, React, la lecture PDF et la génération de couverture ne sont pas encore implémentés."
+    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu Vite"
+    @echo "L'édition de contenu et la génération de couverture PDF ne sont pas encore implémentées."
