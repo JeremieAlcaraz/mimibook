@@ -307,6 +307,16 @@ export function normalizeReflowText(value: string): string {
     .join("");
 }
 
+/**
+ * Source teleport compares Markdown with PDF text, where a semantic hyphen
+ * can be indistinguishable from a line-break hyphen (`fait-on` → `fait- on`).
+ * Annotation recovery stays stricter; only navigation folds intra-word
+ * hyphens so both representations resolve to the same chapter anchor.
+ */
+export function normalizeSourceNavigationText(value: string): string {
+  return normalizeReflowText(value).replace(/([a-zà-ÿ])-(?=[a-zà-ÿ])/gi, "$1");
+}
+
 function pdfSpanFontSize(span: HTMLElement): number | null {
   const inlineSize = span.style.fontSize.match(/\*\s*([\d.]+)px/);
   return inlineSize?.[1] ? Number(inlineSize[1]) : null;

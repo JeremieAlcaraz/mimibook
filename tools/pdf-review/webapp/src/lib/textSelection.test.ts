@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getSelectionMeta, reflowSelectionFromQuote } from "./textSelection";
+import { getSelectionMeta, normalizeSourceNavigationText, reflowSelectionFromQuote } from "./textSelection";
 
 function rect(overrides: Partial<DOMRect>): DOMRect {
   const left = overrides.left ?? 0;
@@ -40,6 +40,18 @@ function fakeSelection(text: string, rects: DOMRect[]): Selection {
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
+});
+
+describe("normalizeSourceNavigationText", () => {
+  it("matches semantic and PDF line-break hyphens for source teleport", () => {
+    const markdown = normalizeSourceNavigationText("comment fait-on quand il faut travailler ?");
+    expect(markdown).toBe(normalizeSourceNavigationText("comment fait- on quand il faut travailler ?"));
+    expect(markdown).toBe(normalizeSourceNavigationText("comment faiton quand il faut travailler ?"));
+  });
+
+  it("preserves punctuation dashes that do not join two letters", () => {
+    expect(normalizeSourceNavigationText("Chapitre 7 — Une autre manière")).toContain("—");
+  });
 });
 
 describe("getSelectionMeta", () => {

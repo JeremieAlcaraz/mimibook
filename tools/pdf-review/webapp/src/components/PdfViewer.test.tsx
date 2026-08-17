@@ -15,6 +15,8 @@ import type { AnnotationRecord } from "../lib/exportSchemaV2";
 HTMLCanvasElement.prototype.getContext = vi
   .fn()
   .mockReturnValue({}) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+const scrollIntoView = vi.fn();
+HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
 // jsdom has no real <canvas> 2D context, so page.render()/getTextContent()
 // are mocked rather than exercised against real pdf.js parsing. Real pixel
@@ -160,6 +162,57 @@ describe("PdfViewer", () => {
     expect(container.querySelectorAll("canvas")).toHaveLength(3);
     expect(renderPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
     expect(textLayerRender).not.toHaveBeenCalled();
+  });
+
+  it("navigates Markdown anchors across PDF line-break hyphens and keeps Remerciements working", async () => {
+    numPages = 3;
+    failLoad = false;
+    scrollIntoView.mockClear();
+    getTextContent.mockImplementation(async (pageNumber: number) => ({
+      items: pageNumber === 1
+        ? [{ str: "Remerciements Ce n’est pas tous les jours qu’on écrit un livre." }]
+        : pageNumber === 2
+          ? [{ str: "Après avoir parlé de silence, une question revient vite : très bien, mais comment fait-" }, { str: "on quand il faut travailler ?" }]
+          : [{ str: "autre page" }],
+    }));
+    const onStatus = vi.fn();
+    const { container, rerender } = render(<PdfViewer src="/test-fixtures/sample.pdf" onStatus={onStatus} />);
+    await waitFor(() => expect(container.querySelectorAll(".page-wrap")).toHaveLength(3));
+
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        scrollToText="Après avoir parlé de silence, une question revient vite : très bien, mais comment fait-on quand il faut travailler ?"
+        onStatus={onStatus}
+      />,
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect((scrollIntoView.mock.instances.at(-1) as HTMLElement).dataset.pageNumber).toBe("2");
+
+    scrollIntoView.mockClear();
+    rerender(<PdfViewer src="/test-fixtures/sample.pdf" scrollToText={null} onStatus={onStatus} />);
+    rerender(
+      <PdfViewer
+        src="/test-fixtures/sample.pdf"
+        scrollToText="Ce n’est pas tous les jours qu’on écrit un livre."
+        onStatus={onStatus}
+      />,
+    );
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect((scrollIntoView.mock.instances.at(-1) as HTMLElement).dataset.pageNumber).toBe("1");
+  });
+
+  it("reports a visible status when a source passage cannot be found", async () => {
+    numPages = 2;
+    failLoad = false;
+    getTextContent.mockResolvedValue({ items: [{ str: "unrelated page" }] });
+    const onStatus = vi.fn();
+    const { container, rerender } = render(<PdfViewer src="/test-fixtures/sample.pdf" onStatus={onStatus} />);
+    await waitFor(() => expect(container.querySelectorAll(".page-wrap")).toHaveLength(2));
+    rerender(
+      <PdfViewer src="/test-fixtures/sample.pdf" scrollToText="passage totalement absent" onStatus={onStatus} />,
+    );
+    await waitFor(() => expect(onStatus).toHaveBeenCalledWith("Source passage not found in this PDF"));
   });
 
   it("does not render the full document when an annotation cannot be reflowed", async () => {

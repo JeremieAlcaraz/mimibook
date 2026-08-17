@@ -49,7 +49,7 @@ import {
 } from "../lib/pdfjs";
 import { cn } from "../lib/utils";
 import type { SelectionMeta, SelectionReflowResult } from "../lib/textSelection";
-import { normalizeReflowText, reflowSelectionFromQuote } from "../lib/textSelection";
+import { normalizeReflowText, normalizeSourceNavigationText, reflowSelectionFromQuote } from "../lib/textSelection";
 import type { TextSelectionPageSize } from "../hooks/useTextSelection";
 import type { AnnotationRecord } from "../lib/exportSchemaV2";
 import { cropCanvasToWebp, type VisualCapture, type VisualRegion } from "../lib/visualCapture";
@@ -385,12 +385,13 @@ export function PdfViewer({
     }
     if (!scrollToText || !pdfRef.current) return;
     const pdf = pdfRef.current;
-    const target = normalizeReflowText(scrollToText);
+    const target = normalizeSourceNavigationText(scrollToText);
     void (async () => {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
         const page = container.querySelector<HTMLElement>(`.page-wrap[data-page-number="${pageNumber}"]`);
         const renderedText = page?.querySelector(".textLayer")?.textContent ?? "";
-        const text = renderedText ? normalizeReflowText(renderedText) : await getNormalizedPdfPageText(pdf, pageNumber);
+        const pageText = renderedText ? renderedText : await getNormalizedPdfPageText(pdf, pageNumber);
+        const text = normalizeSourceNavigationText(pageText);
         if (text.includes(target)) {
           if (!cancelled && page) jumpToPage(page);
           return;
@@ -399,6 +400,7 @@ export function PdfViewer({
         // page-text cache used by later sidebar clicks.
         if (pageNumber % 4 === 0) await yieldToBrowser();
       }
+      if (!cancelled) onStatusRef.current?.("Source passage not found in this PDF");
     })();
     return () => { cancelled = true; };
   }, [scrollToPage, scrollToText]);
