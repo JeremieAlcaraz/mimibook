@@ -10,7 +10,8 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - les exigences officielles de Lulu dans [`docs/lulu/`](docs/lulu/) ;
 - un moteur TypeScript pur sous [`src/domain/`](src/domain/) ;
 - un inspecteur déterministe du PDF intérieur sous [`src/io/`](src/io/) ;
-- le profil audité `lulu-pocketbook-paperback` et ses tests.
+- un validateur de gabarit personnalisé sous [`src/lulu/`](src/lulu/) ;
+- le profil audité `lulu-pocketbook-paperback`, sa fixture manifeste et ses tests.
 
 Aucune interface ni génération de couverture n’est encore implémentée.
 
@@ -36,7 +37,7 @@ import { computeCoverGeometry } from "./src/index";
 const geometry = computeCoverGeometry("lulu-pocketbook-paperback", 204);
 ```
 
-Le résultat décrit le dos, le canvas, les régions de quatrième/dos/première, les guides, les zones sûres et la faisabilité du texte de dos. Le nombre de pages reste toujours une entrée dynamique.
+Le résultat décrit le dos, le canvas, les régions de quatrième/dos/première, les guides, les zones sûres et la faisabilité du texte de dos. Le nombre de pages reste toujours une entrée dynamique. La hauteur intérieure publiée (`6.875 in`) et la hauteur de couverture observée dans le gabarit personnalisé (`6.87 in`) sont volontairement distinctes.
 
 ## Inspection du PDF intérieur
 
@@ -51,15 +52,36 @@ const geometry = computeCoverGeometry("lulu-pocketbook-paperback", inspection.fi
 
 Le résultat contient le SHA-256 des octets, la taille, le nombre de pages, les dimensions physiques de chaque page, leur uniformité et les métadonnées disponibles. Le chemin source reste un diagnostic et ne fait pas partie du fingerprint.
 
+## Validation du gabarit personnalisé
+
+La référence auditée de 204 pages conserve uniquement les mesures, paramètres produit et hash du fichier tiers :
+
+```ts
+import { loadLuluCoverTemplateReference, validateLuluCoverTemplate } from "./src/index";
+
+const reference = await loadLuluCoverTemplateReference(
+  "tests/fixtures/lulu/pocketbook-paperback-204-cream-glossy.json",
+);
+const report = await validateLuluCoverTemplate("/path/to/cover_template.pdf", reference);
+```
+
+`report.valid` n'est vrai que si l'identité du fichier, son MediaBox, le dos, le bleed et tous les guides correspondent dans les tolérances documentées. Le PDF Lulu n'est pas versionné et le validateur ne dépend d'aucune API privée du calculateur.
+
+Pour exécuter aussi le smoke test du fichier officiel local :
+
+```bash
+LULU_COVER_TEMPLATE_204=/path/to/cover_template.pdf pnpm test
+```
+
 ## Hors scope actuel
 
 Cette étape n’inclut pas :
 
 - le scaffolding Vite/React ;
 - une interface utilisateur ;
-- la lecture du nombre de pages dans un PDF ;
-- la création, l’import ou l’export d’un PDF ;
-- la validation automatique d’un fichier ;
+- la création ou l’export d’une couverture PDF ;
+- l’import persistant d’un projet de couverture ;
+- le preflight complet de l'artefact de release ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
 
 ## Commandes

@@ -110,7 +110,7 @@ export function computeCoverGeometry(profileId: LayoutProfileId | string, pageCo
   assertPageCount(pageCount, profile.minimumPageCount);
 
   const trimWidth = profile.trimWidthIn;
-  const trimHeight = profile.trimHeightIn;
+  const trimHeight = profile.coverTrimHeightIn;
   const bleed = profile.bleedIn;
   const spineWidth = pageCount / profile.spinePageDivisor + profile.spineBaseIn;
   const canvasWidth = 2 * bleed + 2 * trimWidth + spineWidth;

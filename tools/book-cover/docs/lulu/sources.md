@@ -25,6 +25,7 @@ Ce relevé couvre uniquement les premières exigences nécessaires au cadrage. I
 - Le fichier final ne contient pas de traits de coupe, de fond perdu ou de marge.
 - Le PDF n’utilise aucune protection par mot de passe ou autre sécurité de fichier.
 - Lulu fournit, dans son parcours de création, un gabarit personnalisé selon le papier, la reliure, le format et le nombre de pages.
+- Le gabarit téléchargé depuis le calculateur est la référence finale de MediaBox pour le profil produit exact ; son acquisition reste manuelle car aucune API publique stable de génération n'est documentée.
 
 ### Cas particuliers déjà signalés par Lulu
 
@@ -36,7 +37,7 @@ Ce relevé couvre uniquement les premières exigences nécessaires au cadrage. I
 
 - Quelles combinaisons exactes de formats, papiers et reliures faut-il proposer après le premier profil Pocketbook paperback ?
 - La marge de sécurité de 0,5 pouce doit-elle être interprétée de façon uniforme autour du dos et des plis pour tous les produits ?
-- Faut-il générer la géométrie localement, importer le gabarit Lulu, ou combiner les deux pour la validation ?
+- Les profils supplémentaires devront-ils chacun conserver une fixture par combinaison de papier et de reliure, ou certaines combinaisons pourront-elles partager une preuve géométrique ?
 
 Ces questions nécessitent un audit documentaire dédié avant d’être encodées dans l’application.
 
@@ -50,14 +51,15 @@ Ces questions nécessitent un audit documentaire dédié avant d’être encodé
 
 ### Exigences confirmées
 
-- Le Pocketbook mesure exactement `4.25 × 6.875 pouces`; les valeurs `108 × 175 mm` publiées sont arrondies.
+- Le guide générique publie le Pocketbook à `4.25 × 6.875 pouces`; les valeurs `108 × 175 mm` publiées sont arrondies.
+- Le gabarit de couverture personnalisé audité affiche toutefois un trim de couverture de `4.25 × 6.87 pouces` et un MediaBox haut de `7.12 pouces`. Le profil distingue donc désormais la hauteur intérieure publiée de la hauteur de couverture effectivement générée.
 - Le dos paperback suit `page_count / 444 + 0.06 pouce`, ou `page_count / 17.48 + 1.524 mm`.
 - Un paperback exige au moins 32 pages.
 - Lulu déconseille tout texte sur le dos pour 80 pages ou moins.
 - Le texte du dos conserve au moins `0.125 pouce / 3.175 mm` de chaque bord du dos.
 - Le guide confirme un bleed de `0.125 pouce` et une marge de sécurité de `0.5 pouce`.
 
-L’implémentation utilisera les dimensions impériales comme valeurs canoniques afin de ne pas accumuler les arrondis des équivalents métriques.
+L’implémentation utilise les dimensions impériales du gabarit personnalisé comme valeurs canoniques de couverture afin de ne pas accumuler les arrondis des équivalents métriques. Le PDF intérieur conserve son propre contrôle dimensionnel.
 
 ## What is Full Bleed?
 

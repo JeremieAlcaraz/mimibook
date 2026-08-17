@@ -28,7 +28,7 @@ describe("computeCoverGeometry", () => {
     );
   });
 
-  it("matches the audited non-normative 204-page fixture without early rounding", () => {
+  it("matches the audited personalized 204-page template without early horizontal rounding", () => {
     const result = geometry(204);
     const expectedSpine = 204 / 444 + 0.06;
 
@@ -36,9 +36,10 @@ describe("computeCoverGeometry", () => {
     expect(result.spineWidth.millimeters).toBe(expectedSpine * 25.4);
     expect(result.spineWidth.points).toBe(expectedSpine * 72);
     expect(result.canvas.width.inches).toBe(2 * 0.125 + 2 * 4.25 + expectedSpine);
-    expect(result.canvas.height.inches).toBe(7.125);
+    expect(result.canvas.height.inches).toBe(7.12);
     expect(result.canvas.width.millimeters).toBeCloseTo(235.44427027027027, 12);
-    expect(result.canvas.height.millimeters).toBe(180.975);
+    expect(result.canvas.height.points).toBe(512.64);
+    expect(result.canvas.height.millimeters).toBeCloseTo(180.848, 12);
   });
 
   it.each([160, 204, 240])("derives every horizontal boundary for %s pages", (pageCount) => {
@@ -62,9 +63,9 @@ describe("computeCoverGeometry", () => {
     expect(spine.x.inches + spine.width.inches).toBe(frontCover.x.inches);
     expect(frontCover.x.inches + frontCover.width.inches).toBe(result.guides.x.frontTrimRight.inches);
     expect([backCover.height.inches, spine.height.inches, frontCover.height.inches]).toEqual([
-      6.875,
-      6.875,
-      6.875,
+      6.87,
+      6.87,
+      6.87,
     ]);
   });
 
@@ -76,7 +77,7 @@ describe("computeCoverGeometry", () => {
       x: { inches: 0.625 },
       y: { inches: 0.625 },
       width: { inches: 3.25 },
-      height: { inches: 5.875 },
+      height: { inches: 5.87 },
     });
     expect(result.safeAreas.frontCover.x.inches).toBe(result.regions.frontCover.x.inches + 0.5);
   });
@@ -111,6 +112,7 @@ describe("computeCoverGeometry", () => {
     }
     expect(results.every((result) => result.regions.backCover.width.inches === 4.25)).toBe(true);
     expect(results.every((result) => result.regions.frontCover.width.inches === 4.25)).toBe(true);
+    expect(results.every((result) => result.canvas.height.points === 512.64)).toBe(true);
   });
 
   it("returns structurally equal geometry for identical inputs", () => {

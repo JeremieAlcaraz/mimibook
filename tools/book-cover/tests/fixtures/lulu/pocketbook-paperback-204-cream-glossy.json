@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "lulu-pocketbook-paperback-204-cream-glossy-2026-08-17",
+  "profile": "lulu-pocketbook-paperback",
+  "source": {
+    "calculatorUrl": "https://www.lulu.com/pricing",
+    "downloadedOn": "2026-08-17",
+    "productType": "Print Book",
+    "bookSize": "Pocket Book",
+    "bindingType": "Paperback Perfect Bound",
+    "interiorColor": "Standard Black & White",
+    "paperType": "60# Cream — Uncoated",
+    "coverFinish": "Glossy"
+  },
+  "interiorPageCount": 204,
+  "file": {
+    "sha256": "bd699870408e9d966d036552629ff938ee8bd662cfe00a9110298a0ebd4949a2",
+    "byteSize": 61850,
+    "pageCount": 1,
+    "encrypted": false
+  },
+  "observed": {
+    "mediaBoxPoints": {
+      "width": 667.4,
+      "height": 512.64
+    },
+    "displayedInches": {
+      "trimWidth": 4.25,
+      "trimHeight": 6.87,
+      "canvasWidth": 9.269,
+      "canvasHeight": 7.12,
+      "spineWidth": 0.519,
+      "bleed": 0.125,
+      "safetyMargin": 0.5
+    },
+    "nominalGuidesPoints": {
+      "pdfLeft": 0,
+      "backTrimLeft": 9,
+      "backSpineBoundary": 315,
+      "spineFrontBoundary": 352.4010810810811,
+      "frontTrimRight": 658.4010810810811,
+      "pdfRight": 667.4,
+      "pdfTop": 0,
+      "trimTop": 9,
+      "trimBottom": 503.64,
+      "pdfBottom": 512.64
+    }
+  },
+  "tolerances": {
+    "mediaBoxPoints": 0.01,
+    "guidePoints": 0.01,
+    "displayedInches": 0.0005
+  }
+}

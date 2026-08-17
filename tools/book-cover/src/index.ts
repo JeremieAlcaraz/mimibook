@@ -17,6 +17,19 @@ export {
   type InteriorPdfPageSize,
 } from "./io/inspectInteriorPdf";
 export {
+  loadLuluCoverTemplateReference,
+  parseLuluCoverTemplateReference,
+  LuluCoverTemplateReferenceError,
+  type LuluCoverTemplateProduct,
+  type LuluCoverTemplateReference,
+} from "./lulu/coverTemplateReference";
+export {
+  validateLuluCoverTemplate,
+  type LuluCoverTemplateCheck,
+  type LuluCoverTemplateCheckCategory,
+  type LuluCoverTemplateValidationReport,
+} from "./lulu/validateCoverTemplate";
+export {
   getLayoutProfile,
   LULU_POCKETBOOK_PAPERBACK_PROFILE,
   LULU_POCKETBOOK_PAPERBACK_PROFILE_ID,

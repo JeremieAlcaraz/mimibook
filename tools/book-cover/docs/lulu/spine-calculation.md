@@ -9,8 +9,9 @@ Cette spécification décrit le premier profil géométrique que `book-cover` po
 - **Guide PDF daté par ses métadonnées :** 21 janvier 2026.
 - **Vérification du présent relevé :** 17 août 2026.
 - **Statut :** exigences confirmées pour une couverture intégrée Pocketbook paperback.
+- **Gabarit personnalisé audité :** 17 août 2026, 204 pages, Paperback Perfect Bound, Standard Black & White, papier 60# Cream Uncoated, finition Glossy.
 
-Le gabarit personnalisé produit par Lulu après sélection du papier, de la reliure, du format et du nombre de pages reste la référence finale de validation.
+Le gabarit personnalisé produit par Lulu après sélection du papier, de la reliure, du format et du nombre de pages reste la référence finale de validation. Il fait ici autorité lorsque son MediaBox diffère des dimensions génériques publiées.
 
 ## Entrées du profil
 
@@ -18,7 +19,8 @@ Le gabarit personnalisé produit par Lulu après sélection du papier, de la rel
 | --- | --- | --- |
 | `page_count` | entier | Lu dans le PDF intérieur final ; minimum paperback : 32 pages |
 | `trim_width_in` | décimal | `4.25` pouces pour Pocketbook |
-| `trim_height_in` | décimal | `6.875` pouces pour Pocketbook |
+| `interior_trim_height_in` | décimal | `6.875` pouces dans le guide générique ; concerne le PDF intérieur |
+| `cover_trim_height_in` | décimal | `6.87` pouces dans le gabarit de couverture personnalisé audité |
 | `bleed_in` | décimal | `0.125` pouce sur chaque bord extérieur |
 | `binding` | enum | `paperback` pour ce profil |
 
@@ -46,7 +48,7 @@ L’ordre horizontal attendu est :
 Avec :
 
 - `T = trim_width_in` ;
-- `H = trim_height_in` ;
+- `H = cover_trim_height_in` ;
 - `S = spine_width_in` ;
 - `B = bleed_in`.
 
@@ -83,10 +85,13 @@ largeur = 2 × 0.125 + 2 × 4.25 + S
          = 9.2694594595 in
          ≈ 235.44427027 mm
 
-hauteur = 2 × 0.125 + 6.875
-        = 7.125 in
-        = 180.975 mm
+hauteur = 2 × 0.125 + 6.87
+        = 7.12 in
+        = 512.64 pt
+        = 180.848 mm
 ```
+
+Le gabarit officiel a un MediaBox de `667.4 × 512.64 pt`. La largeur calculée vaut `667.401081… pt` : l'écart de `0.001081… pt` provient de la quantification du MediaBox et reste sous la tolérance explicite de `0.01 pt`. La hauteur du gabarit (`7.12 in`) est en revanche une contrainte de profil, pas une tolérance appliquée à la hauteur générique `7.125 in`.
 
 Changer `page_count` doit recalculer le dos, la largeur totale et toutes les limites horizontales sans déplacer arbitrairement les zones de quatrième et de première.
 
@@ -107,11 +112,25 @@ Le fichier exporté ne doit pas contenir les traits de coupe, de bleed ou de mar
 ## Précision et arrondis
 
 - effectuer les calculs avec des décimaux, pas des pixels ni des flottants arrondis prématurément ;
-- conserver les pouces comme unité canonique du profil Lulu ;
+- conserver les pouces du gabarit personnalisé comme unité canonique du profil de couverture ;
 - convertir en points PDF avec `1 in = 72 pt` ;
 - convertir en millimètres uniquement pour l’affichage et les diagnostics ;
 - ne jamais recalculer depuis les valeurs métriques arrondies `108 × 175 mm` ;
-- documenter la précision utilisée lors de l’écriture du MediaBox PDF.
+- ne pas silencieusement remplacer la hauteur intérieure `6.875 in` par la hauteur de couverture `6.87 in` : les deux champs restent distincts ;
+- écrire le MediaBox en points PDF et comparer avec une tolérance maximale de `0.01 pt` ;
+- accepter les valeurs affichées par Lulu à trois décimales avec une tolérance maximale de `0.0005 in`.
+
+## Fixture personnalisée auditée
+
+Le manifeste suivi par Git se trouve dans `tests/fixtures/lulu/pocketbook-paperback-204-cream-glossy.json`. Il enregistre les paramètres produit, le SHA-256, le MediaBox, les libellés observés, les guides nominaux et les tolérances. Le PDF Lulu tiers reste externe au dépôt.
+
+Le hash de référence est :
+
+```text
+bd699870408e9d966d036552629ff938ee8bd662cfe00a9110298a0ebd4949a2
+```
+
+La validation locale relie ainsi les observations auditées aux octets exacts sans dépendre d'une API privée Lulu ni committer leur document. Un changement de hash est un échec d'identité ; il demande un nouvel audit, même lorsque le MediaBox est inchangé.
 
 ## Validation attendue
 
