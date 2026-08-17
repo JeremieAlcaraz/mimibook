@@ -41,5 +41,5 @@ check: install
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu Vite"
-    @echo "L'édition de contenu et la génération de couverture PDF ne sont pas encore implémentées."
+    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu et édition de contenu"
+    @echo "La génération de couverture PDF n'est pas encore implémentée."
