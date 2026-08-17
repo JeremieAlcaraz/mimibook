@@ -1,0 +1,20 @@
+# Fondation documentaire uniquement : aucune application n'est encore implémentée.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Afficher les commandes disponibles.
+default:
+    @just --list
+
+# Vérifier que la fondation documentaire attendue est présente.
+check:
+    @test -f README.md
+    @test -f docs/lulu/README.md
+    @test -f docs/lulu/sources.md
+    @grep -q "https://help.lulu.com/" docs/lulu/sources.md
+    @echo "Fondation book-cover valide."
+
+# Rappeler le périmètre actuellement disponible.
+status:
+    @echo "book-cover : fondation documentaire uniquement"
+    @echo "Vite, React et la génération de couverture ne sont pas encore implémentés."
