@@ -30,6 +30,23 @@ export {
   type LuluCoverTemplateValidationReport,
 } from "./lulu/validateCoverTemplate";
 export {
+  COVER_PROJECT_SCHEMA_VERSION,
+  CoverProjectError,
+  assessCoverProjectFreshness,
+  createCoverProject,
+  parseCoverProject,
+  serializeCoverProject,
+  validateCoverProject,
+  type CoverProject,
+  type CoverProjectContentV1,
+  type CoverProjectErrorCode,
+  type CoverProjectFreshness,
+  type CoverProjectStaleReason,
+  type CoverProjectV1,
+  type CoverRegionId,
+  type CreateCoverProjectInput,
+} from "./project/coverProject";
+export {
   getLayoutProfile,
   LULU_POCKETBOOK_PAPERBACK_PROFILE,
   LULU_POCKETBOOK_PAPERBACK_PROFILE_ID,

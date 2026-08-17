@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "projectId": "le-monde-va-vite-pas-nous-cover",
+  "profile": {
+    "id": "lulu-pocketbook-paperback",
+    "ruleVersion": "lulu-personalized-template-2026-08"
+  },
+  "interior": {
+    "sourcePath": "releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf",
+    "fingerprint": {
+      "algorithm": "sha256",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "byteSize": 1234567,
+      "pageCount": 204
+    }
+  },
+  "content": {
+    "backCover": [],
+    "spine": [],
+    "frontCover": []
+  }
+}

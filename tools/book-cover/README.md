@@ -11,7 +11,8 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - un moteur TypeScript pur sous [`src/domain/`](src/domain/) ;
 - un inspecteur déterministe du PDF intérieur sous [`src/io/`](src/io/) ;
 - un validateur de gabarit personnalisé sous [`src/lulu/`](src/lulu/) ;
-- le profil audité `lulu-pocketbook-paperback`, sa fixture manifeste et ses tests.
+- un format de projet JSON versionné sous [`src/project/`](src/project/) ;
+- le profil audité `lulu-pocketbook-paperback`, ses fixtures et ses tests.
 
 Aucune interface ni génération de couverture n’est encore implémentée.
 
@@ -73,6 +74,30 @@ Pour exécuter aussi le smoke test du fichier officiel local :
 LULU_COVER_TEMPLATE_204=/path/to/cover_template.pdf pnpm test
 ```
 
+## Projet de couverture versionné
+
+Le schéma v1 conserve le profil, la version des règles et le fingerprint du PDF intérieur, mais jamais la largeur du dos ou les guides recalculables :
+
+```ts
+import {
+  assessCoverProjectFreshness,
+  createCoverProject,
+  serializeCoverProject,
+} from "./src/index";
+
+const project = createCoverProject({
+  projectId: "le-monde-va-vite-pas-nous-cover",
+  profileId: "lulu-pocketbook-paperback",
+  sourcePath: inspection.sourcePath,
+  fingerprint: inspection.fingerprint,
+});
+
+const json = serializeCoverProject(project);
+const freshness = assessCoverProjectFreshness(project, inspection);
+```
+
+Le contrat complet et la stratégie de migration sont documentés dans [`docs/project-format.md`](docs/project-format.md).
+
 ## Hors scope actuel
 
 Cette étape n’inclut pas :
@@ -80,7 +105,8 @@ Cette étape n’inclut pas :
 - le scaffolding Vite/React ;
 - une interface utilisateur ;
 - la création ou l’export d’une couverture PDF ;
-- l’import persistant d’un projet de couverture ;
+- l'interface de sauvegarde et de sélection d'un projet ;
+- les éléments texte/image et leurs contraintes d'édition ;
 - le preflight complet de l'artefact de release ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
 

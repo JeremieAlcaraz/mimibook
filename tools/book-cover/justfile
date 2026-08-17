@@ -16,16 +16,19 @@ check: install
     @test -f docs/lulu/README.md
     @test -f docs/lulu/sources.md
     @test -f docs/lulu/spine-calculation.md
+    @test -f docs/project-format.md
     @grep -q "https://help.lulu.com/" docs/lulu/sources.md
     @grep -q "page_count / 444 + 0.06" docs/lulu/spine-calculation.md
     @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
     @grep -q 'interior_trim_height_in.*6.875' docs/lulu/spine-calculation.md
     @grep -q 'cover_trim_height_in.*6.87' docs/lulu/spine-calculation.md
     @test -f tests/fixtures/lulu/pocketbook-paperback-204-cream-glossy.json
+    @test -f tests/fixtures/projects/cover-project-v1.json
+    @grep -q 'UNSUPPORTED_SCHEMA_VERSION' docs/project-format.md
     @pnpm run check
-    @echo "Fondation book-cover, moteur, inspecteur PDF et validation Lulu valides."
+    @echo "Fondation book-cover, projet versionné, moteur, inspecteur PDF et validation Lulu valides."
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + moteur géométrique + inspecteur PDF + validation Lulu"
+    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu"
     @echo "Vite, React, la lecture PDF et la génération de couverture ne sont pas encore implémentés."
