@@ -34,12 +34,30 @@ Ce relevé couvre uniquement les premières exigences nécessaires au cadrage. I
 
 ### Questions ouvertes
 
-- Quelle formule officielle utiliser pour calculer le dos pour chaque papier et type de reliure ?
-- Quelles combinaisons exactes de formats, papiers et reliures faut-il proposer dans le premier profil Lulu ?
+- Quelles combinaisons exactes de formats, papiers et reliures faut-il proposer après le premier profil Pocketbook paperback ?
 - La marge de sécurité de 0,5 pouce doit-elle être interprétée de façon uniforme autour du dos et des plis pour tous les produits ?
 - Faut-il générer la géométrie localement, importer le gabarit Lulu, ou combiner les deux pour la validation ?
 
 Ces questions nécessitent un audit documentaire dédié avant d’être encodées dans l’application.
+
+## Lulu Book Creation Guide
+
+- **Source officielle :** [Lulu Book Creation Guide](https://assets.lulu.com/media/guides/en/lulu-book-creation-guide.pdf)
+- **PDF daté par ses métadonnées :** 21 janvier 2026
+- **Consulté le :** 17 août 2026
+- **Statut :** formule paperback et géométrie Pocketbook confirmées
+- **Spécification locale :** [`spine-calculation.md`](spine-calculation.md)
+
+### Exigences confirmées
+
+- Le Pocketbook mesure exactement `4.25 × 6.875 pouces`; les valeurs `108 × 175 mm` publiées sont arrondies.
+- Le dos paperback suit `page_count / 444 + 0.06 pouce`, ou `page_count / 17.48 + 1.524 mm`.
+- Un paperback exige au moins 32 pages.
+- Lulu déconseille tout texte sur le dos pour 80 pages ou moins.
+- Le texte du dos conserve au moins `0.125 pouce / 3.175 mm` de chaque bord du dos.
+- Le guide confirme un bleed de `0.125 pouce` et une marge de sécurité de `0.5 pouce`.
+
+L’implémentation utilisera les dimensions impériales comme valeurs canoniques afin de ne pas accumuler les arrondis des équivalents métriques.
 
 ## What is Full Bleed?
 

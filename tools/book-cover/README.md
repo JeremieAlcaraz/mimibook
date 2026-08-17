@@ -53,6 +53,7 @@ Ces commandes documentent et vérifient uniquement la fondation actuelle. Elles 
 Commencer par lire :
 
 1. [`docs/lulu/README.md`](docs/lulu/README.md) pour la méthode de documentation ;
-2. [`docs/lulu/sources.md`](docs/lulu/sources.md) pour les exigences déjà confirmées et leurs sources officielles.
+2. [`docs/lulu/sources.md`](docs/lulu/sources.md) pour les exigences déjà confirmées et leurs sources officielles ;
+3. [`docs/lulu/spine-calculation.md`](docs/lulu/spine-calculation.md) pour le premier profil géométrique audité, Pocketbook paperback.
 
 Les pages officielles Lulu restent la référence. Les notes locales servent à rendre les décisions traçables, pas à remplacer la documentation du printer.

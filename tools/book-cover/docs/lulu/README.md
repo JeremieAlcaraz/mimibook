@@ -12,7 +12,7 @@ Il doit permettre de répondre, pour chaque règle implémentée :
 - ce qui relève encore d’une hypothèse ou d’une décision du projet ;
 - quelles parties de l’outil dépendent de cette règle.
 
-[`sources.md`](sources.md) constitue le premier relevé vérifié.
+[`sources.md`](sources.md) indexe les sources vérifiées. [`spine-calculation.md`](spine-calculation.md) formalise le premier profil géométrique audité : Pocketbook paperback.
 
 ## Règles de mise à jour
 
@@ -33,10 +33,9 @@ Les contenus officiels ne sont pas recopiés intégralement ici. Cette approche 
 
 ## Organisation future
 
-Si le volume augmente, les notes pourront être séparées par sujet, par exemple :
+Le calcul du premier profil est isolé dans `spine-calculation.md`. Si le volume augmente, les autres notes pourront être séparées par sujet, par exemple :
 
 - `print-cover.md` ;
-- `spine-calculation.md` ;
 - `dust-jacket.md` ;
 - `ebook-cover.md` ;
 - `preflight.md`.

@@ -11,8 +11,12 @@ check:
     @test -f README.md
     @test -f docs/lulu/README.md
     @test -f docs/lulu/sources.md
+    @test -f docs/lulu/spine-calculation.md
     @grep -q "https://help.lulu.com/" docs/lulu/sources.md
-    @echo "Fondation book-cover valide."
+    @grep -q "page_count / 444 + 0.06" docs/lulu/spine-calculation.md
+    @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
+    @grep -q 'trim_height_in.*6.875' docs/lulu/spine-calculation.md
+    @echo "Fondation book-cover et profil Pocketbook paperback valides."
 
 # Rappeler le périmètre actuellement disponible.
 status:
