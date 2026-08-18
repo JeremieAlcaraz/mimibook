@@ -19,6 +19,29 @@ class ReaderProfileContractTests(unittest.TestCase):
         self.assertEqual(profiles["book"].body_size, "10.25pt")
         self.assertEqual(profiles["work"].body_size, "11.5pt")
 
+    def test_pocket_margin_contract_matches_its_source_backed_documentation(self) -> None:
+        namespace = runpy.run_path(str(ROOT / "scripts" / "build_reader_pdf.py"), run_name="reader_profiles")
+        inside = namespace["POCKET_INSIDE_MARGIN_MM"]
+        outside = namespace["POCKET_OUTSIDE_MARGIN_MM"]
+        profile = namespace["PROFILES"]["book"]
+        documentation = (ROOT / "book" / "publication" / "lulu-pocket-interior.md").read_text(encoding="utf-8")
+
+        self.assertEqual((inside, outside), (25, 13))
+        self.assertIn(f"inside: {inside}mm", profile.page)
+        self.assertIn(f"outside: {outside}mm", profile.page)
+        self.assertIn(f"`inside: {inside}mm`", documentation)
+        self.assertIn(f"`outside: {outside}mm`", documentation)
+        for page_band in ("Moins de 60", "61 à 150", "151 à 400", "401 à 600", "Plus de 600"):
+            self.assertIn(page_band, documentation)
+        self.assertIn("sans bleed", documentation)
+        self.assertIn("full bleed", documentation)
+        self.assertIn("https://help.lulu.com/en/support/solutions/articles/64000255590", documentation)
+
+        publication_readme = (ROOT / "book" / "publication" / "README.md").read_text(encoding="utf-8")
+        viewer_readme = (ROOT / "tools" / "pdf-review" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("lulu-pocket-interior.md", publication_readme)
+        self.assertIn("book/publication/lulu-pocket-interior.md", viewer_readme)
+
     def test_reader_template_exposes_every_profile_token(self) -> None:
         template = (ROOT / "book" / "publication" / "reader.typ").read_text(encoding="utf-8")
         for token in (

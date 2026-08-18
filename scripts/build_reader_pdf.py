@@ -23,6 +23,12 @@ PUBLICATION_DIR = ROOT / "book" / "publication"
 TEMPLATE = PUBLICATION_DIR / "reader.typ"
 CHAPTER_MANIFEST = PUBLICATION_DIR / "chapters.txt"
 
+# Lulu recommends these mirrored margins for a 151–400-page, non-full-bleed
+# paperback interior. Source and recto-verso rationale:
+# book/publication/lulu-pocket-interior.md
+POCKET_INSIDE_MARGIN_MM = 25
+POCKET_OUTSIDE_MARGIN_MM = 13
+
 
 @dataclass(frozen=True)
 class ReaderProfile:
@@ -35,7 +41,11 @@ class ReaderProfile:
 
 PROFILES = {
     "book": ReaderProfile(
-        page="width: 108mm,\n  height: 175mm,\n  margin: (top: 15mm, bottom: 18mm, inside: 25mm, outside: 13mm),",
+        page=(
+            "width: 108mm,\n  height: 175mm,\n  margin: "
+            f"(top: 15mm, bottom: 18mm, inside: {POCKET_INSIDE_MARGIN_MM}mm, "
+            f"outside: {POCKET_OUTSIDE_MARGIN_MM}mm),"
+        ),
         body_size="10.25pt",
         paragraph="leading: 0.6em, first-line-indent: 1.1em, spacing: 0.6em",
         heading_leading="0.35em",

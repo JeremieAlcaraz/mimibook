@@ -53,6 +53,8 @@ Generated files live under `tools/pdf-review/public/` and are ignored by git:
 - `source-map.json`
 - `build-status.json`
 
+The alternating wide margin visible in `book.pdf` is the intentional binding gutter of the mirrored Pocket composition, not viewer padding. Its dimensions, odd/even behavior, and official Lulu evidence are owned by [`book/publication/lulu-pocket-interior.md`](../../book/publication/lulu-pocket-interior.md).
+
 ## Rebuild behavior
 
 The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which builds both real compositions before regenerating the shared source map:
