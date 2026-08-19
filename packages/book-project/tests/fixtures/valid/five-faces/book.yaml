@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: five-face-book
+title: Five Face Book
+language: fr-FR
+authors:
+  - id: primary-author
+    name: Primary Author
+  - id: illustrator
+    name: Example Illustrator
+paths:
+  manuscriptRoot: manuscript
+  publication: publication/publication.yaml
+  cover: cover/cover.yaml
+  editorialRoot: editorial
+  researchRoot: research
+  releasesRoot: releases

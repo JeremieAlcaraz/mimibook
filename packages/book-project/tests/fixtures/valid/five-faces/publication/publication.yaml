@@ -1,0 +1,12 @@
+schemaVersion: 1
+chapterManifest: publication/chapters.txt
+defaultProfile: reader-pocket
+profiles:
+  - id: reader-pocket
+    format: pocket
+    template: publication/reader.typ
+    output: releases/v1/five-face-book-pocket.pdf
+  - id: review-a4
+    format: a4
+    template: publication/reader.typ
+    output: build/review/five-face-book-a4.pdf

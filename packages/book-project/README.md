@@ -1,0 +1,140 @@
+# `@book-factory/book-project`
+
+Contrats déclaratifs versionnés d’un livre de la factory. Ce package définit les sources humaines, leur validation stricte et la résolution confinée des chemins. Il ne compile pas encore le registre JSON et ne déplace aucun livre.
+
+## Sources canoniques
+
+Un projet de livre possède trois descripteurs YAML 1.2 :
+
+```text
+books/<book-id>/
+├── book.yaml
+├── publication/
+│   └── publication.yaml
+└── cover/
+    └── cover.yaml
+```
+
+- `book.yaml` porte l’identité, les auteurs et les chemins structurants ;
+- `publication/publication.yaml` porte le manifest de chapitres et les profils de sortie ;
+- `cover/cover.yaml` porte le profil, les assets et les cinq faces sémantiques.
+
+Tous les chemins sont exprimés depuis la racine du livre, même lorsqu’ils apparaissent dans un descripteur imbriqué.
+
+## Exemple `book.yaml`
+
+```yaml
+schemaVersion: 1
+id: le-monde-va-vite-pas-nous
+title: Le monde va vite, pas nous
+language: fr
+authors:
+  - id: jeremie-alcaraz
+    name: Jérémie Alcaraz
+paths:
+  manuscriptRoot: manuscript
+  publication: publication/publication.yaml
+  cover: cover/cover.yaml
+  editorialRoot: editorial
+  researchRoot: research
+  releasesRoot: releases
+```
+
+## Exemple publication
+
+```yaml
+schemaVersion: 1
+chapterManifest: publication/chapters.txt
+defaultProfile: reader-pocket
+profiles:
+  - id: reader-pocket
+    format: pocket
+    template: publication/reader.typ
+    output: releases/v1/reader-pocket.pdf
+  - id: review-a4
+    format: a4
+    template: publication/reader.typ
+    output: build/review/reader-a4.pdf
+```
+
+Les IDs de profils sont uniques et `defaultProfile` doit en référencer un. Cette issue ne modifie pas le pipeline Pandoc/Typst : elle ne fait que déclarer ses futures entrées.
+
+## Exemple couverture
+
+```yaml
+schemaVersion: 1
+profile: lulu-pocketbook-paperback
+editorState: cover/editor-state.json
+assets:
+  - id: portrait
+    path: cover/assets/portrait.png
+    mediaType: image/png
+panels:
+  front:
+    markdown: cover/front.md
+    assets: [portrait]
+  spine:
+    markdown: cover/spine.md
+  back:
+    markdown: cover/back.md
+```
+
+Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown reste facultatif. `insideFront` et `insideBack` sont entièrement facultatives afin de ne pas imposer une couverture cinq faces à un paperback.
+
+## Trois couches à ne pas confondre
+
+1. **Source canonique versionnée** : YAML, Markdown et assets référencés.
+2. **État d’éditeur** : fichier facultatif référencé par `editorState`, propre à l’interface et séparé du contenu source.
+3. **Artefact dérivé** : registre JSON, PDF intérieur, PDF couverture et manifests de release. Ils sont reconstructibles et ne deviennent jamais la source humaine.
+
+Le futur `build/<book-id>/book.registry.json` sera compilé dans #172. Le présent package n’écrit rien.
+
+## Validation
+
+```ts
+import {
+  loadBookProject,
+  parseCoverDescriptor,
+  resolveBookPath,
+} from "@book-factory/book-project";
+
+const project = await loadBookProject("books/le-monde-va-vite-pas-nous");
+const safeOutput = await resolveBookPath(project.root, "build/reader.pdf");
+```
+
+La validation :
+
+- refuse les champs inconnus à tous les niveaux ;
+- refuse les versions de schéma inconnues ;
+- refuse les clés YAML dupliquées et les alias ;
+- vérifie l’unicité des IDs et les références croisées ;
+- accepte l’absence des deux faces intérieures ;
+- ne transforme et ne complète jamais silencieusement les données.
+
+## Confinement des chemins
+
+Un chemin projet doit être relatif, normalisé et écrit avec `/`. Sont notamment refusés :
+
+- `/chemin/absolu` ;
+- `C:/chemin/absolu` et les séparateurs Windows ;
+- `..`, `.` ou des segments vides ;
+- les URL et chemins contenant `:` ;
+- une cible ou un parent symbolique résolu hors de la racine du livre.
+
+`resolveBookPath` canonicalise le plus profond parent existant. Il protège donc également une future sortie inexistante placée sous un lien symbolique sortant.
+
+## Schémas publics
+
+- [`schemas/book.schema.json`](schemas/book.schema.json)
+- [`schemas/publication.schema.json`](schemas/publication.schema.json)
+- [`schemas/cover.schema.json`](schemas/cover.schema.json)
+
+Ils suivent JSON Schema 2020-12 et sont exécutés avec Ajv en mode strict. Le YAML est lu en version 1.2 avec clés uniques et alias désactivés.
+
+## Vérification
+
+```bash
+just check
+```
+
+La commande installe les dépendances verrouillées, exécute le typecheck, les fixtures valides et invalides, les tests d’évasion de chemin, puis produit le package TypeScript.

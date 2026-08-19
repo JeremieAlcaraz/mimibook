@@ -1,0 +1,23 @@
+schemaVersion: 1
+profile: lulu-pocketbook-paperback
+editorState: cover/editor-state.json
+assets:
+  - id: portrait
+    path: cover/assets/portrait.png
+    mediaType: image/png
+  - id: texture
+    path: cover/assets/texture.jpg
+    mediaType: image/jpeg
+panels:
+  front:
+    markdown: cover/front.md
+    assets: [portrait]
+  spine:
+    markdown: cover/spine.md
+  back:
+    markdown: cover/back.md
+    assets: [texture]
+  insideFront:
+    markdown: cover/inside-front.md
+  insideBack:
+    markdown: cover/inside-back.md

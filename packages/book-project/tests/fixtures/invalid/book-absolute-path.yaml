@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: invalid-book
+title: Invalid Book
+language: en
+authors:
+  - id: author
+    name: Author
+paths:
+  manuscriptRoot: /private/manuscript
+  publication: publication/publication.yaml
+  cover: cover/cover.yaml
+  editorialRoot: editorial
+  researchRoot: research
+  releasesRoot: releases

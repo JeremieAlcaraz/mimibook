@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://book-factory.local/schemas/publication.schema.json",
+  "title": "Book publication manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "chapterManifest", "defaultProfile", "profiles"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "chapterManifest": { "$ref": "#/$defs/projectPath" },
+    "defaultProfile": { "$ref": "#/$defs/id" },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "format", "template", "output"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "format": { "enum": ["pocket", "a4"] },
+          "template": { "$ref": "#/$defs/projectPath" },
+          "output": { "$ref": "#/$defs/projectPath" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "projectPath": {
+      "type": "string",
+      "format": "book-project-relative-path"
+    }
+  }
+}

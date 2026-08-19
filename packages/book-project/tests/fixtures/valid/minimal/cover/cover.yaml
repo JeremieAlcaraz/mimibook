@@ -1,0 +1,7 @@
+schemaVersion: 1
+profile: lulu-pocketbook-paperback
+assets: []
+panels:
+  front: {}
+  spine: {}
+  back: {}

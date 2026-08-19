@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: minimal-book
+title: Minimal Book
+language: en
+authors:
+  - id: example-author
+    name: Example Author
+paths:
+  manuscriptRoot: manuscript
+  publication: publication/publication.yaml
+  cover: cover/cover.yaml
+  editorialRoot: editorial
+  researchRoot: research
+  releasesRoot: releases

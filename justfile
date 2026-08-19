@@ -8,6 +8,9 @@ check:
 	cargo build
 	cargo test
 
+book-project-check:
+	just --justfile packages/book-project/justfile check
+
 review: pdf-review
 
 review-check: check pdf-review-smoke

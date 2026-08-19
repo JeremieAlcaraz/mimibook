@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://book-factory.local/schemas/book.schema.json",
+  "title": "Book factory project descriptor",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "language", "authors", "paths"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "title": { "type": "string", "minLength": 1 },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+    },
+    "authors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manuscriptRoot",
+        "publication",
+        "cover",
+        "editorialRoot",
+        "researchRoot",
+        "releasesRoot"
+      ],
+      "properties": {
+        "manuscriptRoot": { "$ref": "#/$defs/projectPath" },
+        "publication": { "$ref": "#/$defs/projectPath" },
+        "cover": { "$ref": "#/$defs/projectPath" },
+        "editorialRoot": { "$ref": "#/$defs/projectPath" },
+        "researchRoot": { "$ref": "#/$defs/projectPath" },
+        "releasesRoot": { "$ref": "#/$defs/projectPath" }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "projectPath": {
+      "type": "string",
+      "format": "book-project-relative-path"
+    }
+  }
+}

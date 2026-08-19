@@ -1,0 +1,15 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+install:
+    @pnpm install --frozen-lockfile
+
+check: install
+    @test -f README.md
+    @test -f schemas/book.schema.json
+    @test -f schemas/publication.schema.json
+    @test -f schemas/cover.schema.json
+    @pnpm run check
+    @echo "Contrats book-project, validation YAML et confinement des chemins valides."
