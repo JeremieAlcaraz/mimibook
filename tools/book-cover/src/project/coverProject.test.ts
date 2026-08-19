@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { computeCoverGeometry } from "../domain/coverGeometry";
-import type { InteriorPdfFingerprint } from "../io/inspectInteriorPdf";
+import type { InteriorPdfFingerprint, InteriorPdfInspection } from "../io/inspectInteriorPdf";
 import {
   COVER_PROJECT_SCHEMA_VERSION,
   CoverProjectError,
@@ -211,17 +211,92 @@ describe("versioned cover project schemas", () => {
   });
 });
 
+function inspection(
+  fingerprintOverrides: Partial<InteriorPdfFingerprint> = {},
+  sizes?: Array<[number, number]>,
+): InteriorPdfInspection {
+  const currentFingerprint = fingerprint(fingerprintOverrides);
+  const pageSizes = sizes ?? Array.from(
+    { length: currentFingerprint.pageCount },
+    () => [306, 495] as [number, number],
+  );
+  const pages = pageSizes.map(([widthPoints, heightPoints], index) => ({
+    pageNumber: index + 1,
+    widthPoints,
+    heightPoints,
+    widthInches: widthPoints / 72,
+    heightInches: heightPoints / 72,
+    widthMillimeters: (widthPoints / 72) * 25.4,
+    heightMillimeters: (heightPoints / 72) * 25.4,
+    rotationDegrees: 0,
+  }));
+  const first = pages[0]!;
+  return {
+    schemaVersion: 1,
+    sourcePath: "/tmp/interior.pdf",
+    fingerprint: currentFingerprint,
+    pages,
+    uniformPageSize: pages.every((page) => (
+      page.widthPoints === first.widthPoints && page.heightPoints === first.heightPoints
+    )),
+    metadata: {
+      title: null,
+      author: null,
+      subject: null,
+      creator: null,
+      producer: null,
+      keywords: null,
+      creationDate: null,
+      modificationDate: null,
+    },
+  };
+}
+
 describe("assessCoverProjectFreshness", () => {
-  it("is current for an exact fingerprint even when the source locator changes", () => {
+  const exactArtifact = { status: "exact", reasons: [] } as const;
+
+  it("is current for an exact artifact even when the source locator changes", () => {
     const relocated = {
       ...project(),
       interior: { ...project().interior, sourcePath: "/another/machine/interior.pdf" },
     };
-    expect(assessCoverProjectFreshness(relocated, fingerprint())).toEqual({ status: "current", reasons: [] });
+    expect(assessCoverProjectFreshness(relocated, fingerprint())).toEqual({
+      status: "current",
+      artifact: exactArtifact,
+      cover: { status: "compatible", reasons: [] },
+    });
   });
 
-  it("reports every changed fingerprint component deterministically", () => {
-    const result = assessCoverProjectFreshness(project(), fingerprint({
+  it("separates an exact artifact change from compatible cover geometry", () => {
+    expect(assessCoverProjectFreshness(project(), inspection({ sha256: SHA_B }))).toEqual({
+      status: "artifact-changed",
+      artifact: { status: "changed", reasons: ["sha256-changed"] },
+      cover: { status: "compatible", reasons: [] },
+    });
+  });
+
+  it("accepts the documented metric Pocket interior within the profile tolerance", () => {
+    const metricPocket = Array.from({ length: 204 }, () => [
+      (108 / 25.4) * 72,
+      (175 / 25.4) * 72,
+    ] as [number, number]);
+    expect(assessCoverProjectFreshness(project(), inspection({ sha256: SHA_B }, metricPocket))).toEqual({
+      status: "artifact-changed",
+      artifact: { status: "changed", reasons: ["sha256-changed"] },
+      cover: { status: "compatible", reasons: [] },
+    });
+  });
+
+  it("keeps compatibility unverified when only a changed fingerprint is available", () => {
+    expect(assessCoverProjectFreshness(project(), fingerprint({ sha256: SHA_B }))).toEqual({
+      status: "artifact-changed",
+      artifact: { status: "changed", reasons: ["sha256-changed"] },
+      cover: { status: "unverified", reasons: ["page-sizes-unavailable"] },
+    });
+  });
+
+  it("reports artifact and cover changes independently and deterministically", () => {
+    const result = assessCoverProjectFreshness(project(), inspection({
       sha256: SHA_B,
       byteSize: 2_000_000,
       pageCount: 205,
@@ -229,11 +304,30 @@ describe("assessCoverProjectFreshness", () => {
 
     expect(result).toEqual({
       status: "stale",
-      reasons: ["sha256-changed", "byte-size-changed", "page-count-changed"],
+      artifact: { status: "changed", reasons: ["sha256-changed", "byte-size-changed"] },
+      cover: { status: "stale", reasons: ["page-count-changed"] },
     });
   });
 
-  it("reports a printer rule change independently from the interior", () => {
+  it("marks incompatible or mixed physical page sizes as cover-stale", () => {
+    const incompatibleSizes = Array.from({ length: 204 }, () => [306, 500] as [number, number]);
+    expect(assessCoverProjectFreshness(project(), inspection({ sha256: SHA_B }, incompatibleSizes))).toEqual({
+      status: "stale",
+      artifact: { status: "changed", reasons: ["sha256-changed"] },
+      cover: { status: "stale", reasons: ["page-size-incompatible"] },
+    });
+
+    const mixedSizes = Array.from({ length: 204 }, (_, index) => (
+      index === 203 ? [306, 500] : [306, 495]
+    ) as [number, number]);
+    expect(assessCoverProjectFreshness(project(), inspection({ sha256: SHA_B }, mixedSizes))).toEqual({
+      status: "stale",
+      artifact: { status: "changed", reasons: ["sha256-changed"] },
+      cover: { status: "stale", reasons: ["mixed-page-sizes", "page-size-incompatible"] },
+    });
+  });
+
+  it("reports a printer rule change independently from the artifact", () => {
     const staleRuleProject: CoverProject = {
       ...project(),
       profile: { ...project().profile, ruleVersion: "older-rule" },
@@ -241,30 +335,16 @@ describe("assessCoverProjectFreshness", () => {
 
     expect(assessCoverProjectFreshness(staleRuleProject, fingerprint())).toEqual({
       status: "stale",
-      reasons: ["profile-rule-version-changed"],
+      artifact: exactArtifact,
+      cover: { status: "stale", reasons: ["profile-rule-version-changed"] },
     });
   });
 
   it("accepts the complete interior inspection shape produced by #160", () => {
-    const currentProject = project();
-    const inspection = {
-      schemaVersion: 1 as const,
-      sourcePath: "/tmp/interior.pdf",
-      fingerprint: fingerprint(),
-      pages: [],
-      uniformPageSize: true,
-      metadata: {
-        title: null,
-        author: null,
-        subject: null,
-        creator: null,
-        producer: null,
-        keywords: null,
-        creationDate: null,
-        modificationDate: null,
-      },
-    };
-
-    expect(assessCoverProjectFreshness(currentProject, inspection)).toEqual({ status: "current", reasons: [] });
+    expect(assessCoverProjectFreshness(project(), inspection())).toEqual({
+      status: "current",
+      artifact: exactArtifact,
+      cover: { status: "compatible", reasons: [] },
+    });
   });
 });

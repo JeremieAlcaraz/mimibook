@@ -125,9 +125,24 @@ Le parseur v1 et sa fixture restent disponibles. `migrateCoverProjectV1ToV2` :
 
 `migrateCoverProjectToLatest` applique cette migration uniquement lorsque nécessaire. Une version future inconnue produit toujours `UNSUPPORTED_SCHEMA_VERSION` ; aucune migration silencieuse ou heuristique n'est autorisée.
 
-## Fraîcheur
+## Identité de l’artefact et fraîcheur de la couverture
 
-`assessCoverProjectFreshness(project, currentInterior)` compare SHA-256, taille, nombre de pages et version actuelle des règles. Le chemin source et les métadonnées PDF ne déterminent pas la fraîcheur.
+`assessCoverProjectFreshness(project, currentInterior)` sépare désormais deux questions :
+
+- **s’agit-il exactement du même fichier ?** Le SHA-256 et la taille répondent à cette question et restent la preuve utilisée pour associer l’intérieur exact à une release ;
+- **la couverture calculée reste-t-elle compatible ?** Le nombre de pages, les dimensions physiques, l’uniformité des pages et la version des règles répondent à cette question.
+
+Les trois statuts de premier niveau sont :
+
+- `current` : l’artefact exact et la couverture sont inchangés ;
+- `artifact-changed` : les octets ont changé, mais cela ne suffit pas à déclarer la couverture périmée ; avec une inspection complète, `cover.status` indique `compatible`, sinon `unverified` ;
+- `stale` : la pagination, les dimensions physiques, l’uniformité ou les règles printer invalident réellement la couverture.
+
+La comparaison physique accepte une tolérance de 0,5 mm afin de reconnaître le format intérieur documenté `108 × 175 mm` et les libellés Lulu arrondis `4.25 × 6.875 in` comme le même format, sans accepter un changement matériel de trim.
+
+Typst incorpore notamment `CreationDate` et `ModDate`. Un rebuild peut donc changer le SHA-256 sans modifier le texte, la pagination ou le rendu. Ce cas produit `artifact-changed` avec une couverture `compatible` lorsque l’inspection complète confirme les dimensions attendues.
+
+Le chemin source et les métadonnées ne sont jamais eux-mêmes des raisons d’obsolescence. Le format persistant reste en schéma v2 : les projets v1/v2 existants conservent leur fingerprint exact et ne nécessitent aucune migration de données pour utiliser cette évaluation structurée.
 
 ## Persistance de l'éditeur
 

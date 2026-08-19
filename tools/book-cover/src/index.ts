@@ -53,6 +53,8 @@ export {
   type CoverProjectV1,
   type CoverProjectV2,
   type LatestCoverProject,
+  type CoverProjectArtifactChangeReason,
+  type CoverProjectCoverVerificationReason,
   type CoverProjectErrorCode,
   type CoverProjectFreshness,
   type CoverProjectStaleReason,

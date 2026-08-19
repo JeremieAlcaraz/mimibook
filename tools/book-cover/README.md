@@ -98,6 +98,8 @@ const json = serializeCoverProject(project);
 const freshness = assessCoverProjectFreshness(project, inspection);
 ```
 
+`freshness.status` distingue maintenant `current`, `artifact-changed` et `stale`. Le SHA-256 reste l’identité exacte du PDF de release ; un rebuild dont seules les métadonnées volatiles changent peut être signalé comme nouvel artefact tout en gardant `freshness.cover.status === "compatible"`. Une simple fingerprint sans tailles de pages produit `unverified`, jamais une compatibilité inventée.
+
 Le contrat complet et la stratégie de migration sont documentés dans [`docs/project-format.md`](docs/project-format.md).
 
 ## Aperçu interactif

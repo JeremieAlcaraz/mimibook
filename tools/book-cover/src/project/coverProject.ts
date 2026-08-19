@@ -67,15 +67,28 @@ export interface CreateCoverProjectInput {
   readonly fingerprint: InteriorPdfFingerprint;
 }
 
+export type CoverProjectArtifactChangeReason = "sha256-changed" | "byte-size-changed";
+
 export type CoverProjectStaleReason =
-  | "sha256-changed"
-  | "byte-size-changed"
   | "page-count-changed"
+  | "mixed-page-sizes"
+  | "page-size-incompatible"
   | "profile-rule-version-changed";
 
-export type CoverProjectFreshness =
-  | Readonly<{ status: "current"; reasons: readonly [] }>
-  | Readonly<{ status: "stale"; reasons: readonly CoverProjectStaleReason[] }>;
+export type CoverProjectCoverVerificationReason = "page-sizes-unavailable";
+
+export interface CoverProjectFreshness {
+  /** `artifact-changed` is reviewable but does not by itself invalidate cover geometry. */
+  readonly status: "current" | "artifact-changed" | "stale";
+  readonly artifact: Readonly<{
+    status: "exact" | "changed";
+    reasons: readonly CoverProjectArtifactChangeReason[];
+  }>;
+  readonly cover: Readonly<{
+    status: "compatible" | "unverified" | "stale";
+    reasons: readonly (CoverProjectStaleReason | CoverProjectCoverVerificationReason)[];
+  }>;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -370,17 +383,58 @@ export function createCoverProject(input: CreateCoverProjectInput): LatestCoverP
   });
 }
 
+const POINTS_PER_INCH = 72;
+const MILLIMETERS_PER_INCH = 25.4;
+/** Accept the documented 108 × 175 mm interior alongside Lulu's rounded inch labels. */
+const PROFILE_PAGE_SIZE_TOLERANCE_POINTS = (0.5 / MILLIMETERS_PER_INCH) * POINTS_PER_INCH;
+
+function isCompleteInspection(
+  currentInterior: InteriorPdfInspection | InteriorPdfFingerprint,
+): currentInterior is InteriorPdfInspection {
+  return "fingerprint" in currentInterior;
+}
+
 export function assessCoverProjectFreshness(
   projectInput: CoverProject,
   currentInterior: InteriorPdfInspection | InteriorPdfFingerprint,
 ): CoverProjectFreshness {
   const project = validateCoverProject(projectInput);
-  const currentFingerprint = "fingerprint" in currentInterior ? currentInterior.fingerprint : currentInterior;
+  const hasInspection = isCompleteInspection(currentInterior);
+  const inspection = hasInspection ? currentInterior : null;
+  const currentFingerprint: InteriorPdfFingerprint = hasInspection ? currentInterior.fingerprint : currentInterior;
   const currentProfile = getLayoutProfile(project.profile.id);
-  const reasons: CoverProjectStaleReason[] = [];
-  if (project.interior.fingerprint.sha256 !== currentFingerprint.sha256) reasons.push("sha256-changed");
-  if (project.interior.fingerprint.byteSize !== currentFingerprint.byteSize) reasons.push("byte-size-changed");
-  if (project.interior.fingerprint.pageCount !== currentFingerprint.pageCount) reasons.push("page-count-changed");
-  if (project.profile.ruleVersion !== currentProfile.ruleVersion) reasons.push("profile-rule-version-changed");
-  return reasons.length === 0 ? { status: "current", reasons: [] } : { status: "stale", reasons };
+
+  const artifactReasons: CoverProjectArtifactChangeReason[] = [];
+  if (project.interior.fingerprint.sha256 !== currentFingerprint.sha256) artifactReasons.push("sha256-changed");
+  if (project.interior.fingerprint.byteSize !== currentFingerprint.byteSize) artifactReasons.push("byte-size-changed");
+
+  const coverReasons: CoverProjectStaleReason[] = [];
+  if (project.interior.fingerprint.pageCount !== currentFingerprint.pageCount) coverReasons.push("page-count-changed");
+  if (inspection) {
+    if (!inspection.uniformPageSize) coverReasons.push("mixed-page-sizes");
+    const expectedWidthPoints = currentProfile.trimWidthIn * POINTS_PER_INCH;
+    const expectedHeightPoints = currentProfile.interiorTrimHeightIn * POINTS_PER_INCH;
+    if (inspection.pages.some((page) => (
+      Math.abs(page.widthPoints - expectedWidthPoints) > PROFILE_PAGE_SIZE_TOLERANCE_POINTS
+      || Math.abs(page.heightPoints - expectedHeightPoints) > PROFILE_PAGE_SIZE_TOLERANCE_POINTS
+    ))) coverReasons.push("page-size-incompatible");
+  }
+  if (project.profile.ruleVersion !== currentProfile.ruleVersion) coverReasons.push("profile-rule-version-changed");
+
+  const artifact = artifactReasons.length === 0
+    ? { status: "exact" as const, reasons: [] }
+    : { status: "changed" as const, reasons: artifactReasons };
+  if (coverReasons.length > 0) {
+    return { status: "stale", artifact, cover: { status: "stale", reasons: coverReasons } };
+  }
+  if (artifact.status === "changed") {
+    return inspection
+      ? { status: "artifact-changed", artifact, cover: { status: "compatible", reasons: [] } }
+      : {
+          status: "artifact-changed",
+          artifact,
+          cover: { status: "unverified", reasons: ["page-sizes-unavailable"] },
+        };
+  }
+  return { status: "current", artifact, cover: { status: "compatible", reasons: [] } };
 }

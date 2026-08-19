@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { EncryptedPDFError, PDFDocument, degrees } from "pdf-lib";
+import { EncryptedPDFError, PDFDocument, StandardFonts, degrees } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { InteriorPdfInspectionError, inspectInteriorPdf } from "./inspectInteriorPdf";
@@ -21,6 +21,8 @@ interface FixtureOptions {
   title?: string;
   author?: string;
   rotateFirstPage?: number;
+  metadataDate?: string;
+  pageText?: string;
 }
 
 async function pdfFixture({
@@ -28,14 +30,20 @@ async function pdfFixture({
   title,
   author,
   rotateFirstPage,
+  metadataDate = "2026-08-17T00:00:00.000Z",
+  pageText,
 }: FixtureOptions = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create({ updateMetadata: false });
-  for (const [width, height] of sizes) pdf.addPage([width, height]);
+  const pages = sizes.map(([width, height]) => pdf.addPage([width, height]));
+  if (pageText !== undefined) {
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    pages[0]!.drawText(pageText, { x: 24, y: 24, size: 12, font });
+  }
   if (rotateFirstPage !== undefined) pdf.getPage(0).setRotation(degrees(rotateFirstPage));
   if (title !== undefined) pdf.setTitle(title, { showInWindowTitleBar: false });
   if (author !== undefined) pdf.setAuthor(author);
-  pdf.setCreationDate(new Date("2026-08-17T00:00:00.000Z"));
-  pdf.setModificationDate(new Date("2026-08-17T00:00:00.000Z"));
+  pdf.setCreationDate(new Date(metadataDate));
+  pdf.setModificationDate(new Date(metadataDate));
   return pdf.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
 }
 
@@ -158,6 +166,44 @@ describe("inspectInteriorPdf", () => {
 
     expect(firstResult.sourcePath).not.toBe(secondResult.sourcePath);
     expect(firstResult.fingerprint).toEqual(secondResult.fingerprint);
+    expect(firstResult.pages).toEqual(secondResult.pages);
+  });
+
+  it("keeps cover-relevant page data stable when only volatile PDF dates change", async () => {
+    const directory = await temporaryDirectory();
+    const first = await writeFixture(directory, "first-build.pdf", await pdfFixture({
+      sizes: [[306, 495], [306, 495]],
+      metadataDate: "2026-08-17T00:00:00.000Z",
+    }));
+    const second = await writeFixture(directory, "second-build.pdf", await pdfFixture({
+      sizes: [[306, 495], [306, 495]],
+      metadataDate: "2026-08-19T00:00:00.000Z",
+    }));
+
+    const [firstResult, secondResult] = await Promise.all([
+      inspectInteriorPdf(first),
+      inspectInteriorPdf(second),
+    ]);
+
+    expect(firstResult.fingerprint.sha256).not.toBe(secondResult.fingerprint.sha256);
+    expect(firstResult.fingerprint.pageCount).toBe(secondResult.fingerprint.pageCount);
+    expect(firstResult.pages).toEqual(secondResult.pages);
+    expect(firstResult.uniformPageSize).toBe(secondResult.uniformPageSize);
+    expect(firstResult.metadata.creationDate).not.toBe(secondResult.metadata.creationDate);
+  });
+
+  it("keeps geometry stable but changes exact identity when page text changes", async () => {
+    const directory = await temporaryDirectory();
+    const first = await writeFixture(directory, "first-text.pdf", await pdfFixture({ pageText: "First text" }));
+    const second = await writeFixture(directory, "second-text.pdf", await pdfFixture({ pageText: "Second text" }));
+
+    const [firstResult, secondResult] = await Promise.all([
+      inspectInteriorPdf(first),
+      inspectInteriorPdf(second),
+    ]);
+
+    expect(firstResult.fingerprint.sha256).not.toBe(secondResult.fingerprint.sha256);
+    expect(firstResult.fingerprint.pageCount).toBe(secondResult.fingerprint.pageCount);
     expect(firstResult.pages).toEqual(secondResult.pages);
   });
 
