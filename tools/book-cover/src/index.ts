@@ -17,6 +17,16 @@ export {
   type SpineTextGeometry,
 } from "./domain/coverGeometry";
 export {
+  generateCoverPdf,
+  CoverPdfGenerationError,
+  type CoverPdfFontResources,
+  type CoverPdfGenerationErrorCode,
+  type GenerateCoverPdfOptions,
+  type GeneratedCoverPdf,
+  type GeneratedCoverPdfElement,
+  type GeneratedCoverPdfResource,
+} from "./export/generateCoverPdf";
+export {
   inspectInteriorPdf,
   InteriorPdfInspectionError,
   type InteriorPdfFingerprint,

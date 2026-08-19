@@ -25,6 +25,7 @@ check: install
     @test -f docs/lulu/sources.md
     @test -f docs/lulu/spine-calculation.md
     @test -f docs/project-format.md
+    @test -f docs/print-export.md
     @grep -q "https://help.lulu.com/" docs/lulu/sources.md
     @grep -q "page_count / 444 + 0.06" docs/lulu/spine-calculation.md
     @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
@@ -41,5 +42,5 @@ check: install
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu et édition de contenu"
-    @echo "La génération de couverture PDF n'est pas encore implémentée."
+    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu, édition et export PDF print"
+    @echo "Le preflight complet et l'orchestration du paquet de release restent à implémenter."

@@ -102,6 +102,14 @@ const freshness = assessCoverProjectFreshness(project, inspection);
 
 Le contrat complet et la stratégie de migration sont documentés dans [`docs/project-format.md`](docs/project-format.md).
 
+## Export PDF print
+
+`generateCoverPdf(project, { fonts })` génère une page physique unique quatrième–dos–première à partir de la même géométrie et du même layout que l’aperçu. Le résultat contient les octets, leur SHA-256, le MediaBox, le fingerprint intérieur associé et la liste des ressources utilisées.
+
+Les programmes de polices sont des entrées explicites et sont réellement incorporés avec `@pdf-lib/fontkit`. Les images PNG/JPEG sont vérifiées par SHA-256 puis incorporées. WebP doit être converti avant export et produit sinon une erreur structurée : PDF-lib 1.17.1 ne sait pas l’incorporer nativement.
+
+Voir [`docs/print-export.md`](docs/print-export.md) pour le contrat, les coordonnées, le déterminisme et un exemple Node.
+
 ## Aperçu interactif
 
 Lancer l'espace de travail :
@@ -121,7 +129,6 @@ La pagination initiale `204` est uniquement l'exemple de référence audité, ja
 Cette étape n’inclut pas :
 
 - l'undo/redo avancé et les outils graphiques libres de type Figma ;
-- la création ou l’export d’une couverture PDF ;
 - l'interface de sauvegarde et de sélection d'un projet ;
 - le preflight complet de l'artefact de release ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
@@ -138,7 +145,7 @@ just check
 just status
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l'aperçu local ; aucune de ces commandes ne génère encore de couverture PDF.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l’aperçu local. L’export PDF est disponible par l’API TypeScript ; son orchestration CLI et son paquet de release restent réservés à l’issue dédiée.
 
 ## Documentation Lulu
 
