@@ -4,7 +4,10 @@ export type BookProjectErrorCode =
   | "DUPLICATE_ID"
   | "UNKNOWN_REFERENCE"
   | "UNSAFE_PATH"
-  | "PATH_ESCAPE";
+  | "PATH_ESCAPE"
+  | "INVALID_MANIFEST"
+  | "MISSING_SOURCE"
+  | "INVALID_OUTPUT";
 
 export class BookProjectError extends Error {
   readonly code: BookProjectErrorCode;

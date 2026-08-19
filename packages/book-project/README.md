@@ -87,7 +87,32 @@ Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown r
 2. **État d’éditeur** : fichier facultatif référencé par `editorState`, propre à l’interface et séparé du contenu source.
 3. **Artefact dérivé** : registre JSON, PDF intérieur, PDF couverture et manifests de release. Ils sont reconstructibles et ne deviennent jamais la source humaine.
 
-Le futur `build/<book-id>/book.registry.json` sera compilé dans #172. Le présent package n’écrit rien.
+`compileBookRegistry` construit cette vue dérivée en mémoire. `writeBookRegistry` est la seule opération d’écriture du package et cible exclusivement `build/<book-id>/book.registry.json`, hors de la racine source du livre.
+
+## Registre déterministe
+
+Le registre versionné contient :
+
+- identité et auteurs du livre ;
+- chemins structurants relatifs en syntaxe POSIX ;
+- profils, template et outputs de publication ;
+- ordre des chapitres avec SHA-256 et taille ;
+- faces de couverture avec Markdown UTF-8 intégré ;
+- assets avec media type, SHA-256 et taille ;
+- liste triée de toutes les sources canoniques ;
+- fingerprint global calculé uniquement depuis les octets sources.
+
+Il ne contient ni timestamp, ni chemin absolu, ni état d’éditeur incorporé. Les clés JSON sont triées récursivement, les collections non sémantiques sont triées, l’ordre des chapitres et des faces reste explicite, et le fichier se termine par une unique newline.
+
+```bash
+# Valide toutes les sources sans écrire
+book-project validate --book-root books/example
+
+# Écrit atomiquement build/<book-id>/book.registry.json
+book-project compile --book-root books/example --output-root build
+```
+
+L’écriture passe par un fichier temporaire dans le dossier final puis un renommage. Une validation ou une lecture de source échouée ne laisse donc aucun registre partiel.
 
 ## Validation
 
@@ -128,6 +153,7 @@ Un chemin projet doit être relatif, normalisé et écrit avec `/`. Sont notamme
 - [`schemas/book.schema.json`](schemas/book.schema.json)
 - [`schemas/publication.schema.json`](schemas/publication.schema.json)
 - [`schemas/cover.schema.json`](schemas/cover.schema.json)
+- [`schemas/book-registry.schema.json`](schemas/book-registry.schema.json)
 
 Ils suivent JSON Schema 2020-12 et sont exécutés avec Ajv en mode strict. Le YAML est lu en version 1.2 avec clés uniques et alias désactivés.
 
@@ -135,6 +161,8 @@ Ils suivent JSON Schema 2020-12 et sont exécutés avec Ajv en mode strict. Le 
 
 ```bash
 just check
+just validate tests/fixtures/valid/minimal
+just compile tests/fixtures/valid/minimal /tmp/book-factory/build
 ```
 
-La commande installe les dépendances verrouillées, exécute le typecheck, les fixtures valides et invalides, les tests d’évasion de chemin, puis produit le package TypeScript.
+La commande `check` installe les dépendances verrouillées, exécute le typecheck, construit la CLI, puis couvre contrats, évasions de chemin, fingerprints, snapshots, déterminisme, isolation de deux livres et écriture atomique.

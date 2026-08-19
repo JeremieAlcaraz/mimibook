@@ -1,0 +1,3 @@
+# Opening
+
+First synthetic chapter.

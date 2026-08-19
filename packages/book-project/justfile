@@ -11,5 +11,14 @@ check: install
     @test -f schemas/book.schema.json
     @test -f schemas/publication.schema.json
     @test -f schemas/cover.schema.json
+    @test -f schemas/book-registry.schema.json
     @pnpm run check
-    @echo "Contrats book-project, validation YAML et confinement des chemins valides."
+    @echo "Contrats book-project, registre déterministe et confinement des chemins valides."
+
+validate book_root: install
+    @pnpm run build
+    @pnpm run cli -- validate --book-root "{{book_root}}"
+
+compile book_root output_root: install
+    @pnpm run build
+    @pnpm run cli -- compile --book-root "{{book_root}}" --output-root "{{output_root}}"

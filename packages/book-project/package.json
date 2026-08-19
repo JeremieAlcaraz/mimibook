@@ -7,6 +7,9 @@
     "node": ">=22.14.0"
   },
   "packageManager": "pnpm@11.20.0",
+  "bin": {
+    "book-project": "./dist/src/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
@@ -14,13 +17,15 @@
     },
     "./schemas/book.schema.json": "./dist/schemas/book.schema.json",
     "./schemas/publication.schema.json": "./dist/schemas/publication.schema.json",
-    "./schemas/cover.schema.json": "./dist/schemas/cover.schema.json"
+    "./schemas/cover.schema.json": "./dist/schemas/cover.schema.json",
+    "./schemas/book-registry.schema.json": "./dist/schemas/book-registry.schema.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "check": "pnpm run typecheck && pnpm run test && pnpm run build"
+    "test": "pnpm run build && vitest run",
+    "cli": "node dist/src/cli.js",
+    "check": "pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
     "ajv": "8.20.0",

@@ -11,6 +11,14 @@ check:
 book-project-check:
 	just --justfile packages/book-project/justfile check
 
+book-project-validate book_root:
+	pnpm --dir packages/book-project run build
+	node packages/book-project/dist/src/cli.js validate --book-root "{{book_root}}"
+
+book-project-compile book_root output_root="build":
+	pnpm --dir packages/book-project run build
+	node packages/book-project/dist/src/cli.js compile --book-root "{{book_root}}" --output-root "{{output_root}}"
+
 review: pdf-review
 
 review-check: check pdf-review-smoke

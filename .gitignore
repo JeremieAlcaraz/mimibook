@@ -1,4 +1,5 @@
 /target/
+/build/
 /session_plan/
 *.log
 .env

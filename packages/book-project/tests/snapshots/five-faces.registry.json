@@ -1,0 +1,246 @@
+{
+  "book": {
+    "authors": [
+      {
+        "id": "primary-author",
+        "name": "Primary Author"
+      },
+      {
+        "id": "illustrator",
+        "name": "Example Illustrator"
+      }
+    ],
+    "id": "five-face-book",
+    "language": "fr-FR",
+    "title": "Five Face Book"
+  },
+  "cover": {
+    "assets": [
+      {
+        "algorithm": "sha256",
+        "byteSize": 68,
+        "id": "portrait",
+        "mediaType": "image/png",
+        "path": "cover/assets/portrait.png",
+        "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+      },
+      {
+        "algorithm": "sha256",
+        "byteSize": 285,
+        "id": "texture",
+        "mediaType": "image/jpeg",
+        "path": "cover/assets/texture.jpg",
+        "sha256": "78b0f6d325fdfdecece8d0edf39fda6c7b0f8b4a1e54824644a3a0079b14477d"
+      }
+    ],
+    "editorState": "cover/editor-state.json",
+    "panels": [
+      {
+        "assets": [
+          "portrait"
+        ],
+        "id": "front",
+        "markdown": {
+          "algorithm": "sha256",
+          "byteSize": 43,
+          "content": "# Five Face Book\n\nA synthetic front panel.\n",
+          "path": "cover/front.md",
+          "sha256": "9e1a3186e74b2f2f83bc4d762913a19c8c2dcb7619d30a6ee0d561e7cfaa8633"
+        }
+      },
+      {
+        "assets": [],
+        "id": "spine",
+        "markdown": {
+          "algorithm": "sha256",
+          "byteSize": 15,
+          "content": "Five Face Book\n",
+          "path": "cover/spine.md",
+          "sha256": "8568393c1dbc04971bc1d5534873b40e9f5df401f47ffd544843afd2658b7a2c"
+        }
+      },
+      {
+        "assets": [
+          "texture"
+        ],
+        "id": "back",
+        "markdown": {
+          "algorithm": "sha256",
+          "byteSize": 36,
+          "content": "A synthetic back-cover description.\n",
+          "path": "cover/back.md",
+          "sha256": "39ca853886490967f283c8b154fd58eec45dc1a8d75ec4f4e9a716fa4b9628d4"
+        }
+      },
+      {
+        "assets": [],
+        "id": "insideFront",
+        "markdown": {
+          "algorithm": "sha256",
+          "byteSize": 31,
+          "content": "Optional inside-front content.\n",
+          "path": "cover/inside-front.md",
+          "sha256": "429e39409126c0420a8f5daa016914c5eaa2e68354a057ba770b9c8363875fe4"
+        }
+      },
+      {
+        "assets": [],
+        "id": "insideBack",
+        "markdown": {
+          "algorithm": "sha256",
+          "byteSize": 30,
+          "content": "Optional inside-back content.\n",
+          "path": "cover/inside-back.md",
+          "sha256": "d9c62eee89ab64fa97b78a6110243db96ca031edcd69d44a6e56cbe7e2bec7e1"
+        }
+      }
+    ],
+    "profile": "lulu-pocketbook-paperback"
+  },
+  "paths": {
+    "editorialRoot": "editorial",
+    "manuscriptRoot": "manuscript",
+    "releasesRoot": "releases",
+    "researchRoot": "research"
+  },
+  "publication": {
+    "chapterManifest": {
+      "algorithm": "sha256",
+      "byteSize": 85,
+      "path": "publication/chapters.txt",
+      "sha256": "3441a4cfc02c874cd93d7850da94228b2a71fd9f0f27024f83fb77df5ec23eaa"
+    },
+    "chapters": [
+      {
+        "algorithm": "sha256",
+        "byteSize": 36,
+        "order": 0,
+        "path": "manuscript/01-opening.md",
+        "sha256": "189c64cef17ec64c5eccda35b0f3686bd56cf4eb77e646b4c698337971239341"
+      },
+      {
+        "algorithm": "sha256",
+        "byteSize": 37,
+        "order": 1,
+        "path": "manuscript/02-closing.md",
+        "sha256": "1c022b565121f7d29f8c23364686d228b296acb1dff764c29b2fdff3132eba25"
+      }
+    ],
+    "defaultProfile": "reader-pocket",
+    "profiles": [
+      {
+        "format": "pocket",
+        "id": "reader-pocket",
+        "output": "releases/v1/five-face-book-pocket.pdf",
+        "template": {
+          "algorithm": "sha256",
+          "byteSize": 84,
+          "path": "publication/reader.typ",
+          "sha256": "7b0e662aa119338f36f67a9f7fbfa009b74ea55e9db53a4d4c947db5575ec51d"
+        }
+      },
+      {
+        "format": "a4",
+        "id": "review-a4",
+        "output": "build/review/five-face-book-a4.pdf",
+        "template": {
+          "algorithm": "sha256",
+          "byteSize": 84,
+          "path": "publication/reader.typ",
+          "sha256": "7b0e662aa119338f36f67a9f7fbfa009b74ea55e9db53a4d4c947db5575ec51d"
+        }
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "sourceFingerprint": {
+    "algorithm": "sha256",
+    "sha256": "8f5626feb34b4081f065b5d1ac55aa0aa8b959ab9d44ecf1c4edd86ddbfb6481"
+  },
+  "sources": [
+    {
+      "algorithm": "sha256",
+      "byteSize": 364,
+      "path": "book.yaml",
+      "sha256": "2076ed1f9042436272b6d97a0d6f04bc5b8c44b950385923d72566ceba18683b"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 68,
+      "path": "cover/assets/portrait.png",
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 285,
+      "path": "cover/assets/texture.jpg",
+      "sha256": "78b0f6d325fdfdecece8d0edf39fda6c7b0f8b4a1e54824644a3a0079b14477d"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 36,
+      "path": "cover/back.md",
+      "sha256": "39ca853886490967f283c8b154fd58eec45dc1a8d75ec4f4e9a716fa4b9628d4"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 517,
+      "path": "cover/cover.yaml",
+      "sha256": "6283a0b9e9338318d54f6d62c57d93f5cd2b357673667b8ab8889e54aa11d97d"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 43,
+      "path": "cover/front.md",
+      "sha256": "9e1a3186e74b2f2f83bc4d762913a19c8c2dcb7619d30a6ee0d561e7cfaa8633"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 30,
+      "path": "cover/inside-back.md",
+      "sha256": "d9c62eee89ab64fa97b78a6110243db96ca031edcd69d44a6e56cbe7e2bec7e1"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 31,
+      "path": "cover/inside-front.md",
+      "sha256": "429e39409126c0420a8f5daa016914c5eaa2e68354a057ba770b9c8363875fe4"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 15,
+      "path": "cover/spine.md",
+      "sha256": "8568393c1dbc04971bc1d5534873b40e9f5df401f47ffd544843afd2658b7a2c"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 36,
+      "path": "manuscript/01-opening.md",
+      "sha256": "189c64cef17ec64c5eccda35b0f3686bd56cf4eb77e646b4c698337971239341"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 37,
+      "path": "manuscript/02-closing.md",
+      "sha256": "1c022b565121f7d29f8c23364686d228b296acb1dff764c29b2fdff3132eba25"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 85,
+      "path": "publication/chapters.txt",
+      "sha256": "3441a4cfc02c874cd93d7850da94228b2a71fd9f0f27024f83fb77df5ec23eaa"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 344,
+      "path": "publication/publication.yaml",
+      "sha256": "1a4cf4e5975eff360a58fa78abb9d2ee065e76f82b873ec28fcc1b9885842bca"
+    },
+    {
+      "algorithm": "sha256",
+      "byteSize": 84,
+      "path": "publication/reader.typ",
+      "sha256": "7b0e662aa119338f36f67a9f7fbfa009b74ea55e9db53a4d4c947db5575ec51d"
+    }
+  ]
+}

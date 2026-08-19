@@ -1,0 +1,2 @@
+# Canonical reader order
+manuscript/chapter.md

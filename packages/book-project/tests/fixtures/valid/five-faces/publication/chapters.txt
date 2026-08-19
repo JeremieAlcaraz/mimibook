@@ -1,0 +1,3 @@
+# Semantic order must be preserved
+manuscript/01-opening.md
+manuscript/02-closing.md

@@ -1,0 +1,3 @@
+# Closing
+
+Second synthetic chapter.
