@@ -1,50 +1,60 @@
 /**
- * Annotation list state + localStorage persistence — ported from the
- * legacy viewer's own pattern (`_legacy/index.html`: an in-memory array
- * mirrored to `localStorage['pdf-review-poc-annotations']` on every
- * mutation, surviving a page reload; no server round-trip). Own storage
- * key (`pdf-review-webapp-annotations`) so this isolated workspace never
- * collides with the legacy viewer's saved annotations.
+ * Annotation list state + localStorage persistence.
+ *
+ * Book identity is part of the browser key when the active review context is
+ * known. The no-argument form remains available for isolated unit tests and
+ * legacy callers; the app passes null until Review Core identifies the book so
+ * stale annotations are never shown during startup.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { buildPdfContext, type AnnotationRecord } from "../lib/exportSchemaV2";
 import type { SelectionMeta } from "../lib/textSelection";
 
-const STORAGE_KEY = "pdf-review-webapp-annotations";
+export const DEFAULT_STORAGE_KEY = "pdf-review-webapp-annotations";
 
-function readStored(): AnnotationRecord[] {
-  if (typeof window === "undefined") return [];
+function storageKeyForBook(bookIdentity?: string | null): string | null {
+  if (bookIdentity === undefined) return DEFAULT_STORAGE_KEY;
+  return bookIdentity ? `${DEFAULT_STORAGE_KEY}:${encodeURIComponent(bookIdentity)}` : null;
+}
+
+function readStored(storageKey: string | null): AnnotationRecord[] {
+  if (typeof window === "undefined" || !storageKey) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     return raw ? (JSON.parse(raw) as AnnotationRecord[]) : [];
   } catch {
     return [];
   }
 }
 
-export function useAnnotations() {
-  const [annotations, setAnnotations] = useState<AnnotationRecord[]>(readStored);
+export function useAnnotations(bookIdentity?: string | null) {
+  const storageKey = storageKeyForBook(bookIdentity);
+  const [annotations, setAnnotations] = useState<AnnotationRecord[]>(() => readStored(storageKey));
+
+  useEffect(() => {
+    setAnnotations(readStored(storageKey));
+  }, [storageKey]);
 
   const persist = useCallback((next: AnnotationRecord[]) => {
     setAnnotations(next);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  }, []);
+    if (storageKey) window.localStorage.setItem(storageKey, JSON.stringify(next));
+  }, [storageKey]);
 
   const add = useCallback(
-    (record: AnnotationRecord) => persist([...readStored(), record]),
-    [persist],
+    (record: AnnotationRecord) => persist([...readStored(storageKey), record]),
+    [persist, storageKey],
   );
 
   const edit = useCallback(
     (id: string, comment: string) => {
-      persist(readStored().map((a) => (a.id === id ? { ...a, comment } : a)));
+      persist(readStored(storageKey).map((a) => (a.id === id ? { ...a, comment } : a)));
     },
-    [persist],
+    [persist, storageKey],
   );
 
   const remove = useCallback(
-    (id: string) => persist(readStored().filter((a) => a.id !== id)),
-    [persist],
+    (id: string) => persist(readStored(storageKey).filter((a) => a.id !== id)),
+    [persist, storageKey],
   );
 
   const clear = useCallback(() => persist([]), [persist]);
@@ -54,13 +64,13 @@ export function useAnnotations() {
       // Reflow can report several annotations in one render pass. Read the
       // synchronously persisted list for each update so React's batched state
       // snapshot cannot make a later annotation overwrite earlier repairs.
-      persist(readStored().map((annotation) => (
+      persist(readStored(storageKey).map((annotation) => (
         annotation.id === id
           ? { ...annotation, selection, pdf_context: buildPdfContext(annotation.quote, selection) }
           : annotation
       )));
     },
-    [persist],
+    [persist, storageKey],
   );
 
   return { annotations, add, edit, remove, clear, updateSelection };

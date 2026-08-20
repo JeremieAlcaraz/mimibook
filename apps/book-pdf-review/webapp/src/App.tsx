@@ -158,7 +158,7 @@ export default function App() {
     remove: removeAnnotation,
     clear: clearAnnotations,
     updateSelection: updateAnnotationSelection,
-  } = useAnnotations();
+  } = useAnnotations(reviewSessions.currentInputs?.pdf.path ?? null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const annotationThreads = useAnnotationThreads();
 

@@ -24,6 +24,7 @@ function makeRecord(id: string, comment = "comment"): AnnotationRecord {
 
 afterEach(() => {
   window.localStorage.removeItem(STORAGE_KEY);
+  window.localStorage.removeItem(`${STORAGE_KEY}:apps%2Fbook-pdf-review%2Fpublic%2Fsecond-fixture-book%2Fbook.pdf`);
 });
 
 describe("useAnnotations", () => {
@@ -37,6 +38,15 @@ describe("useAnnotations", () => {
     const { result } = renderHook(() => useAnnotations());
     expect(result.current.annotations).toHaveLength(1);
     expect(result.current.annotations[0]?.id).toBe("ann-1");
+  });
+
+  it("isolates persisted annotations by book identity", () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([makeRecord("legacy-ann")]));
+    window.localStorage.setItem(`${STORAGE_KEY}:apps%2Fbook-pdf-review%2Fpublic%2Fsecond-fixture-book%2Fbook.pdf`, JSON.stringify([makeRecord("fixture-ann")]));
+
+    const { result } = renderHook(() => useAnnotations("apps/book-pdf-review/public/second-fixture-book/book.pdf"));
+
+    expect(result.current.annotations.map((annotation) => annotation.id)).toEqual(["fixture-ann"]);
   });
 
   it("adds an annotation and persists it", () => {
