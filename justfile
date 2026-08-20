@@ -8,10 +8,7 @@ pdf-a4 book_root="books/le-monde-va-vite-pas-nous":
 	just book-project-compile "{{book_root}}" build
 	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --profile review-a4
 
-check:
-	cargo fmt --check
-	cargo build
-	cargo test
+check: book-project-check pdf-review-contracts
 
 book-project-check:
 	just --justfile packages/book-project/justfile check
