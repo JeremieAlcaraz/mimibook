@@ -30,15 +30,22 @@ export function useCoverEditor(workspace?: Pick<LoadedCoverWorkspace, "project" 
   const [project, setProject] = useState<LatestCoverProject>(() => workspace?.project ?? loadProject());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(null);
+  const storageKey = workspace ? `book-cover:workspace:${workspace.project.projectId}` : COVER_EDITOR_STORAGE_KEY;
+
+  useEffect(() => {
+    if (!workspace) return;
+    setProject(workspace.project);
+    setSelectedId(null);
+  }, [workspace]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(COVER_EDITOR_STORAGE_KEY, serializeCoverProject(project));
+      window.localStorage.setItem(storageKey, serializeCoverProject(project));
       setPersistenceError(null);
     } catch {
       setPersistenceError("Le projet est trop volumineux pour être sauvegardé localement.");
     }
-  }, [project]);
+  }, [project, storageKey]);
 
   const selected = useMemo<SelectedCoverElement | null>(() => {
     if (!selectedId) return null;

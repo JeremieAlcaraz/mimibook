@@ -61,6 +61,11 @@ def main() -> None:
         run("python3", str(ROOT / "apps/book-pdf-review/scripts/build_blocks.py"), "--book-root", str(SECOND_BOOK), "--output", str(output / "second-source-map.json"))
         assert (output / "real.pdf").stat().st_size > 0
         assert (output / "second.pdf").stat().st_size > 0
+        page_counts = {}
+        for name in ("real.pdf", "second.pdf"):
+            info = subprocess.run(["pdfinfo", str(output / name)], check=True, capture_output=True, text=True).stdout
+            page_counts[name] = int(next(line.split(":", 1)[1] for line in info.splitlines() if line.startswith("Pages:")))
+        assert page_counts == {"real.pdf": 204, "second.pdf": 33}
         assert (output / "real-source-map.json").read_bytes() != (output / "second-source-map.json").read_bytes()
 
     print("PASS multi-book isolation: registries, five-face cover, PDFs, source maps and review namespaces are distinct")

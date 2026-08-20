@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { computeCoverGeometry } from "../domain/coverGeometry";
 import { layoutCoverContent } from "../domain/contentLayout";
@@ -11,18 +11,62 @@ import { CoverPreview } from "./CoverPreview";
 import { GeometrySummary } from "./GeometrySummary";
 import { PageCountControl } from "./PageCountControl";
 import { parsePageCountInput } from "./pageCount";
+import { loadCoverWorkspace, type DeclarativeCoverRegistry, type LoadedCoverWorkspace } from "../project/coverRegistry";
 import { useCoverEditor } from "./useCoverEditor";
 
 const PROFILE_ID = LULU_POCKETBOOK_PAPERBACK_PROFILE_ID;
 /** Initial demo value bound to the audited Lulu reference, never used as a geometry constant. */
 const AUDITED_REFERENCE_PAGE_COUNT = "204";
 
+interface BookCoverContextPayload {
+  readonly registry: DeclarativeCoverRegistry;
+  readonly interiorFingerprint: LoadedCoverWorkspace["project"]["interior"]["fingerprint"];
+  readonly assets: Readonly<Record<string, string>>;
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
 export function App() {
   const profile = getLayoutProfile(PROFILE_ID);
   const [pageCountValue, setPageCountValue] = useState(AUDITED_REFERENCE_PAGE_COUNT);
   const [showGuides, setShowGuides] = useState(true);
   const [showSafeAreas, setShowSafeAreas] = useState(true);
-  const editor = useCoverEditor();
+  const [workspace, setWorkspace] = useState<Pick<LoadedCoverWorkspace, "project" | "panels"> | undefined>();
+  const [contextError, setContextError] = useState<string | null>(null);
+  const editor = useCoverEditor(workspace);
+
+  useEffect(() => {
+    const contextUrl = import.meta.env.VITE_BOOK_COVER_CONTEXT_URL;
+    if (!contextUrl) return;
+    let cancelled = false;
+    fetch(contextUrl)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Impossible de charger le contexte Book Cover (${response.status}).`);
+        return response.json() as Promise<BookCoverContextPayload>;
+      })
+      .then(async (context) => {
+        const loaded = await loadCoverWorkspace(context.registry, {
+          readBytes: async (path) => {
+            const encoded = context.assets[path];
+            if (!encoded) throw new Error(`Asset absent du contexte Book Cover: ${path}`);
+            return decodeBase64(encoded);
+          },
+        }, context.interiorFingerprint);
+        if (!cancelled) {
+          setWorkspace(loaded);
+          setPageCountValue(String(loaded.project.interior.fingerprint.pageCount));
+          setContextError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setContextError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   const parsedPageCount = parsePageCountInput(pageCountValue, profile.minimumPageCount);
   const geometry = useMemo(
     () => parsedPageCount.valid ? computeCoverGeometry(PROFILE_ID, parsedPageCount.pageCount) : null,
@@ -43,6 +87,8 @@ export function App() {
         <header className="tool-heading">
           <h1>Couverture</h1>
           <p>Lulu Pocket Book · Perfect Bound</p>
+          {workspace ? <p role="status">Livre actif : {workspace.project.projectId.replace(/-cover$/, "")}</p> : null}
+          {contextError ? <p role="alert">{contextError}</p> : null}
         </header>
 
         <PageCountControl
@@ -70,7 +116,7 @@ export function App() {
           onChangeRegion={editor.changeRegion}
           onReorder={editor.reorderElement}
           onRemove={editor.removeElement}
-          warning={editor.persistenceError ?? selectedWarning}
+          warning={editor.persistenceError ?? contextError ?? selectedWarning}
           spineTextAllowed={geometry?.spineText.allowed ?? false}
         />
 

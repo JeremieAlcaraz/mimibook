@@ -1,2 +1,11 @@
 # Canonical reader order
-manuscript/chapter.md
+manuscript/01-fixture.md
+manuscript/02-fixture.md
+manuscript/03-fixture.md
+manuscript/04-fixture.md
+manuscript/05-fixture.md
+manuscript/06-fixture.md
+manuscript/07-fixture.md
+manuscript/08-fixture.md
+manuscript/09-fixture.md
+manuscript/10-fixture.md

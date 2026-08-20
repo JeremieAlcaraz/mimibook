@@ -31,7 +31,7 @@ export interface CoverRegistryAsset extends CoverRegistryFingerprint {
 export interface CoverRegistryProfile {
   readonly id: string;
   readonly format: "pocket" | "a4";
-  readonly output: CoverRegistryFingerprint;
+  readonly output: string;
 }
 
 export interface DeclarativeCoverRegistry {
@@ -150,7 +150,7 @@ export async function loadCoverWorkspace(
 
   const profile = registry.publication.profiles.find(({ id }) => id === registry.publication.defaultProfile);
   if (!profile) return fail(`default publication profile ${registry.publication.defaultProfile} is missing`);
-  const interior = profile.output;
+  const interiorPath = profile.output;
   const fingerprintedInterior: InteriorPdfFingerprint = {
     algorithm: "sha256",
     sha256: interiorFingerprint.sha256,
@@ -163,7 +163,7 @@ export async function loadCoverWorkspace(
   const project = editorState ?? createCoverProject({
     projectId: `${registry.book.id}-cover`,
     profileId: "lulu-pocketbook-paperback",
-    sourcePath: interior.path,
+    sourcePath: interiorPath,
     fingerprint: fingerprintedInterior,
   });
   return { panels, editorState, assets, project: { ...project, assets } };

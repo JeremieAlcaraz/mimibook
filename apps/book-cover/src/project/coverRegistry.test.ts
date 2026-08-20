@@ -23,7 +23,7 @@ function registry(overrides: Partial<DeclarativeCoverRegistry["cover"]> = {}): D
       profiles: [{
         id: "reader-pocket",
         format: "pocket",
-        output: { path: "releases/v1/interior.pdf", algorithm: "sha256", sha256: "b".repeat(64), byteSize: 1234 },
+        output: "releases/v1/interior.pdf",
       }],
     },
     cover: {

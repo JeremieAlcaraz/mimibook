@@ -16,6 +16,15 @@ pi-resources-check:
 multi-book-check:
 	python3 scripts/test_multi_book_isolation.py
 
+book-cover-context book_root pdf:
+	python3 scripts/prepare_book_cover_context.py --book-root "{{book_root}}" --pdf "{{pdf}}"
+
+book-cover-dev book_root:
+	just book-project-compile "{{book_root}}" build
+	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --output "/tmp/book-cover-$(basename "{{book_root}}").pdf"
+	just book-cover-context "{{book_root}}" "/tmp/book-cover-$(basename "{{book_root}}").pdf"
+	VITE_BOOK_COVER_CONTEXT_URL=/book-context.json pnpm --dir apps/book-cover dev --host 127.0.0.1
+
 book-project-check:
 	just --justfile packages/book-project/justfile check
 

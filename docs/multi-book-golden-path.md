@@ -30,6 +30,18 @@ Book PDF Review state, generated assets, source maps and handoffs must remain
 under the selected book-id namespace. Book Cover consumes the same registry and
 keeps its visual editor state separate from declarative panel content.
 
+For a human Book Cover check, build a reader PDF and launch the browser workspace
+with the same book context:
+
+```bash
+just book-cover-dev tests/fixtures/books/second-book
+```
+
+This compiles the registry, builds a temporary 33-page interior PDF (the Lulu
+Pocket Book profile requires at least 32 pages), creates the ignored
+`apps/book-cover/public/book-context.json`, and starts Book Cover with the
+`second-fixture-book` context. The generated context is never committed.
+
 ## Prove isolation
 
 The repository's second-book proof uses the tiny fixture at
