@@ -13,6 +13,9 @@ check: book-project-check pdf-review-contracts pi-resources-check
 pi-resources-check:
 	node --test .pi/tests/*.test.mjs
 
+multi-book-check:
+	python3 scripts/test_multi_book_isolation.py
+
 book-project-check:
 	just --justfile packages/book-project/justfile check
 

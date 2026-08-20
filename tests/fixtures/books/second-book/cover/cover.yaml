@@ -1,0 +1,12 @@
+schemaVersion: 1
+profile: lulu-pocketbook-paperback
+assets: []
+panels:
+  front:
+    markdown: cover/front.md
+  spine: {}
+  back:
+    markdown: cover/back.md
+  insideFront:
+    markdown: cover/inside-front.md
+  insideBack: {}
