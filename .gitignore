@@ -4,3 +4,8 @@
 *.log
 .env
 .DS_Store
+# Project-owned Pi runtime state; version only .pi/skills, .pi/extensions and tests.
+/.pi/auth.json
+/.pi/sessions/
+/.pi/runtime/
+/.pi/*.local.*
