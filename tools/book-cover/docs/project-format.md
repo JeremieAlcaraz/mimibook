@@ -4,6 +4,8 @@ Le projet de couverture est un document JSON versionné. Il conserve les entrée
 
 ## Version courante : schéma v2
 
+Le contenu éditorial canonique des faces est désormais chargé depuis `build/<book-id>/book.registry.json`, compilé à partir de `cover/cover.yaml`. L’état de composition visuelle reste un projet v1/v2 séparé : il ne remplace jamais les panneaux déclaratifs.
+
 Le schéma v2 ajoute les éléments texte/image et les ressources incorporées aux trois régions sémantiques :
 
 ```json
@@ -144,8 +146,10 @@ Typst incorpore notamment `CreationDate` et `ModDate`. Un rebuild peut donc chan
 
 Le chemin source et les métadonnées ne sont jamais eux-mêmes des raisons d’obsolescence. Le format persistant reste en schéma v2 : les projets v1/v2 existants conservent leur fingerprint exact et ne nécessitent aucune migration de données pour utiliser cette évaluation structurée.
 
-## Persistance de l'éditeur
+## Panneaux déclaratifs et état visuel
 
-Le workspace conserve automatiquement le projet v2 dans `localStorage` sous `book-cover:workspace:v2`. Un projet v1 présent est migré lors du chargement. Une donnée invalide est ignorée au profit d'un workspace vide ; un dépassement de quota est signalé sans interrompre l'édition.
+`loadDeclarativeCoverPanels` accepte les trois panneaux historiques (`front`, `spine`, `back`) et les deux panneaux optionnels (`insideFront`, `insideBack`). Il vérifie les références d’assets et conserve le Markdown compilé avec son chemin et son SHA-256. `loadCoverWorkspace` matérialise ensuite les assets depuis leurs chemins déclarés, vérifie leurs octets, et charge séparément l’`editorState` lorsqu’il est déclaré.
 
-Cette persistance locale prépare les commandes de projet et de release sans prétendre remplacer leur futur stockage explicite.
+Le workspace de l’éditeur conserve automatiquement l’état v2 dans `localStorage` sous `book-cover:workspace:v2`. Cet état est migré depuis v1 si nécessaire ; il ne contient pas les panneaux déclaratifs ni leur provenance. Une donnée invalide est ignorée au profit d'un workspace vide ; un dépassement de quota est signalé sans interrompre l'édition.
+
+Cette séparation permet de recompiler le Markdown d’une face et de le relire sans écraser l’état visuel sauvegardé.

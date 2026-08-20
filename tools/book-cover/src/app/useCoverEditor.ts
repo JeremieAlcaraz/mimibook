@@ -15,6 +15,7 @@ import {
   type EmbeddedCoverAsset,
   type NormalizedFrame,
 } from "../project/coverElements";
+import type { LoadedCoverWorkspace } from "../project/coverRegistry";
 
 export const COVER_EDITOR_STORAGE_KEY = "book-cover:workspace:v2";
 const DEMO_SHA = "0".repeat(64);
@@ -25,8 +26,8 @@ export interface SelectedCoverElement {
   readonly element: CoverElement;
 }
 
-export function useCoverEditor() {
-  const [project, setProject] = useState<LatestCoverProject>(loadProject);
+export function useCoverEditor(workspace?: Pick<LoadedCoverWorkspace, "project" | "panels">) {
+  const [project, setProject] = useState<LatestCoverProject>(() => workspace?.project ?? loadProject());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(null);
 
@@ -149,6 +150,7 @@ export function useCoverEditor() {
 
   return {
     project,
+    declarativePanels: workspace?.panels ?? null,
     persistenceError,
     selected,
     selectedId,

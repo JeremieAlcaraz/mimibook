@@ -72,6 +72,21 @@ export {
   type CreateCoverProjectInput,
 } from "./project/coverProject";
 export {
+  COVER_PANEL_IDS,
+  loadCoverWorkspace,
+  loadDeclarativeCoverPanels,
+  panelRegion,
+  type CoverAssetReader,
+  type CoverRegistryAsset,
+  type CoverRegistryFingerprint,
+  type CoverRegistryPanel,
+  type CoverRegistryProfile,
+  type DeclarativeCoverPanelId,
+  type DeclarativeCoverRegistry,
+  type LoadedCoverWorkspace,
+  type LoadedDeclarativeCoverPanel,
+} from "./project/coverRegistry";
+export {
   DEFAULT_ELEMENT_FRAME,
   type CoverContent,
   type CoverElement,
