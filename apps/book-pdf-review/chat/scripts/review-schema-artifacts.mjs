@@ -24,7 +24,7 @@ export function renderSchemaArtifact(filename, title, schema) {
     unrepresentable: "any",
   });
   return `${JSON.stringify({
-    $id: `https://host.tailnet.example/jeremiealcaraz/book-generator/raw/branch/main/apps/book-pdf-review/schema/v1/${filename}`,
+    $id: `https://host.tailnet.example/jeremiealcaraz/book-factory/raw/branch/main/apps/book-pdf-review/schema/v1/${filename}`,
     title,
     ...document,
   }, null, 2)}\n`;

@@ -2,7 +2,7 @@
 name: web-research
 description: Turn web, institutional, and academic search results into credible book research notes for Le monde va vite, pas nous. Use when searching external sources with scripts/search_tools.py, verifying claims, moving from leads to verified sources, or preparing bibliography entries for chapters.
 tools: [bash, read_file, write_file, edit_file]
-origin: adapted-for-book-sprout
+origin: adapted-for-book-factory
 ---
 
 # Web Research for the Book

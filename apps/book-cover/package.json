@@ -1,5 +1,5 @@
 {
-  "name": "@book-generator/book-cover",
+  "name": "@book-factory/book-cover",
   "version": "0.0.0",
   "private": true,
   "type": "module",

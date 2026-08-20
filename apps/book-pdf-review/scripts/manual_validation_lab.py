@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_LAB = Path("/tmp/book-generator-pdf-review-lab")
+DEFAULT_LAB = Path("/tmp/book-factory-pdf-review-lab")
 MARKER = ".pdf-review-manual-validation-lab"
 
 

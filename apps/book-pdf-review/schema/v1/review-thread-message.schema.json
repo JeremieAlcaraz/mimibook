@@ -1,5 +1,5 @@
 {
-  "$id": "https://host.tailnet.example/jeremiealcaraz/book-generator/raw/branch/main/apps/book-pdf-review/schema/v1/review-thread-message.schema.json",
+  "$id": "https://host.tailnet.example/jeremiealcaraz/book-factory/raw/branch/main/apps/book-pdf-review/schema/v1/review-thread-message.schema.json",
   "title": "PDF Review thread message v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",

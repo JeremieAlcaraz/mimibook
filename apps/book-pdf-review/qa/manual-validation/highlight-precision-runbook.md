@@ -5,7 +5,7 @@
 Dans le laboratoire #127 :
 
 ```bash
-cd /tmp/book-generator-pdf-review-lab
+cd /tmp/book-factory-pdf-review-lab
 CI=true pnpm --dir apps/book-pdf-review/chat install --frozen-lockfile
 CI=true pnpm --dir apps/book-pdf-review/webapp install --frozen-lockfile
 just pdf-review

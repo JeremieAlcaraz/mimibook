@@ -1,5 +1,5 @@
 {
-  "name": "@book-generator/factory-workspace",
+  "name": "@book-factory/factory-workspace",
   "private": true,
   "version": "0.0.0",
   "type": "module",
