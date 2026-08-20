@@ -1,7 +1,12 @@
 # Local commands for the book, its publication pipeline, and the PDF review tool.
 
-pdf:
-	python3 scripts/build_reader_pdf.py --output books/le-monde-va-vite-pas-nous/releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
+pdf book_root="books/le-monde-va-vite-pas-nous" profile="reader-pocket":
+	just book-project-compile "{{book_root}}" build
+	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --profile "{{profile}}"
+
+pdf-a4 book_root="books/le-monde-va-vite-pas-nous":
+	just book-project-compile "{{book_root}}" build
+	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --profile review-a4
 
 check:
 	cargo fmt --check
