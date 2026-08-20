@@ -1,0 +1,94 @@
+{
+  "$id": "https://host.tailnet.example/jeremiealcaraz/book-generator/raw/branch/main/apps/book-pdf-review/schema/v1/review-event.schema.json",
+  "title": "PDF Review event v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "session.created",
+        "session.closed",
+        "session.resumed",
+        "session.archived",
+        "annotation.created",
+        "annotation.updated",
+        "annotation.workflow_changed",
+        "annotation.message_added",
+        "annotation.claimed",
+        "annotation.released"
+      ]
+    },
+    "sessionId": {
+      "type": "string",
+      "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "annotationId": {
+      "type": "string",
+      "pattern": "^ann_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "actor": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "human",
+            "assistant",
+            "agent",
+            "system"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "metadata": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 4000
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "type",
+    "sessionId",
+    "actor",
+    "occurredAt",
+    "metadata"
+  ],
+  "additionalProperties": false
+}

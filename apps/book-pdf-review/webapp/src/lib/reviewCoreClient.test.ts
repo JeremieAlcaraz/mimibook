@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createReviewCoreClient,
+  reviewSessionStaleReasons,
+  ReviewCoreRequestError,
+  type ReviewSession,
+} from "./reviewCoreClient";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  } as Response;
+}
+
+function makeSession(overrides: Partial<ReviewSession> = {}): ReviewSession {
+  return {
+    schemaVersion: 1,
+    id: "rev_1",
+    title: "Session 1",
+    status: "active",
+    pdf: { path: "apps/book-pdf-review/public/book.pdf", sha256: "a".repeat(64), pageCount: 10, byteSize: 1000 },
+    source: { gitCommit: "b".repeat(40), sourceMapVersion: 1, sourceMapSha256: "c".repeat(64) },
+    createdAt: "2024-01-01T00:00:00.000Z",
+    updatedAt: "2024-01-01T00:00:00.000Z",
+    closedAt: null,
+    ...overrides,
+  };
+}
+
+describe("createReviewCoreClient", () => {
+  it("requests /inputs and /sessions with the configured apiBase", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { data: [] }));
+    const client = createReviewCoreClient({ apiBase: "/__review", fetchImpl });
+    await client.listSessions();
+    expect(fetchImpl).toHaveBeenCalledWith("/__review/sessions", undefined);
+
+    await client.getInputs(42);
+    expect(fetchImpl).toHaveBeenCalledWith("/__review/inputs?pageCount=42", undefined);
+  });
+
+  it("posts a title and page count when creating a session", async () => {
+    const record = makeSession();
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { data: { record } }));
+    const client = createReviewCoreClient({ fetchImpl });
+    const outcome = await client.createSession("My session", 10);
+
+    expect(outcome.record).toEqual(record);
+    const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ title: "My session", pageCount: 10 });
+  });
+
+  it("posts close/resume actions", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { data: { record: makeSession() } }));
+    const client = createReviewCoreClient({ fetchImpl });
+    await client.transition("rev_1", "close");
+
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/__review/sessions/rev_1/actions");
+    expect(JSON.parse(init.body as string)).toEqual({ action: "close" });
+  });
+
+  it("throws a ReviewCoreRequestError with the response status on failure", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(503, { error: { message: "down" } }));
+    const client = createReviewCoreClient({ fetchImpl });
+    await expect(client.listSessions()).rejects.toMatchObject(
+      new ReviewCoreRequestError("down", 503),
+    );
+  });
+
+  it("treats a non-JSON error response as an unavailable API", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: () => Promise.reject(new Error("not json")),
+    } as unknown as Response);
+    const client = createReviewCoreClient({ fetchImpl });
+    await expect(client.listSessions()).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("reviewSessionStaleReasons", () => {
+  it("returns no reasons when there's no session or no current inputs", () => {
+    expect(reviewSessionStaleReasons(null, null)).toEqual([]);
+  });
+
+  it("flags a PDF mismatch", () => {
+    const session = makeSession();
+    const reasons = reviewSessionStaleReasons(session, {
+      pdf: { ...session.pdf, sha256: "d".repeat(64) },
+      source: session.source,
+    });
+    expect(reasons).toEqual(["Le PDF courant ne correspond plus à cette session."]);
+  });
+
+  it("flags a source-map mismatch", () => {
+    const session = makeSession();
+    const reasons = reviewSessionStaleReasons(session, {
+      pdf: session.pdf,
+      source: { ...session.source, sourceMapVersion: 2 },
+    });
+    expect(reasons).toEqual(["La source map courante ne correspond plus à cette session."]);
+  });
+
+  it("returns no reasons when everything matches", () => {
+    const session = makeSession();
+    expect(reviewSessionStaleReasons(session, { pdf: session.pdf, source: session.source })).toEqual([]);
+  });
+});

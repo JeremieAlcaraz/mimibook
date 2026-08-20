@@ -9,3 +9,6 @@
 /.pi/sessions/
 /.pi/runtime/
 /.pi/*.local.*
+/node_modules/
+/apps/**/node_modules/
+/apps/**/dist/

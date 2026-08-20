@@ -21,7 +21,7 @@ Use this only when a human explicitly names a file or correction.
 
 Use this only when a human explicitly asks to apply one named JSON lot from `book/editorial/annotation-batches/pending/`.
 
-1. Run `just pdf-review-handoff <named-lot.json>` to validate the lot and generate its brief under `tools/pdf-review/out/ai-handoff/`. This command does not invoke a model or edit files.
+1. Run `just pdf-review-handoff <named-lot.json>` to validate the lot and generate its brief under `apps/book-pdf-review/out/ai-handoff/`. This command does not invoke a model or edit files.
 2. Read the generated brief and only the source files mapped by it.
 3. Treat `verify` and `unsupported` annotations as requiring contextual or human verification before editing.
 4. Apply only the requested, mapped corrections.

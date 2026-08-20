@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { DefaultResourceLoader } from "../../tools/pdf-review/chat/node_modules/@earendil-works/pi-coding-agent/dist/index.js";
+import { DefaultResourceLoader } from "../../apps/book-pdf-review/chat/node_modules/@earendil-works/pi-coding-agent/dist/index.js";
 import { resolveActiveBookRoot } from "../extensions/book-workflow.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "../..");

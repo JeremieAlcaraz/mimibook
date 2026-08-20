@@ -1,0 +1,11 @@
+packages:
+  - apps/book-cover
+  - apps/book-pdf-review/chat
+  - apps/book-pdf-review/webapp
+  - packages/book-project
+
+strictDepBuilds: true
+allowBuilds:
+  '@google/genai': true
+  esbuild: true
+  protobufjs: true
