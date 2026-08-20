@@ -6,3 +6,7 @@ profiles:
     format: pocket
     template: publication/reader.typ
     output: releases/v1/second-fixture-book-pocket.pdf
+  - id: review-a4
+    format: a4
+    template: publication/reader.typ
+    output: build/review/second-fixture-book-a4.pdf
