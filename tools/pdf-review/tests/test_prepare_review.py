@@ -17,35 +17,37 @@ SPEC.loader.exec_module(prepare_review)
 
 
 class PrepareReviewTest(unittest.TestCase):
-    def test_default_builds_the_canonical_manuscript(self) -> None:
-        expected = {"status": "ok", "mode": "canonical-reader-build"}
-        with mock.patch.object(prepare_review, "build_canonical", return_value=expected) as build:
-            self.assertEqual(prepare_review.prepare(), expected)
-        build.assert_called_once_with()
+    def test_default_builds_the_selected_book(self) -> None:
+        book_root = Path(__file__).resolve().parents[3] / "books" / "le-monde-va-vite-pas-nous"
+        registry = {"book": {"id": "le-monde-va-vite-pas-nous"}}
+        expected = {"status": "ok", "mode": "isolated-dual-reader-build"}
+        with (
+            mock.patch.object(prepare_review, "load_registry", return_value=registry),
+            mock.patch.object(prepare_review, "public_root", return_value=Path("/tmp/review-public")),
+            mock.patch.object(prepare_review, "build_canonical", return_value=expected) as build,
+        ):
+            self.assertEqual(prepare_review.prepare(book_root=book_root), expected)
+        build.assert_called_once_with(book_root)
 
     def test_explicit_pdf_is_the_only_copy_mode(self) -> None:
         with tempfile.TemporaryDirectory(prefix="pdf-review-explicit-") as directory:
             root = Path(directory)
+            book_root = root / "book"
+            book_root.mkdir()
             source = root / "release.pdf"
             public = root / "public"
             output = public / "book.pdf"
             work_output = public / "work.pdf"
-            status = public / "build-status.json"
             source.write_bytes(b"explicit release")
             public.mkdir(parents=True)
             work_output.write_bytes(b"stale work composition")
+            registry = {"book": {"id": "fixture"}}
             with (
-                mock.patch.multiple(
-                    prepare_review,
-                    TOOL_ROOT=root,
-                    PUBLIC=public,
-                    OUT_PDF=output,
-                    WORK_PDF=work_output,
-                    STATUS=status,
-                ),
+                mock.patch.object(prepare_review, "load_registry", return_value=registry),
+                mock.patch.object(prepare_review, "public_root", return_value=public),
                 mock.patch.object(prepare_review, "run_build_blocks", return_value="map ok"),
             ):
-                result = prepare_review.prepare(source)
+                result = prepare_review.prepare(source, book_root=book_root)
             self.assertEqual(result["mode"], "explicit-pdf")
             self.assertEqual(output.read_bytes(), b"explicit release")
             self.assertFalse(work_output.exists())

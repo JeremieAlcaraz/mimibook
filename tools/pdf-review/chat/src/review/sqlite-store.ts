@@ -129,8 +129,10 @@ function requireChanges(result: { changes: number | bigint }, description: strin
   if (Number(result.changes) !== 1) throw new ReviewStoreError(`${description} was not found or changed identity.`);
 }
 
-export function defaultReviewDatabasePath(repositoryRoot: string): string {
-  return join(repositoryRoot, "tools", "pdf-review", "data", "review.sqlite");
+export function defaultReviewDatabasePath(repositoryRoot: string, bookId?: string): string {
+  return bookId
+    ? join(repositoryRoot, "tools", "pdf-review", "data", bookId, "review.sqlite")
+    : join(repositoryRoot, "tools", "pdf-review", "data", "review.sqlite");
 }
 
 export class ReviewStore {

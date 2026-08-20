@@ -16,9 +16,12 @@ from typing import Any
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
-PDF = TOOL_ROOT / "public" / "book.pdf"
-SOURCE_MAP = TOOL_ROOT / "public" / "source-map.json"
-BUILD_STATUS = TOOL_ROOT / "public" / "build-status.json"
+BOOK_ROOT = REPO_ROOT / "books" / "le-monde-va-vite-pas-nous"
+BOOK_ID = "le-monde-va-vite-pas-nous"
+RUNTIME_PUBLIC = TOOL_ROOT / "public" / BOOK_ID
+PDF = RUNTIME_PUBLIC / "book.pdf"
+SOURCE_MAP = RUNTIME_PUBLIC / "source-map.json"
+BUILD_STATUS = RUNTIME_PUBLIC / "build-status.json"
 BUILD_DIR = TOOL_ROOT / "build"
 
 
@@ -100,6 +103,7 @@ def main() -> int:
     python_server = subprocess.Popen(
         [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--port", str(python_port)],
         cwd=REPO_ROOT,
+        env={**os.environ, "PDF_REVIEW_BOOK_ROOT": str(BOOK_ROOT), "PDF_REVIEW_BOOK_ID": BOOK_ID, "PDF_REVIEW_PUBLIC_ROOT": str(RUNTIME_PUBLIC)},
         stdout=python_log,
         stderr=subprocess.STDOUT,
     )
@@ -108,6 +112,9 @@ def main() -> int:
         "HOST": "127.0.0.1",
         "PORT": str(hono_port),
         "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT),
+        "PDF_REVIEW_BOOK_ROOT": str(BOOK_ROOT),
+        "PDF_REVIEW_BOOK_ID": BOOK_ID,
+        "PDF_REVIEW_PUBLIC_ROOT": str(RUNTIME_PUBLIC),
         "PDF_REVIEW_DATABASE_PATH": str(log_dir / "review.sqlite"),
     }
     hono_server = subprocess.Popen(
@@ -149,9 +156,9 @@ def main() -> int:
         if rebuild_status != 200 or rebuild.get("status") != "ok":
             raise RuntimeError(f"Hono rebuild failed: HTTP {rebuild_status} {rebuild}")
         if (
-            rebuild.get("pdf") != "public/book.pdf"
-            or rebuild.get("work_pdf") != "public/work.pdf"
-            or rebuild.get("source_map") != "public/source-map.json"
+            rebuild.get("pdf") != f"public/{BOOK_ID}/book.pdf"
+            or rebuild.get("work_pdf") != f"public/{BOOK_ID}/work.pdf"
+            or rebuild.get("source_map") != f"public/{BOOK_ID}/source-map.json"
         ):
             raise RuntimeError(f"Hono rebuild response lost dual-profile paths: {rebuild}")
         if not isinstance(rebuild.get("elapsed_ms"), int):

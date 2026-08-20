@@ -11,7 +11,7 @@ The adapter uses the official `node:sqlite` `DatabaseSync` API available in the 
 The Hono runtime opens:
 
 ```text
-tools/pdf-review/data/review.sqlite
+tools/pdf-review/data/<book-id>/review.sqlite
 ```
 
 using:

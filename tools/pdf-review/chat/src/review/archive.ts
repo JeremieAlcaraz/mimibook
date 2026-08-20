@@ -230,12 +230,14 @@ export async function exportLegacyReviewHandoff(options: {
   store: ReviewStore;
   sessionId: string;
   repoRoot: string;
+  bookRoot?: string;
   outputPath: string;
   pendingRoot?: string;
   now?: () => string;
 }): Promise<string> {
   const exportedAt = timestampSchema.parse((options.now ?? (() => new Date().toISOString()))());
-  const pendingRoot = resolve(options.pendingRoot ?? resolve(options.repoRoot, "book", "editorial", "annotation-batches", "pending"));
+  const bookRoot = resolve(options.bookRoot ?? resolve(options.repoRoot, "book"));
+  const pendingRoot = resolve(options.pendingRoot ?? resolve(bookRoot, "editorial", "annotation-batches", "pending"));
   const outputPath = resolve(options.outputPath);
   if (!inside(pendingRoot, outputPath) || !outputPath.endsWith(".json")) {
     throw new ReviewArchiveError("Legacy handoff output must be a JSON file inside annotation-batches/pending.");
@@ -245,6 +247,7 @@ export async function exportLegacyReviewHandoff(options: {
     snapshot,
     assets: options.store.listVisualAssets(snapshot.session.id),
     repoRoot: options.repoRoot,
+    bookRoot,
     workflowStatuses: ["ready"],
   });
   await mkdir(dirname(outputPath), { recursive: true });

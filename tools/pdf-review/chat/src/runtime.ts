@@ -1,6 +1,7 @@
 import { defineChatAdapter, defineChatRuntime, prepareChatRequest } from "@jeremie/chat-core";
 import { createChatHttpHandler, type ChatHttpHandler } from "@jeremie/chat-http";
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage, type UIMessageStreamWriter } from "ai";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 import { ClaudeAgentSDKProvider } from "./ai/providers/claude-agent-sdk.js";
@@ -29,15 +30,16 @@ const reviewContextSchema = z.object({
   voiceGuide: z.string(),
 }).strict();
 
-function buildReviewPrompt(context: PdfReviewContext): string {
+function buildReviewPrompt(context: PdfReviewContext, bookTitle: string, bookRoot: string): string {
   const visualPage = context.visualContext.pages[0];
+  const scope = bookRoot.endsWith("/book") ? "book/manuscript/chapters/*.md et book/publication/reader.typ" : "manuscript/chapters/*.md et publication/reader.typ";
   const canonicalSources = context.sourceBlocks.length
     ? context.sourceBlocks.map((block) => `<source-block id="${block.id}">\n${block.text}\n</source-block>`).join("\n\n")
     : "Aucun bloc Markdown canonique n'a été identifié pour cette page.";
-  return `Tu es l'assistant de relecture du livre « Le monde va vite, pas nous ».
+  return `Tu es l'assistant de relecture du livre « ${bookTitle} ».
 
 CONTRAT IMPÉRATIF
-- Tu peux lire et éditer UNIQUEMENT les fichiers sous book/manuscript/chapters/*.md et book/publication/reader.typ, et déclencher un rebuild du PDF. Aucun autre fichier, aucun accès shell, aucun commit ou push : ces actions te sont techniquement inaccessibles, pas seulement déconseillées.
+- Tu peux lire et éditer UNIQUEMENT les fichiers sous ${scope} dans le projet de livre actif (${bookRoot}), et déclencher un rebuild du PDF. Aucun autre fichier, aucun accès shell, aucun commit ou push : ces actions te sont techniquement inaccessibles, pas seulement déconseillées.
 - Tu n'agis (édition ou rebuild) que sur demande explicite de l'utilisateur dans ce message ou les précédents de cette conversation. Ne modifie jamais un fichier de ta propre initiative.
 - edit_file exige un old_string exact et unique dans le fichier. Si tu n'es pas certain du texte exact, relis le fichier avec read_file avant de proposer une modification.
 - Après une édition que tu conserves, déclenche rebuild pour régénérer le PDF, et résume clairement ce que tu as changé et le résultat du rebuild (succès ou échec).
@@ -68,7 +70,7 @@ GUIDE DE VOIX CANONIQUE
 ${context.voiceGuide}`;
 }
 
-export function createPdfReviewRuntime(repoRoot: string) {
+export function createPdfReviewRuntime(repoRoot: string, bookRoot = resolve(repoRoot, "book"), bookTitle = "Livre actif", publicRoot = resolve(repoRoot, "tools", "pdf-review", "public")) {
   const adapter = defineChatAdapter<
     LocalReviewActor,
     PdfReviewResource,
@@ -78,13 +80,13 @@ export function createPdfReviewRuntime(repoRoot: string) {
   >({
     id: "pdf-review-agentic",
     contextSchema: reviewContextSchema,
-    buildSystemPrompt: buildReviewPrompt,
+    buildSystemPrompt: (context) => buildReviewPrompt(context, bookTitle, bookRoot),
     tools: {},
   });
   return defineChatRuntime({
     adapter,
     bridge: {
-      loadContext: ({ resource }) => loadCanonicalReviewContext(repoRoot, resource),
+      loadContext: ({ resource }) => loadCanonicalReviewContext(repoRoot, resource, bookRoot, publicRoot),
     },
   });
 }
@@ -188,6 +190,7 @@ function writeAIMessage(writer: UIMessageStreamWriter, message: AIMessage, textI
 async function streamPiTurn(options: {
   provider: AIProvider<string>;
   repoRoot: string;
+  bookRoot: string;
   systemPrompt: string;
   conversation: string;
   request: string;
@@ -257,6 +260,7 @@ async function streamPiTurn(options: {
       if (rebuildResultText?.startsWith(REBUILD_SUCCEEDED_PREFIX)) {
         await writeSessionRecap({
           repoRoot: options.repoRoot,
+          bookRoot: options.bookRoot,
           request: options.request,
           editedPaths: [...editedPaths],
           rebuildResult: rebuildResultText,
@@ -300,17 +304,17 @@ export async function describePdfReviewProviders(providers: PdfReviewChatProvide
   })));
 }
 
-export function createDefaultPdfReviewProviders(repoRoot: string): PdfReviewChatProviderMap {
+export function createDefaultPdfReviewProviders(repoRoot: string, bookRoot = repoRoot): PdfReviewChatProviderMap {
   return {
     "pi-coding-agent": new PiCodingAgentProvider({
       type: "pi-coding-agent",
-      cwd: repoRoot,
+      cwd: bookRoot,
       model: process.env.PDF_REVIEW_PI_MODEL ?? "minimax/MiniMax-M3",
     }),
-    "claude-agent-sdk": new ClaudeAgentSDKProvider({ type: "claude-agent-sdk", cwd: repoRoot }),
+    "claude-agent-sdk": new ClaudeAgentSDKProvider({ type: "claude-agent-sdk", cwd: bookRoot }),
     "codex-sdk": new CodexSDKProvider({
       type: "codex-sdk",
-      cwd: repoRoot,
+      cwd: bookRoot,
       model: process.env.PDF_REVIEW_CODEX_MODEL ?? "gpt-5.6-sol",
     }),
   };
@@ -318,13 +322,22 @@ export function createDefaultPdfReviewProviders(repoRoot: string): PdfReviewChat
 
 export function createPdfReviewChatHandler(options: {
   repoRoot: string;
+  bookRoot?: string;
+  bookTitle?: string;
+  publicRoot?: string;
   /** Injectable for tests; defaults to the real Pi provider. */
   provider?: AIProvider<string>;
   providers?: PdfReviewChatProviderMap;
   defaultProviderId?: string;
 }): ChatHttpHandler {
-  const runtime = createPdfReviewRuntime(options.repoRoot);
-  const providers: PdfReviewChatProviderMap = options.providers ?? { "pi-coding-agent": options.provider ?? new PiCodingAgentProvider({ type: "pi-coding-agent" }) };
+  const bookRoot = options.bookRoot ?? resolve(options.repoRoot, "book");
+  const runtime = createPdfReviewRuntime(
+    options.repoRoot,
+    bookRoot,
+    options.bookTitle ?? process.env.PDF_REVIEW_BOOK_TITLE ?? "Livre actif",
+    options.publicRoot ?? resolve(options.repoRoot, "tools", "pdf-review", "public"),
+  );
+  const providers: PdfReviewChatProviderMap = options.providers ?? { "pi-coding-agent": options.provider ?? new PiCodingAgentProvider({ type: "pi-coding-agent", cwd: bookRoot }) };
   const defaultProviderId = options.defaultProviderId ?? Object.keys(providers)[0] ?? "pi-coding-agent";
   return createChatHttpHandler({
     resourceSchema: pdfReviewResourceSchema,
@@ -359,6 +372,7 @@ export function createPdfReviewChatHandler(options: {
       return streamPiTurn({
         provider,
         repoRoot: options.repoRoot,
+        bookRoot,
         systemPrompt: prepared.systemPrompt,
         conversation: renderConversation(prepared.messages),
         request: lastUserMessageText(prepared.messages),

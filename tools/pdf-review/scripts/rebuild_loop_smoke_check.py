@@ -34,10 +34,13 @@ from browser_reliability_smoke_check import (  # type: ignore
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
-PDF = TOOL_ROOT / "public" / "book.pdf"
-WORK_PDF = TOOL_ROOT / "public" / "work.pdf"
-SOURCE_MAP = TOOL_ROOT / "public" / "source-map.json"
-BUILD_STATUS = TOOL_ROOT / "public" / "build-status.json"
+BOOK_ROOT = REPO_ROOT / "books" / "le-monde-va-vite-pas-nous"
+BOOK_ID = "le-monde-va-vite-pas-nous"
+RUNTIME_PUBLIC = TOOL_ROOT / "public" / BOOK_ID
+PDF = RUNTIME_PUBLIC / "book.pdf"
+WORK_PDF = RUNTIME_PUBLIC / "work.pdf"
+SOURCE_MAP = RUNTIME_PUBLIC / "source-map.json"
+BUILD_STATUS = RUNTIME_PUBLIC / "build-status.json"
 BUILD_DIR = TOOL_ROOT / "build"
 
 
@@ -86,7 +89,7 @@ def main() -> int:
     parser.add_argument("--chrome", default=None, help="Path to Chromium/Chrome. Defaults to CHROME/CHROME_BIN or common paths.")
     parser.add_argument("--viewer-timeout", type=float, default=180.0, help="Seconds to wait for all selectable PDF pages (default: 180).")
     parser.add_argument("--inject-smoke-failure", action="store_true", help="Drop a required response field to verify the smoke fails.")
-    parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt public/book.pdf, public/work.pdf, source-map, and build status instead of restoring originals.")
+    parser.add_argument("--keep-artifacts", action="store_true", help="Keep rebuilt per-book PDFs, source-map, and build status instead of restoring originals.")
     parser.add_argument("--keep-open", action="store_true", help="Leave Chrome/dev server running for debugging.")
     args = parser.parse_args()
 
@@ -109,13 +112,21 @@ def main() -> int:
             "HOST": DEFAULT_HOST,
             "PORT": str(server_port),
             "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT),
+            "PDF_REVIEW_BOOK_ROOT": str(BOOK_ROOT),
+            "PDF_REVIEW_BOOK_ID": BOOK_ID,
+            "PDF_REVIEW_PUBLIC_ROOT": str(RUNTIME_PUBLIC),
             "PDF_REVIEW_DATABASE_PATH": str(temp_dir / "review.sqlite"),
             "OPENAI_API_KEY": "",
             "OPENAI_MODEL": "",
         }
     else:
         server_command = [sys.executable, "tools/pdf-review/scripts/dev_server.py", "--host", DEFAULT_HOST, "--port", str(server_port)]
-        server_env = dict(os.environ)
+        server_env = {
+            **os.environ,
+            "PDF_REVIEW_BOOK_ROOT": str(BOOK_ROOT),
+            "PDF_REVIEW_BOOK_ID": BOOK_ID,
+            "PDF_REVIEW_PUBLIC_ROOT": str(RUNTIME_PUBLIC),
+        }
     server = subprocess.Popen(
         server_command,
         cwd=REPO_ROOT,
@@ -136,17 +147,17 @@ def main() -> int:
         status = request_json(f"http://{DEFAULT_HOST}:{server_port}/__build-status", timeout=10)
 
         assert_condition(failures, rebuild.get("status") == "ok", "POST /__rebuild did not return status=ok")
-        assert_condition(failures, rebuild.get("pdf") == "public/book.pdf", "POST /__rebuild missing pdf path")
-        assert_condition(failures, rebuild.get("work_pdf") == "public/work.pdf", "POST /__rebuild missing work_pdf path")
-        assert_condition(failures, rebuild.get("source_map") == "public/source-map.json", "POST /__rebuild missing source_map path")
+        assert_condition(failures, rebuild.get("pdf") == f"public/{BOOK_ID}/book.pdf", "POST /__rebuild missing isolated pdf path")
+        assert_condition(failures, rebuild.get("work_pdf") == f"public/{BOOK_ID}/work.pdf", "POST /__rebuild missing isolated work_pdf path")
+        assert_condition(failures, rebuild.get("source_map") == f"public/{BOOK_ID}/source-map.json", "POST /__rebuild missing isolated source_map path")
         assert_condition(failures, isinstance(rebuild.get("pdf_bytes"), int) and rebuild["pdf_bytes"] > 100_000, "POST /__rebuild pdf_bytes is invalid")
         assert_condition(failures, isinstance(rebuild.get("work_pdf_bytes"), int) and rebuild["work_pdf_bytes"] > 100_000, "POST /__rebuild work_pdf_bytes is invalid")
         assert_condition(failures, PDF.exists() and PDF.stat().st_size > 100_000, "public/book.pdf was not generated")
         assert_condition(failures, WORK_PDF.exists() and WORK_PDF.stat().st_size > 100_000, "public/work.pdf was not generated")
         assert_condition(failures, SOURCE_MAP.exists() and SOURCE_MAP.stat().st_size > 100_000, "public/source-map.json was not generated")
         assert_condition(failures, status.get("status") == "ok", "GET /__build-status did not return status=ok")
-        assert_condition(failures, status.get("pdf") == "public/book.pdf", "GET /__build-status missing pdf path")
-        assert_condition(failures, status.get("work_pdf") == "public/work.pdf", "GET /__build-status missing work_pdf path")
+        assert_condition(failures, status.get("pdf") == f"public/{BOOK_ID}/book.pdf", "GET /__build-status missing isolated pdf path")
+        assert_condition(failures, status.get("work_pdf") == f"public/{BOOK_ID}/work.pdf", "GET /__build-status missing isolated work_pdf path")
         if failures:
             print(f"FAIL rebuild loop smoke: {len(failures)} failure(s)")
             for failure in failures:

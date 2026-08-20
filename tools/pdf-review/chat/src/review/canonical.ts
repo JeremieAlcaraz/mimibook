@@ -86,10 +86,15 @@ async function readSourceMap(sourceMapPath: string): Promise<{
   }
 }
 
-export function createReviewCanonicalProvider(repoRoot: string): ReviewCanonicalProvider {
-  const pdfPath = resolve(repoRoot, "tools", "pdf-review", "public", "book.pdf");
-  const sourceMapPath = resolve(repoRoot, "tools", "pdf-review", "public", "source-map.json");
-  const chaptersRoot = resolve(repoRoot, "book", "manuscript", "chapters");
+export function createReviewCanonicalProvider(
+  repoRoot: string,
+  bookRoot = resolve(repoRoot, "book"),
+  publicRoot = resolve(repoRoot, "tools", "pdf-review", "public"),
+): ReviewCanonicalProvider {
+  const pdfPath = resolve(publicRoot, "book.pdf");
+  const sourceMapPath = resolve(publicRoot, "source-map.json");
+  const chaptersRoot = resolve(bookRoot, "manuscript", "chapters");
+  const relativePdfPath = relative(repoRoot, pdfPath).split("\\").join("/");
 
   return {
     async sessionAnchors(pageCountInput) {
@@ -104,7 +109,7 @@ export function createReviewCanonicalProvider(repoRoot: string): ReviewCanonical
         const gitCommit = gitCommitSchema.parse(gitResult.stdout);
         return {
           pdf: {
-            path: "tools/pdf-review/public/book.pdf",
+            path: relativePdfPath,
             sha256: sha256(pdfBytes),
             pageCount,
             byteSize: pdfStats.size,

@@ -1,10 +1,10 @@
 # PDF Review Tool
 
-Integrated PDF review tool for `book-generator`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to `book/manuscript/chapters/*.md`, and exports AI-ready review packages.
+Integrated PDF review tool for `book-generator`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to the active book project's `manuscript/chapters/*.md`, and exports AI-ready review packages.
 
 This tool was imported from `pdf-review-poc` with history preserved under `tools/pdf-review/`.
 
-It is the viewer in the active review workflow. See [`book/project/workflows.md`](../../book/project/workflows.md) for the phase contract, annotation-batch lifecycle, and the scope of AI-assisted corrections.
+It is the viewer in the active review workflow. See [`books/le-monde-va-vite-pas-nous/project/workflows.md`](../../books/le-monde-va-vite-pas-nous/project/workflows.md) for the phase contract, annotation-batch lifecycle, and the scope of AI-assisted corrections.
 
 ## Quick start
 
@@ -41,27 +41,27 @@ To review a specific existing PDF, choose the server explicitly:
 python3 tools/pdf-review/scripts/launch.py --server hono
 
 # Historical or external PDF only when explicitly requested
-python3 tools/pdf-review/scripts/launch.py --server hono --pdf releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
+python3 tools/pdf-review/scripts/launch.py --server hono --book-root books/le-monde-va-vite-pas-nous --pdf books/le-monde-va-vite-pas-nous/releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf
 ```
 
 ## Runtime assets
 
-Generated files live under `tools/pdf-review/public/` and are ignored by git:
+Generated files live under `tools/pdf-review/public/<book-id>/` and are ignored by git. Each active book gets its own runtime directory:
 
 - `book.pdf` — canonical 108 × 175 mm Lulu Pocket composition
 - `work.pdf` — A4 reading and annotation composition
 - `source-map.json`
 - `build-status.json`
 
-The alternating wide margin visible in `book.pdf` is the intentional binding gutter of the mirrored Pocket composition, not viewer padding. Its dimensions, odd/even behavior, and official Lulu evidence are owned by [`book/publication/lulu-pocket-interior.md`](../../book/publication/lulu-pocket-interior.md).
+The alternating wide margin visible in `book.pdf` is the intentional binding gutter of the mirrored Pocket composition, not viewer padding. Its dimensions, odd/even behavior, and official Lulu evidence are owned by [`books/le-monde-va-vite-pas-nous/publication/lulu-pocket-interior.md`](../../books/le-monde-va-vite-pas-nous/publication/lulu-pocket-interior.md).
 
 ## Rebuild behavior
 
-The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which builds both real compositions before regenerating the shared source map:
+The viewer's **Rebuild PDF** button calls `POST /__rebuild`, which rebuilds both compositions and the source map inside the active book's isolated runtime directory:
 
 ```bash
-python3 scripts/build_reader_pdf.py --profile book --output tools/pdf-review/public/book.pdf
-python3 scripts/build_reader_pdf.py --profile work --output tools/pdf-review/public/work.pdf
+python3 tools/pdf-review/scripts/rebuild_pdf.py \
+  --book-root books/le-monde-va-vite-pas-nous
 ```
 
 The floating **Travail A4 / Livre Pocket** selector swaps these already-built artifacts without invoking Typst. The choice is remembered locally. Pocket remains the canonical release; annotations are reflowed from their quote before geometry from another profile is shown.
@@ -142,22 +142,22 @@ The viewer only exports evidence; it never invokes an LLM or edits the manuscrip
 
 ```bash
 # First place the exported JSON in the review inbox.
-just pdf-review-handoff book/editorial/annotation-batches/pending/2026-07-13-rythme-ch4.json
+just pdf-review-handoff books/le-monde-va-vite-pas-nous/editorial/annotation-batches/pending/2026-07-13-rythme-ch4.json
 ```
 
-The command validates the schema and source paths, then writes an ignored packet under `tools/pdf-review/out/ai-handoff/<timestamp>/`:
+The command validates the schema and source paths, then writes an ignored packet under `tools/pdf-review/out/ai-handoff/<book-id>/<timestamp>/`:
 
 - `brief.md`: grouped files, comments, quotes, source ranges, warnings, and the rebuild checklist;
 - `annotations.normalized.json`: a compact, evidence-preserving form of the export without visual-crop data URLs.
 
-Give this packet to an agent only when you explicitly want it to apply that named batch. `verify` and `unsupported` annotations remain warnings requiring source/context or human verification before any edit. After accepted edits, move the original batch and a concise application report to `book/editorial/annotation-batches/applied/`, rebuild with `just pdf`, inspect with `just review`, then run `just review-check` before the PR.
+Give this packet to an agent only when you explicitly want it to apply that named batch. `verify` and `unsupported` annotations remain warnings requiring source/context or human verification before any edit. After accepted edits, move the original batch and a concise application report to `books/le-monde-va-vite-pas-nous/editorial/annotation-batches/applied/`, rebuild with `just pdf`, inspect with `just review`, then run `just review-check` before the PR.
 
 Review Core sessions can generate the same schema v2 inbox format without changing `prepare_ai_handoff.py`:
 
 ```bash
 just pdf-review-export-session-handoff \
   <session-id> \
-  book/editorial/annotation-batches/pending/<name>.json
+  books/le-monde-va-vite-pas-nous/editorial/annotation-batches/pending/<name>.json
 ```
 
 When every annotation is `human_verified` or `dismissed`, archive the complete session explicitly:
@@ -166,7 +166,7 @@ When every annotation is `human_verified` or `dismissed`, archive the complete s
 just pdf-review-archive-session <session-id> <slug>
 ```
 
-The durable JSON, Markdown report, and bounded WebP assets are written under `book/editorial/review-sessions/`. SQLite remains operational state. See [`docs/review-core-archive.md`](docs/review-core-archive.md).
+The durable JSON, Markdown report, and bounded WebP assets are written under `books/le-monde-va-vite-pas-nous/editorial/review-sessions/`. SQLite remains operational state. See [`docs/review-core-archive.md`](docs/review-core-archive.md).
 
 ## Manual golden path
 

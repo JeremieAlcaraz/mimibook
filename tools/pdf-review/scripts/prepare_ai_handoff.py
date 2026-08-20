@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from book_context import book_root_from_env, book_id, load_registry, repo_relative
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -40,17 +44,17 @@ def require_string(value: Any, field: str, *, allow_empty: bool = False) -> str:
     return value
 
 
-def source_is_allowed(source_file: str) -> bool:
+def source_is_allowed(source_file: str, allowed_prefix: str = ALLOWED_SOURCE_PREFIX) -> bool:
     path = Path(source_file)
     return (
         not path.is_absolute()
         and ".." not in path.parts
-        and source_file.startswith(ALLOWED_SOURCE_PREFIX)
+        and source_file.startswith(allowed_prefix)
         and source_file.endswith(".md")
     )
 
 
-def normalize_annotation(annotation: Any, index: int) -> dict[str, Any]:
+def normalize_annotation(annotation: Any, index: int, allowed_prefix: str = ALLOWED_SOURCE_PREFIX, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     item = require_object(annotation, f"annotations[{index}]")
     comment = require_string(item.get("comment"), f"annotations[{index}].comment")
     quote = require_string(item.get("quote", ""), f"annotations[{index}].quote", allow_empty=True)
@@ -69,11 +73,14 @@ def normalize_annotation(annotation: Any, index: int) -> dict[str, Any]:
     if source is not None:
         source = require_object(source, f"annotations[{index}].source")
         source_file = require_string(source.get("file"), f"annotations[{index}].source.file")
-        if not source_is_allowed(source_file):
+        if not source_is_allowed(source_file, allowed_prefix):
             raise ValidationError(
                 f"annotations[{index}].source.file must target a canonical manuscript chapter, got {source_file!r}"
             )
-        if not (REPO_ROOT / source_file).is_file():
+        source_path = repo_root / source_file
+        if not source_path.is_file() and source_file.startswith(ALLOWED_SOURCE_PREFIX):
+            source_path = repo_root / "books" / "le-monde-va-vite-pas-nous" / source_file[len("book/"):]
+        if not source_path.is_file():
             raise ValidationError(f"annotations[{index}].source.file does not exist: {source_file}")
         line_start = source.get("line_start")
         line_end = source.get("line_end")
@@ -112,7 +119,7 @@ def normalize_annotation(annotation: Any, index: int) -> dict[str, Any]:
     }
 
 
-def load_export(path: Path) -> dict[str, Any]:
+def load_export(path: Path, book_root: Path | None = None) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
@@ -129,7 +136,8 @@ def load_export(path: Path) -> dict[str, Any]:
     if payload.get("annotation_count") != len(annotations):
         raise ValidationError("export.annotation_count must match the number of annotations")
 
-    normalized = [normalize_annotation(annotation, index) for index, annotation in enumerate(annotations)]
+    allowed_prefix = (repo_relative(book_root.resolve() / "manuscript" / "chapters") + "/") if book_root else ALLOWED_SOURCE_PREFIX
+    normalized = [normalize_annotation(annotation, index, allowed_prefix, REPO_ROOT) for index, annotation in enumerate(annotations)]
     return {
         "schema_version": 1,
         "source_export_schema_version": 2,
@@ -176,7 +184,7 @@ def render_brief(batch: dict[str, Any], source_path: Path) -> str:
         "",
         "This packet was prepared from one explicitly named annotation batch. Do not start research, journal a writing session, or edit files outside the source paths listed below.",
         "",
-        "- Read `book/project/workflows.md` and `agent/skills/review-workflow/SKILL.md` before editing.",
+        "- Read the active book project's `project/workflows.md` and `agent/skills/review-workflow/SKILL.md` before editing.",
         "- Treat `verify` and `unsupported` annotations as requiring contextual or human verification before any change.",
         "- Apply the smallest useful corrections only to mapped canonical chapters.",
         "- After accepted edits, rebuild with `just pdf` and inspect with `just review`.",
@@ -240,8 +248,8 @@ def output_directory(root: Path) -> Path:
     return candidate
 
 
-def prepare_handoff(input_path: Path, output_root: Path = DEFAULT_OUTPUT_ROOT) -> tuple[Path, Path]:
-    batch = load_export(input_path)
+def prepare_handoff(input_path: Path, output_root: Path = DEFAULT_OUTPUT_ROOT, book_root: Path | None = None) -> tuple[Path, Path]:
+    batch = load_export(input_path, book_root)
     destination = output_directory(output_root)
     destination.mkdir(parents=True)
     normalized_path = destination / "annotations.normalized.json"
@@ -254,10 +262,14 @@ def prepare_handoff(input_path: Path, output_root: Path = DEFAULT_OUTPUT_ROOT) -
 def main() -> int:
     parser = argparse.ArgumentParser(description="Prepare an AI-ready handoff from one PDF review annotation batch.")
     parser.add_argument("batch", type=Path, help="Explicit exported review-annotations JSON file")
-    parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Directory for ignored handoff packets")
+    parser.add_argument("--book-root", type=Path, default=None, help="Explicit book project root")
+    parser.add_argument("--output-root", type=Path, default=None, help="Directory for ignored handoff packets")
     args = parser.parse_args()
     try:
-        brief, normalized = prepare_handoff(args.batch.expanduser(), args.output_root.expanduser())
+        explicit_root = args.book_root or (Path(os.environ["PDF_REVIEW_BOOK_ROOT"]) if "PDF_REVIEW_BOOK_ROOT" in os.environ else None)
+        book_root = book_root_from_env(str(explicit_root)) if explicit_root else None
+        output_root = args.output_root.expanduser() if args.output_root else (DEFAULT_OUTPUT_ROOT / book_id(load_registry(book_root)) if book_root else DEFAULT_OUTPUT_ROOT)
+        brief, normalized = prepare_handoff(args.batch.expanduser(), output_root, book_root)
     except ValidationError as exc:
         print(f"pdf-review-handoff: {exc}", file=sys.stderr)
         return 2

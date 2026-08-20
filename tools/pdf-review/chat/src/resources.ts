@@ -76,9 +76,11 @@ function canonicalLines(markdown: string, start: number, end: number): string {
 export async function loadCanonicalReviewContext(
   repoRoot: string,
   resource: PdfReviewResource,
+  bookRoot = resolve(repoRoot, "book"),
+  publicRoot = resolve(repoRoot, "tools", "pdf-review", "public"),
 ): Promise<PdfReviewContext> {
-  const chaptersRoot = resolve(repoRoot, "book", "manuscript", "chapters");
-  const sourceMapPath = resolve(repoRoot, "tools", "pdf-review", "public", "source-map.json");
+  const chaptersRoot = resolve(bookRoot, "manuscript", "chapters");
+  const sourceMapPath = resolve(publicRoot, "source-map.json");
   let sourceMap: SourceMapDocument;
   try {
     sourceMap = JSON.parse(await readFile(sourceMapPath, "utf8")) as SourceMapDocument;
@@ -117,8 +119,8 @@ export async function loadCanonicalReviewContext(
   }
 
   const [reviewWorkflow, voiceGuide] = await Promise.all([
-    readFile(resolve(repoRoot, "book", "project", "workflows.md"), "utf8"),
-    readFile(resolve(repoRoot, "book", "project", "voice.md"), "utf8"),
+    readFile(resolve(bookRoot, "project", "workflows.md"), "utf8"),
+    readFile(resolve(bookRoot, "project", "voice.md"), "utf8"),
   ]).catch((error: unknown) => {
     throw new ChatContextValidationError("The review guidance is unavailable.", { cause: error });
   });

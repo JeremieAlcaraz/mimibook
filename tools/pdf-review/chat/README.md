@@ -58,7 +58,7 @@ just pdf-review-hono
 
 Set `PDF_REVIEW_CHAT_ENABLED=false` to exercise the disabled-chat boundary. `PDF_REVIEW_VISUAL_INPUT` is currently false because the agentic Pi session accepts text only; visual evidence remains a deferred capability until image input is wired through explicitly. Provider credentials stay in Pi's local configuration and are never sent to the browser or included in HTTP errors. Direct `pnpm dev` usage still does not load the repository `.env`; it uses the same local Pi configuration from the current environment.
 
-The Review Core API uses `tools/pdf-review/data/review.sqlite` by default. `PDF_REVIEW_DATABASE_PATH` may point automation at an isolated database, and `PDF_REVIEW_HUMAN_ID` changes the server-injected local human ID without allowing the browser to choose its actor type. The complete route and error contract is documented in [`../docs/review-core-http.md`](../docs/review-core-http.md).
+The Review Core API stores operational state under `tools/pdf-review/data/<book-id>/review.sqlite` by default, keeping each book's sessions isolated. `PDF_REVIEW_DATABASE_PATH` may point automation at an isolated database, and `PDF_REVIEW_HUMAN_ID` changes the server-injected local human ID without allowing the browser to choose its actor type. The complete route and error contract is documented in [`../docs/review-core-http.md`](../docs/review-core-http.md).
 
 After `pnpm build:server`, the explicit `scripts/export-review-handoff.mjs` and `scripts/archive-review-session.mjs` commands can export ready annotations to the historical schema v2 inbox or archive a fully terminal session. Root `just` recipes provide the supported invocation; see [`../docs/review-core-archive.md`](../docs/review-core-archive.md).
 

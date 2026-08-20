@@ -19,6 +19,7 @@ from typing import Sequence
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_BOOK_ROOT = REPO_ROOT / "books" / "le-monde-va-vite-pas-nous"
 CHAT_ROOT = TOOL_ROOT / "chat"
 CHAT_NODE_MODULES = CHAT_ROOT / "node_modules"
 CHAT_SERVER = CHAT_ROOT / "dist" / "server" / "server.js"
@@ -193,8 +194,8 @@ def stop_process_tree(process: subprocess.Popen[bytes], timeout: float = 8.0) ->
     process.wait(timeout=5)
 
 
-def prepare_assets(pdf: Path | None, build: bool) -> dict[str, object]:
-    command = [sys.executable, "tools/pdf-review/scripts/prepare_review.py"]
+def prepare_assets(pdf: Path | None, build: bool, book_root: Path) -> dict[str, object]:
+    command = [sys.executable, "tools/pdf-review/scripts/prepare_review.py", "--book-root", str(book_root)]
     if pdf:
         command.extend(["--pdf", str(pdf)])
     if build:
@@ -227,8 +228,15 @@ def dev_webapp_command(host: str, port: int, api_port: int) -> tuple[list[str], 
     return ["pnpm", "--dir", "tools/pdf-review/webapp", "dev", "--host", host, "--port", str(port)], env
 
 
-def server_command(server: str, host: str, port: int, ui: str = "legacy") -> tuple[list[str], dict[str, str]]:
+def server_command(server: str, host: str, port: int, ui: str = "legacy", book_root: Path | None = None, selected_book_id: str | None = None) -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ)
+    selected_root = (book_root or DEFAULT_BOOK_ROOT).resolve()
+    book_id = selected_book_id or selected_root.name
+    env.update({
+        "PDF_REVIEW_BOOK_ROOT": str(selected_root),
+        "PDF_REVIEW_BOOK_ID": book_id,
+        "PDF_REVIEW_PUBLIC_ROOT": str(TOOL_ROOT / "public" / book_id),
+    })
     if server == "hono":
         env.update({"HOST": host, "PORT": str(port), "PDF_REVIEW_REPO_ROOT": str(REPO_ROOT), "PDF_REVIEW_UI": ui})
         env_file_args = ["--env-file=.env"] if (REPO_ROOT / ".env").is_file() else []
@@ -237,12 +245,13 @@ def server_command(server: str, host: str, port: int, ui: str = "legacy") -> tup
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Launch PDF Review against the canonical manuscript PDF.")
+    parser = argparse.ArgumentParser(description="Launch PDF Review against one explicit book project.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--server", choices=("python", "hono"), default="hono", help="Server boundary. Hono is the validated default; Python remains the explicit rollback.")
     parser.add_argument("--ui", choices=("webapp", "legacy"), default=None, help="Front to serve. The Plannotator-style webapp (T14) is the default under --server hono; --ui legacy is the explicit, tested rollback to the vanilla viewer. Defaults to legacy under --server python, which has no webapp integration.")
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of the canonical manuscript build.")
+    parser.add_argument("--book-root", type=Path, default=DEFAULT_BOOK_ROOT, help="Explicit book project root (default: the current book).")
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of rebuilding the selected book.")
     parser.add_argument("--build", action="store_true", help="Explicitly request the canonical manuscript build (also the default).")
     parser.add_argument("--no-open", action="store_true", help="Do not open the viewer URL in the default browser.")
     parser.add_argument("--skip-chat-build", action="store_true", help=argparse.SUPPRESS)
@@ -280,7 +289,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         ensure_port_available(args.host, args.port)
         if args.dev:
             ensure_port_available(args.host, api_port)
-        payload = prepare_assets(args.pdf, args.build)
+        book_root = args.book_root.expanduser().resolve()
+        if not book_root.is_dir():
+            raise LaunchError(f"Book root does not exist: {book_root}")
+        payload = prepare_assets(args.pdf, args.build, book_root)
         if args.server == "hono" and not args.skip_chat_build:
             ensure_hono_workspace()
         if args.server == "hono":
@@ -295,7 +307,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         url = f"http://{args.host}:{args.port}/" if args.ui == "webapp" else f"http://{args.host}:{args.port}/legacy/index.html"
         health_url = f"http://{args.host}:{api_port}/__health" if args.server == "hono" else url
         if args.dev:
-            command, env = server_command("hono", args.host, api_port, "legacy")
+            command, env = server_command("hono", args.host, api_port, "legacy", book_root, str(payload.get("book_id", book_root.name)))
             print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
             print(f"Starting Hono API at http://{args.host}:{api_port}")
             api_process = subprocess.Popen(command, cwd=REPO_ROOT, env=env, start_new_session=(os.name == "posix"))
@@ -313,7 +325,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("HMR enabled. Press Ctrl-C to stop the servers.")
             return process.wait()
 
-        command, env = server_command(args.server, args.host, args.port, args.ui)
+        command, env = server_command(args.server, args.host, args.port, args.ui, book_root, str(payload.get("book_id", book_root.name)))
         print(f"Prepared PDF review assets from {payload.get('source_pdf', payload.get('mode'))}")
         print(f"Starting {args.server.capitalize()} PDF Review ({args.ui}) at {url}")
         if args.server == "hono":

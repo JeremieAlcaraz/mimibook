@@ -93,6 +93,15 @@ def load_book_project(book_root: Path, registry_path: Path | None = None) -> Boo
     if not root.is_dir():
         raise FileNotFoundError(f"Book root is missing: {root}")
     path = (registry_path or (DEFAULT_BUILD_ROOT / root.name / "book.registry.json")).expanduser().resolve()
+    if not path.is_file() and registry_path is None:
+        for candidate in sorted(DEFAULT_BUILD_ROOT.glob("*/book.registry.json")):
+            try:
+                candidate_registry = json.loads(candidate.read_text(encoding="utf-8"))
+                if all((root / chapter["path"]).is_file() for chapter in candidate_registry["publication"]["chapters"]):
+                    path = candidate
+                    break
+            except (KeyError, TypeError, json.JSONDecodeError):
+                continue
     try:
         registry = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:

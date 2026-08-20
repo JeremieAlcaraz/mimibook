@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare PDF Review assets from the canonical manuscript or an explicit PDF."""
+"""Prepare PDF Review assets for one explicit book project or PDF."""
 from __future__ import annotations
 
 import argparse
@@ -10,29 +10,14 @@ import sys
 import time
 from pathlib import Path
 
-TOOL_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = Path(__file__).resolve().parents[3]
-PUBLIC = TOOL_ROOT / "public"
-OUT_PDF = PUBLIC / "book.pdf"
-WORK_PDF = PUBLIC / "work.pdf"
-STATUS = PUBLIC / "build-status.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from book_context import book_root_from_env, load_registry, public_root
 
 
-def latest_release_pdf() -> Path | None:
-    candidates = sorted((REPO_ROOT / "releases").rglob("*.pdf"), key=lambda path: path.stat().st_mtime, reverse=True)
-    return candidates[0] if candidates else None
-
-
-def write_status(state: str, **extra: object) -> None:
-    payload = {"status": state, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **extra}
-    STATUS.parent.mkdir(parents=True, exist_ok=True)
-    STATUS.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-def run_build_blocks() -> str:
+def run_build_blocks(book_root: Path, output: Path) -> str:
     result = subprocess.run(
-        [sys.executable, "tools/pdf-review/scripts/build_blocks.py"],
-        cwd=REPO_ROOT,
+        [sys.executable, "tools/pdf-review/scripts/build_blocks.py", "--book-root", str(book_root), "--output", str(output)],
+        cwd=Path(__file__).resolve().parents[3],
         text=True,
         capture_output=True,
         check=False,
@@ -42,59 +27,61 @@ def run_build_blocks() -> str:
     return result.stdout.strip()
 
 
-def build_canonical() -> dict[str, object]:
-    build = subprocess.run(
-        [sys.executable, "tools/pdf-review/scripts/rebuild_pdf.py"],
-        cwd=REPO_ROOT,
+def build_canonical(book_root: Path) -> dict[str, object]:
+    result = subprocess.run(
+        [sys.executable, "tools/pdf-review/scripts/rebuild_pdf.py", "--book-root", str(book_root)],
+        cwd=Path(__file__).resolve().parents[3],
         text=True,
         capture_output=True,
         check=False,
     )
-    if build.returncode != 0:
-        raise RuntimeError(build.stderr or build.stdout)
-    return json.loads(build.stdout)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr or result.stdout)
+    return json.loads(result.stdout)
 
 
-def prepare(pdf: Path | None = None, build: bool = False) -> dict[str, object]:
-    PUBLIC.mkdir(parents=True, exist_ok=True)
+def prepare(pdf: Path | None = None, build: bool = False, book_root: Path | None = None) -> dict[str, object]:
+    book_root = book_root_from_env(str(book_root) if book_root else None)
+    registry = load_registry(book_root)
+    public = public_root(registry)
+    output_pdf = public / "book.pdf"
+    work_pdf = public / "work.pdf"
+    source_map = public / "source-map.json"
+    public.mkdir(parents=True, exist_ok=True)
     started = time.time()
-    # The supported default must follow the current manuscript. A historical
-    # release is reviewable only when the operator explicitly supplies --pdf.
     if build or pdf is None:
-        return build_canonical()
-    source = pdf
-    mode = "explicit-pdf"
-
-    source = source.expanduser().resolve()
+        return build_canonical(book_root)
+    source = pdf.expanduser().resolve()
     if not source.exists():
         raise FileNotFoundError(f"PDF not found: {source}")
-    shutil.copy2(source, OUT_PDF)
-    # An explicit historical/external PDF has no genuine A4 companion. Never
-    # leave a stale work artifact that the profile selector could mislabel.
-    WORK_PDF.unlink(missing_ok=True)
-    stdout = run_build_blocks()
+    shutil.copy2(source, output_pdf)
+    work_pdf.unlink(missing_ok=True)
+    stdout = run_build_blocks(book_root, source_map)
     elapsed_ms = round((time.time() - started) * 1000)
+    repo_root = Path(__file__).resolve().parents[3]
     payload = {
         "status": "ok",
-        "mode": mode,
-        "source_pdf": str(source.relative_to(REPO_ROOT) if source.is_relative_to(REPO_ROOT) else source),
-        "pdf": str(OUT_PDF.relative_to(TOOL_ROOT)),
-        "source_map": "public/source-map.json",
-        "pdf_bytes": OUT_PDF.stat().st_size,
+        "book_id": registry["book"]["id"],
+        "book_root": str(book_root),
+        "mode": "explicit-pdf",
+        "source_pdf": str(source.relative_to(repo_root) if source.is_relative_to(repo_root) else source),
+        "pdf": str(output_pdf.relative_to(public.parent.parent)),
+        "source_map": str(source_map.relative_to(public.parent.parent)),
         "elapsed_ms": elapsed_ms,
         "stdout": stdout,
     }
-    write_status("ok", **payload)
+    (public / "build-status.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return payload
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare PDF Review assets from the canonical manuscript.")
-    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of the canonical manuscript build.")
-    parser.add_argument("--build", action="store_true", help="Explicitly request the canonical manuscript build (also the default).")
+    parser = argparse.ArgumentParser(description="Prepare PDF Review assets for one explicit book project.")
+    parser.add_argument("--book-root", type=Path, default=None)
+    parser.add_argument("--pdf", type=Path, default=None, help="Explicit PDF to review instead of rebuilding the book.")
+    parser.add_argument("--build", action="store_true", help="Explicitly rebuild the selected book.")
     args = parser.parse_args()
     try:
-        payload = prepare(args.pdf, args.build)
+        payload = prepare(args.pdf, args.build, args.book_root)
     except Exception as exc:  # noqa: BLE001
         print(f"prepare failed: {exc}", file=sys.stderr)
         return 1

@@ -12,19 +12,19 @@ class ReaderProfileContractTests(unittest.TestCase):
         namespace = runpy.run_path(str(ROOT / "scripts" / "build_reader_pdf.py"), run_name="reader_profiles")
         profiles = namespace["PROFILES"]
 
-        self.assertEqual(set(profiles), {"book", "work"})
-        self.assertIn("width: 108mm", profiles["book"].page)
-        self.assertIn("height: 175mm", profiles["book"].page)
-        self.assertIn('paper: "a4"', profiles["work"].page)
-        self.assertEqual(profiles["book"].body_size, "10.25pt")
-        self.assertEqual(profiles["work"].body_size, "11.5pt")
+        self.assertEqual(set(profiles), {"pocket", "a4"})
+        self.assertIn("width: 108mm", profiles["pocket"].page)
+        self.assertIn("height: 175mm", profiles["pocket"].page)
+        self.assertIn('paper: "a4"', profiles["a4"].page)
+        self.assertEqual(profiles["pocket"].body_size, "10.25pt")
+        self.assertEqual(profiles["a4"].body_size, "11.5pt")
 
     def test_pocket_margin_contract_matches_its_source_backed_documentation(self) -> None:
         namespace = runpy.run_path(str(ROOT / "scripts" / "build_reader_pdf.py"), run_name="reader_profiles")
         inside = namespace["POCKET_INSIDE_MARGIN_MM"]
         outside = namespace["POCKET_OUTSIDE_MARGIN_MM"]
-        profile = namespace["PROFILES"]["book"]
-        documentation = (ROOT / "book" / "publication" / "lulu-pocket-interior.md").read_text(encoding="utf-8")
+        profile = namespace["PROFILES"]["pocket"]
+        documentation = (ROOT / "books" / "le-monde-va-vite-pas-nous" / "publication" / "lulu-pocket-interior.md").read_text(encoding="utf-8")
 
         self.assertEqual((inside, outside), (25, 13))
         self.assertIn(f"inside: {inside}mm", profile.page)
@@ -37,13 +37,13 @@ class ReaderProfileContractTests(unittest.TestCase):
         self.assertIn("full bleed", documentation)
         self.assertIn("https://help.lulu.com/en/support/solutions/articles/64000255590", documentation)
 
-        publication_readme = (ROOT / "book" / "publication" / "README.md").read_text(encoding="utf-8")
+        publication_readme = (ROOT / "books" / "le-monde-va-vite-pas-nous" / "publication" / "README.md").read_text(encoding="utf-8")
         viewer_readme = (ROOT / "tools" / "pdf-review" / "README.md").read_text(encoding="utf-8")
         self.assertIn("lulu-pocket-interior.md", publication_readme)
-        self.assertIn("book/publication/lulu-pocket-interior.md", viewer_readme)
+        self.assertIn("books/le-monde-va-vite-pas-nous/publication/lulu-pocket-interior.md", viewer_readme)
 
     def test_reader_template_exposes_every_profile_token(self) -> None:
-        template = (ROOT / "book" / "publication" / "reader.typ").read_text(encoding="utf-8")
+        template = (ROOT / "books" / "le-monde-va-vite-pas-nous" / "publication" / "reader.typ").read_text(encoding="utf-8")
         for token in (
             "%%PAGE_CONFIG%%",
             "%%BODY_SIZE%%",

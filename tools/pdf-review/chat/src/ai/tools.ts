@@ -8,11 +8,15 @@ export class ScopedToolError extends Error {}
 
 export interface ToolContext {
   repoRoot: string;
+  /** Explicit book project root; omitted only by legacy fixture callers. */
+  bookRoot?: string;
   signal?: AbortSignal;
 }
 
-const CHAPTERS_PREFIX = "book/manuscript/chapters/";
-const READER_TYP_PATH = "book/publication/reader.typ";
+const LEGACY_CHAPTERS_PREFIX = "book/manuscript/chapters/";
+const LEGACY_READER_TYP_PATH = "book/publication/reader.typ";
+const CHAPTERS_PREFIX = "manuscript/chapters/";
+const READER_TYP_PATH = "publication/reader.typ";
 
 /**
  * The only two writable locations in this epic. Checked against the path
@@ -20,20 +24,23 @@ const READER_TYP_PATH = "book/publication/reader.typ";
  * that resolves outside `repoRoot` is caught by `inside()` regardless of
  * what it looks like before normalization.
  */
-function resolveScopedPath(repoRoot: string, relativePath: string): string {
+function resolveScopedPath(repoRoot: string, relativePath: string, bookRoot = repoRoot): string {
   if (isAbsolute(relativePath)) {
-    throw new ScopedToolError(`Path must be relative to the repository root: "${relativePath}".`);
+    throw new ScopedToolError(`Path must be relative to the active book root: "${relativePath}".`);
   }
-  const absolute = resolve(repoRoot, relativePath);
-  if (!inside(repoRoot, absolute)) {
-    throw new ScopedToolError(`Path escapes the repository root: "${relativePath}".`);
+  const absolute = resolve(bookRoot, relativePath);
+  if (!inside(bookRoot, absolute)) {
+    throw new ScopedToolError(`Path escapes the repository root or active book root: "${relativePath}".`);
   }
-  const normalized = relative(repoRoot, absolute).split("\\").join("/");
+  const normalized = relative(bookRoot, absolute).split("\\").join("/");
   const isChapterMarkdown = normalized.startsWith(CHAPTERS_PREFIX) && normalized.endsWith(".md");
   const isReaderTypst = normalized === READER_TYP_PATH;
-  if (!isChapterMarkdown && !isReaderTypst) {
+  const legacyNormalized = relative(repoRoot, absolute).split("\\").join("/");
+  const legacyChapter = legacyNormalized.startsWith(LEGACY_CHAPTERS_PREFIX) && legacyNormalized.endsWith(".md");
+  const legacyReader = legacyNormalized === LEGACY_READER_TYP_PATH;
+  if ((!isChapterMarkdown && !isReaderTypst) && (!legacyChapter && !legacyReader)) {
     throw new ScopedToolError(
-      `Path is outside the allowed scope (book/manuscript/chapters/*.md or ${READER_TYP_PATH}): "${relativePath}".`,
+      `Path is outside the allowed scope (manuscript/chapters/*.md or ${READER_TYP_PATH}): "${relativePath}".`,
     );
   }
   return absolute;
@@ -48,7 +55,7 @@ export interface ReadFileOutput {
 }
 
 export async function readFileTool(input: ReadFileInput, context: ToolContext): Promise<ReadFileOutput> {
-  const absolute = resolveScopedPath(context.repoRoot, input.path);
+  const absolute = resolveScopedPath(context.repoRoot, input.path, context.bookRoot);
   const content = await readFile(absolute, "utf8");
   return { content };
 }
@@ -81,7 +88,7 @@ function countOccurrences(haystack: string, needle: string): number {
  * one matched span, not the rest of the manuscript.
  */
 export async function editFileTool(input: EditFileInput, context: ToolContext): Promise<EditFileOutput> {
-  const absolute = resolveScopedPath(context.repoRoot, input.path);
+  const absolute = resolveScopedPath(context.repoRoot, input.path, context.bookRoot);
   if (input.oldString === "") {
     throw new ScopedToolError("oldString must not be empty.");
   }
@@ -132,7 +139,13 @@ export async function rebuildTool(input: RebuildInput, context: ToolContext): Pr
   };
 }
 
-const ALLOWED_GIT_PATHSPECS = ["book/manuscript/chapters", READER_TYP_PATH];
+function allowedGitPathspecs(context: ToolContext): string[] {
+  if (!context.bookRoot) return [LEGACY_CHAPTERS_PREFIX.slice(0, -1), LEGACY_READER_TYP_PATH];
+  return [
+    relative(context.repoRoot, resolve(context.bookRoot, "manuscript/chapters")).split("\\").join("/"),
+    relative(context.repoRoot, resolve(context.bookRoot, "publication/reader.typ")).split("\\").join("/"),
+  ];
+}
 
 async function runGit(args: string[], context: ToolContext): Promise<{ returncode: number; stdout: string; stderr: string }> {
   return runWorkerProcess({
@@ -172,7 +185,7 @@ export async function gitLogTool(input: GitLogInput, context: ToolContext): Prom
       `--max-count=${maxCount}`,
       `--format=%H${FIELD_SEP}%cI${FIELD_SEP}%s${ENTRY_SEP}`,
       "--",
-      ...ALLOWED_GIT_PATHSPECS,
+      ...allowedGitPathspecs(context),
     ],
     context,
   );
@@ -213,8 +226,8 @@ export async function gitDiffTool(input: GitDiffInput, context: ToolContext): Pr
     throw new ScopedToolError(`Invalid git ref: "${input.ref}".`);
   }
   const pathspecs = input.path
-    ? [relative(context.repoRoot, resolveScopedPath(context.repoRoot, input.path)).split("\\").join("/")]
-    : ALLOWED_GIT_PATHSPECS;
+    ? [relative(context.repoRoot, resolveScopedPath(context.repoRoot, input.path, context.bookRoot)).split("\\").join("/")]
+    : allowedGitPathspecs(context);
   const args = input.ref
     ? ["show", input.ref, "--", ...pathspecs]
     : ["diff", "HEAD", "--", ...pathspecs];

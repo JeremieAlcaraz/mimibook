@@ -8,6 +8,9 @@ import {
 } from "../dist/server/review/index.js";
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const bookRoot = process.env.PDF_REVIEW_BOOK_ROOT
+  ? resolve(repoRoot, process.env.PDF_REVIEW_BOOK_ROOT)
+  : resolve(repoRoot, "books/le-monde-va-vite-pas-nous");
 const args = process.argv.slice(2);
 const sessionId = args.shift();
 const output = args.shift();
@@ -17,7 +20,7 @@ if (!sessionId || !output) {
 }
 let databasePath = process.env.PDF_REVIEW_DATABASE_PATH
   ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
-  : defaultReviewDatabasePath(repoRoot);
+  : defaultReviewDatabasePath(repoRoot, bookRoot.split("/").at(-1));
 while (args.length > 0) {
   const option = args.shift();
   const value = args.shift();
@@ -35,6 +38,7 @@ try {
     store,
     sessionId,
     repoRoot,
+    bookRoot,
     outputPath: resolve(repoRoot, output),
   });
   console.log(path);

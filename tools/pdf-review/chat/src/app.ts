@@ -17,6 +17,8 @@ import { VISUAL_INPUT_LIMITS } from "./visual-context.js";
 export interface GatewayOptions {
   repoRoot: string;
   toolRoot: string;
+  /** Isolated generated assets for the active book project. */
+  publicRoot?: string;
   workerTimeoutMs?: number;
   shutdownSignal?: AbortSignal;
   runWorker?: (options: WorkerRunOptions) => Promise<WorkerRunResult>;
@@ -48,7 +50,8 @@ function combinedSignal(first: AbortSignal, second?: AbortSignal): AbortSignal {
 
 export function createApp(options: GatewayOptions): Hono {
   const app = new Hono();
-  const statusPath = join(options.toolRoot, "public", "build-status.json");
+  const publicRoot = options.publicRoot ?? join(options.toolRoot, "public");
+  const statusPath = join(publicRoot, "build-status.json");
   const runner = options.runWorker ?? runWorkerProcess;
   const chatHandler = options.chatHandler && options.shutdownSignal
     ? (request: Request) => options.chatHandler!(new Request(request, {
@@ -163,7 +166,10 @@ export function createApp(options: GatewayOptions): Hono {
     context.header("Cache-Control", "no-store");
     await next();
   });
-  app.use("/public/*", serveStatic({ root: options.toolRoot }));
+  app.use("/public/*", serveStatic({
+    root: publicRoot,
+    rewriteRequestPath: (path) => path.replace(/^\/public/, ""),
+  }));
   app.use("/legacy/*", serveStatic({
     root: join(options.toolRoot, "_legacy"),
     rewriteRequestPath: (path) => path.replace(/^\/legacy/, ""),

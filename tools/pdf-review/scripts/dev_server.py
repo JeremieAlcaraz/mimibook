@@ -4,22 +4,30 @@ from __future__ import annotations
 
 import argparse
 import http.server
+import os
 import json
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 from pathlib import Path
 from typing import Any
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
-STATUS = TOOL_ROOT / "public" / "build-status.json"
+PUBLIC_ROOT = Path(os.environ.get("PDF_REVIEW_PUBLIC_ROOT", str(TOOL_ROOT / "public"))).expanduser().resolve()
+STATUS = PUBLIC_ROOT / "build-status.json"
 
 
 class DevHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(TOOL_ROOT), **kwargs)
+
+    def translate_path(self, path: str) -> str:
+        parsed = urlsplit(path)
+        if parsed.path.startswith("/public/"):
+            return str(PUBLIC_ROOT / unquote(parsed.path[len("/public/"):]))
+        return super().translate_path(path)
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib API name
         print(f"[{time.strftime('%H:%M:%S')}] {self.address_string()} {format % args}")

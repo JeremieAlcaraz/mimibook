@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
-TOOL_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = Path(__file__).resolve().parents[3]
-CHAPTER_MANIFEST = REPO_ROOT / "book" / "publication" / "chapters.txt"
-OUT = TOOL_ROOT / "public" / "source-map.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from book_context import book_root_from_env, load_registry, public_root, repo_relative
 
 
 def normalize(text: str) -> str:
@@ -40,24 +40,21 @@ def iter_blocks(path: Path):
         yield start, len(lines), "\n".join(block).strip()
 
 
-def chapter_paths() -> list[Path]:
-    paths = [
-        REPO_ROOT / line.strip()
-        for line in CHAPTER_MANIFEST.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
+def chapter_paths(book_root: Path, registry: dict[str, object]) -> list[Path]:
+    chapters = sorted(registry["publication"]["chapters"], key=lambda chapter: chapter["order"])
+    paths = [book_root / Path(chapter["path"]) for chapter in chapters]
     if not paths:
-        raise RuntimeError(f"Chapter manifest is empty: {CHAPTER_MANIFEST}")
+        raise RuntimeError("Book registry contains no chapters")
     missing = [path for path in paths if not path.exists()]
     if missing:
         raise FileNotFoundError("Missing chapter(s): " + ", ".join(str(path) for path in missing))
     return paths
 
 
-def build_source_map() -> dict[str, object]:
+def build_source_map(book_root: Path, registry: dict[str, object]) -> dict[str, object]:
     blocks = []
     global_index = 0
-    for chapter_order, path in enumerate(chapter_paths(), start=1):
+    for chapter_order, path in enumerate(chapter_paths(book_root, registry), start=1):
         file_blocks = list(iter_blocks(path))
         visible_index = 0
         for raw_index, (start, end, text) in enumerate(file_blocks, start=1):
@@ -67,7 +64,7 @@ def build_source_map() -> dict[str, object]:
             global_index += 1
             blocks.append({
                 "id": f"{path.stem}-b{visible_index:04d}",
-                "file": str(path.relative_to(REPO_ROOT)),
+                "file": repo_relative(path),
                 "chapter_order": chapter_order,
                 "block_index": visible_index,
                 "raw_block_index": raw_index,
@@ -77,14 +74,22 @@ def build_source_map() -> dict[str, object]:
                 "text": text,
                 "normalized": normalize(text),
             })
-    return {"version": 3, "repo_root": str(REPO_ROOT), "blocks": blocks}
+    return {"version": 3, "repo_root": str(book_root), "book_id": registry["book"]["id"], "blocks": blocks}
 
 
 def main() -> int:
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    payload = build_source_map()
-    OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {OUT} with {len(payload['blocks'])} blocks")
+    parser = argparse.ArgumentParser(description="Build the source map for one explicit book project.")
+    parser.add_argument("--book-root", type=Path, default=None)
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
+    book_root = book_root_from_env(str(args.book_root) if args.book_root else None)
+    registry = load_registry(book_root)
+    output = args.output or (public_root(registry) / "source-map.json")
+    output = output.expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = build_source_map(book_root, registry)
+    output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Wrote {output} with {len(payload['blocks'])} blocks")
     return 0
 
 

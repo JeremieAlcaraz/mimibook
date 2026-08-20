@@ -71,13 +71,26 @@ export function assertCompletedReviewSession(snapshot: ReviewSessionSnapshot): v
   }
 }
 
-async function sourceContext(repoRoot: string, annotation: ReviewAnnotation): Promise<string> {
+async function sourceContext(repoRoot: string, annotation: ReviewAnnotation, bookRoot = resolve(repoRoot, "book")): Promise<string> {
   const candidate = annotation.target.type === "text"
     ? annotation.target.source
     : annotation.target.sourceCandidates[0] ?? null;
   if (!candidate) return "";
   try {
-    const manuscript = await readFile(resolve(repoRoot, candidate.file), "utf8");
+    let sourcePath = resolve(repoRoot, candidate.file);
+    try {
+      await readFile(sourcePath, "utf8");
+    } catch {
+      if (candidate.file.startsWith("book/") && bookRoot) {
+        sourcePath = resolve(bookRoot, candidate.file.slice("book/".length));
+        try {
+          await readFile(sourcePath, "utf8");
+        } catch {
+          sourcePath = resolve(repoRoot, "books/le-monde-va-vite-pas-nous", candidate.file.slice("book/".length));
+        }
+      }
+    }
+    const manuscript = await readFile(sourcePath, "utf8");
     return manuscript.split(/\r?\n/).slice(candidate.lineStart - 1, candidate.lineEnd).join("\n").trim();
   } catch (error) {
     throw new ReviewExportError(`Canonical source context is unavailable for annotation ${annotation.id}.`, {
@@ -113,6 +126,7 @@ export async function buildLegacyAnnotationBatch(options: {
   snapshot: ReviewSessionSnapshot;
   assets: StoredReviewAsset[];
   repoRoot: string;
+  bookRoot?: string;
   workflowStatuses?: readonly ReviewAnnotation["workflow"]["status"][];
 }): Promise<Record<string, unknown>> {
   const statuses = options.workflowStatuses ?? ["ready"];
@@ -149,7 +163,7 @@ export async function buildLegacyAnnotationBatch(options: {
         score: candidate.score,
         match_type: candidate.matchType,
       },
-      source_context: candidate === null ? null : { text_matched: await sourceContext(options.repoRoot, annotation) },
+      source_context: candidate === null ? null : { text_matched: await sourceContext(options.repoRoot, annotation, options.bookRoot ? resolve(options.bookRoot) : undefined) },
       pdf_context: {
         selected_text: quote,
         page_start: pages[0] ?? null,

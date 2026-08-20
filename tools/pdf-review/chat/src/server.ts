@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { serve } from "@hono/node-server";
@@ -32,15 +32,29 @@ const repoRoot = process.env.PDF_REVIEW_REPO_ROOT
   ? resolve(process.env.PDF_REVIEW_REPO_ROOT)
   : findRepoRoot(dirname(fileURLToPath(import.meta.url)));
 const toolRoot = join(repoRoot, "tools", "pdf-review");
+const bookRoot = resolve(process.env.PDF_REVIEW_BOOK_ROOT ?? join(repoRoot, "books", "le-monde-va-vite-pas-nous"));
+const requestedBookId = process.env.PDF_REVIEW_BOOK_ID ?? basename(bookRoot);
+const bookDescriptor = JSON.parse(readFileSync(join(repoRoot, "build", requestedBookId, "book.registry.json"), "utf8")) as { book: { id: string; title: string } };
+const bookId = bookDescriptor.book.id;
+const publicRoot = process.env.PDF_REVIEW_PUBLIC_ROOT
+  ? resolve(repoRoot, process.env.PDF_REVIEW_PUBLIC_ROOT)
+  : join(toolRoot, "public", bookId);
 const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
   ? Number.parseInt(process.env.PDF_REVIEW_WORKER_TIMEOUT_MS, 10)
   : undefined;
 const chatEnabled = !["0", "false", "off"].includes(
   (process.env.PDF_REVIEW_CHAT_ENABLED ?? "true").trim().toLowerCase(),
 );
-const providers = chatEnabled ? createDefaultPdfReviewProviders(repoRoot) : {};
+const providers = chatEnabled ? createDefaultPdfReviewProviders(repoRoot, bookRoot) : {};
 const chatHandler = chatEnabled
-  ? createPdfReviewChatHandler({ providers, defaultProviderId: process.env.PDF_REVIEW_DEFAULT_PROVIDER ?? "pi-coding-agent", repoRoot })
+  ? createPdfReviewChatHandler({
+      providers,
+      defaultProviderId: process.env.PDF_REVIEW_DEFAULT_PROVIDER ?? "pi-coding-agent",
+      repoRoot,
+      bookRoot,
+      bookTitle: bookDescriptor.book.title,
+      publicRoot,
+    })
   : undefined;
 
 // T14: which front the gateway serves at "/". Defaults to "legacy" here (not
@@ -61,12 +75,13 @@ if (workerTimeoutMs !== undefined && (!Number.isSafeInteger(workerTimeoutMs) || 
 }
 
 await access(join(toolRoot, "_legacy", "index.html"));
+await access(join(bookRoot, "book.yaml"));
 await access(join(repoRoot, "tools", "pdf-review", "scripts", "rebuild_pdf.py"));
 if (webappRoot) await access(join(webappRoot, "index.html"));
 
 const databasePath = process.env.PDF_REVIEW_DATABASE_PATH
   ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
-  : defaultReviewDatabasePath(repoRoot);
+  : defaultReviewDatabasePath(repoRoot, bookId);
 let reviewStore: ReturnType<typeof openReviewStore> | undefined;
 let reviewApi: ReturnType<typeof createReviewHttpApi>;
 try {
@@ -75,7 +90,7 @@ try {
   reviewApi = createReviewHttpApi({
     store: reviewStore,
     service: reviewService,
-    canonical: createReviewCanonicalProvider(repoRoot),
+    canonical: createReviewCanonicalProvider(repoRoot, bookRoot, publicRoot),
     actor: {
       type: "human",
       id: (process.env.PDF_REVIEW_HUMAN_ID ?? "local-reviewer").trim() || "local-reviewer",
@@ -93,6 +108,7 @@ const server = serve(
     fetch: createApp({
       repoRoot,
       toolRoot,
+      publicRoot,
       shutdownSignal: shutdownController.signal,
       ...(workerTimeoutMs === undefined ? {} : { workerTimeoutMs }),
       ...(chatHandler === undefined ? {} : { chatHandler }),

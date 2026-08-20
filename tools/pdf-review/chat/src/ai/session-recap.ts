@@ -13,6 +13,7 @@ function slugify(text: string): string {
 
 export interface SessionRecapInput {
   repoRoot: string;
+  bookRoot?: string;
   request: string;
   editedPaths: readonly string[];
   rebuildResult: string;
@@ -30,7 +31,9 @@ export interface SessionRecapInput {
 export async function writeSessionRecap(input: SessionRecapInput): Promise<string> {
   const now = input.now ?? new Date();
   const dateStamp = now.toISOString().slice(0, 10);
-  const dir = join(input.repoRoot, "book", "editorial", "chat-sessions");
+  const dir = input.bookRoot
+    ? join(input.bookRoot, "editorial", "chat-sessions")
+    : join(input.repoRoot, "book", "editorial", "chat-sessions");
   await mkdir(dir, { recursive: true });
   const fileName = `${dateStamp}-${slugify(input.request)}-${now.getTime()}.md`;
   const filePath = join(dir, fileName);

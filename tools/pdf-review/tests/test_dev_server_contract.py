@@ -43,6 +43,7 @@ class DevServerContractTest(unittest.TestCase):
             TOOL_ROOT=self.tool_root,
             REPO_ROOT=self.repo_root,
             STATUS=self.status,
+            PUBLIC_ROOT=self.public,
         )
         self.globals_patch.start()
         self.server = dev_server.http.server.ThreadingHTTPServer(("127.0.0.1", 0), dev_server.DevHandler)
