@@ -42,5 +42,5 @@ check: install
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + aperçu, édition et export PDF print"
-    @echo "Le preflight complet et l'orchestration du paquet de release restent à implémenter."
+    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + preflight + aperçu, édition et export PDF print"
+    @echo "L'orchestration du paquet de release reste à implémenter (issue #167)."

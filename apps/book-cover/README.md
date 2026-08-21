@@ -110,6 +110,19 @@ Les programmes de polices sont des entrées explicites et sont réellement incor
 
 Voir [`docs/print-export.md`](docs/print-export.md) pour le contrat, les coordonnées, le déterminisme et un exemple Node.
 
+## Preflight de release Lulu
+
+`preflightCoverPdf(project, inspection, generated)` produit un rapport structuré sans écrire de fichier. Il vérifie la fraîcheur de l’intérieur, le profil et sa version, le nombre de pages, le `MediaBox`, le fingerprint associé, les zones sûres, les polices, les images, la résolution minimale d’impression et la lisibilité/sécurité du PDF.
+
+Le rapport sépare `errors` (bloquants) et `warnings` (notamment un nouvel artefact dont la géométrie reste compatible). Il est conçu pour être consommé par l’interface et par les futures commandes de release.
+
+```ts
+import { preflightCoverPdf } from "./src/index";
+
+const report = await preflightCoverPdf(project, inspection, generatedCover);
+if (!report.valid) throw new Error(`Preflight failed: ${report.errors.length} error(s)`);
+```
+
 ## Aperçu interactif
 
 Lancer l'espace de travail autonome depuis ce dossier :
@@ -136,7 +149,7 @@ Cette étape n’inclut pas :
 
 - l'undo/redo avancé et les outils graphiques libres de type Figma ;
 - l'interface de sauvegarde et de sélection d'un projet ;
-- le preflight complet de l'artefact de release ;
+- l'orchestration complète du paquet de release et de son manifeste (issue #167) ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
 
 ## Commandes

@@ -49,6 +49,13 @@ export {
   type LuluCoverTemplateValidationReport,
 } from "./lulu/validateCoverTemplate";
 export {
+  preflightCoverPdf,
+  type CoverPreflightCategory,
+  type CoverPreflightCheck,
+  type CoverPreflightOptions,
+  type CoverPreflightReport,
+} from "./preflight/coverPreflight";
+export {
   COVER_PROJECT_SCHEMA_VERSION,
   CoverProjectError,
   assessCoverProjectFreshness,
