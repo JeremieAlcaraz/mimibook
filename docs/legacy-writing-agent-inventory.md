@@ -12,7 +12,7 @@ original locations.
 | Evolution scripts | `archive/legacy-writing-agent/scripts/agent_context.sh`, `evolve.sh`, `extract_trajectory.py`, `lint_evolve_heredocs.py`, `skill_evolve.sh`, `skill_evolve_report.py` | Runtime orchestration and mutation loop | Archived and not executable from active commands |
 | Disabled workflows | `archive/legacy-writing-agent/.github/workflows/*.yml.disabled` | Historical CI/evolution automation | Archived; intentionally not re-enabled |
 
-The active review skills remain at `agent/skills/editorial-review/`,
+The active review skills live at `.pi/skills/editorial-review/`,
 `evidence-review/`, `review-workflow/`, `voice-revision/`, and `web-research/`.
-T10 may introduce product-owned `.pi/` resources without copying the old daemon
-or autonomous-writing runtime.
+They are product-owned Pi resources and do not include the old daemon or
+autonomous-writing runtime.

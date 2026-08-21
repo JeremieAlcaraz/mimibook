@@ -27,7 +27,10 @@ test("ResourceLoader discovers the product-owned book skill and extension", asyn
   const { loader } = await loadProjectResources();
   const skills = loader.getSkills();
   assert.deepEqual(skills.diagnostics, []);
-  assert.ok(skills.skills.some((skill) => skill.name === "book-workflow"));
+  assert.deepEqual(
+    skills.skills.map((skill) => skill.name).sort(),
+    ["book-workflow", "editorial-review", "evidence-review", "review-workflow", "voice-revision", "web-research"],
+  );
   const extensions = loader.getExtensions();
   assert.deepEqual(extensions.errors, []);
   assert.ok(extensions.extensions.length >= 1);

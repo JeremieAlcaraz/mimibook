@@ -2,7 +2,7 @@
 
 This directory contains versioned resources for book workflows only:
 
-- `skills/` — explicit book-root/book-id operating contract;
+- `skills/` — explicit book-root/book-id operating contract and active review skills;
 - `extensions/` — non-mutating context command and path guard;
 - `tests/` — real Pi `ResourceLoader` and cross-book isolation checks.
 

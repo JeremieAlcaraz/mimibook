@@ -194,7 +194,7 @@ def render_brief(batch: dict[str, Any], source_path: Path) -> str:
         "",
         "This packet was prepared from one explicitly named annotation batch. Do not start research, journal a writing session, or edit files outside the source paths listed below.",
         "",
-        "- Read the active book project's `project/workflows.md` and `agent/skills/review-workflow/SKILL.md` before editing.",
+        "- Read the active book project's `project/workflows.md` and `.pi/skills/review-workflow/SKILL.md` before editing.",
         "- Treat `verify` and `unsupported` annotations as requiring contextual or human verification before any change.",
         "- Apply the smallest useful corrections only to mapped canonical chapters.",
         "- After accepted edits, rebuild with `just pdf` and inspect with `just review`.",
