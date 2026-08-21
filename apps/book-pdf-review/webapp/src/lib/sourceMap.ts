@@ -22,9 +22,18 @@ export interface SourceBlock {
   line_end?: number;
 }
 
+export interface SourceFileAnchor {
+  file: string;
+  chapter_order: number;
+  page_start: number | null;
+  page_end: number | null;
+  navigation_text: string;
+}
+
 export interface SourceMap {
   version: number;
   blocks: SourceBlock[];
+  file_anchors?: SourceFileAnchor[];
 }
 
 /**

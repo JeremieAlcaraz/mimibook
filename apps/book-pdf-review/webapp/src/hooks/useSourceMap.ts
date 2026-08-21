@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import type { SourceBlock } from "../lib/sourceMap";
+import type { SourceBlock, SourceFileAnchor } from "../lib/sourceMap";
 
 export interface UseSourceMapResult {
   blocks: SourceBlock[];
+  fileAnchors: SourceFileAnchor[];
   status: string;
 }
 
@@ -14,6 +15,7 @@ export interface UseSourceMapResult {
  */
 export function useSourceMap(src = "/test-fixtures/source-map.json"): UseSourceMapResult {
   const [blocks, setBlocks] = useState<SourceBlock[]>([]);
+  const [fileAnchors, setFileAnchors] = useState<SourceFileAnchor[]>([]);
   const [status, setStatus] = useState("Loading source map…");
 
   useEffect(() => {
@@ -21,14 +23,16 @@ export function useSourceMap(src = "/test-fixtures/source-map.json"): UseSourceM
     setStatus("Loading source map…");
     fetch(src, { cache: "no-store" })
       .then((r) => r.json())
-      .then((data: { blocks: SourceBlock[] }) => {
+      .then((data: { blocks: SourceBlock[]; file_anchors?: SourceFileAnchor[] }) => {
         if (cancelled) return;
         setBlocks(data.blocks);
+        setFileAnchors(data.file_anchors ?? []);
         setStatus(`${data.blocks.length} source blocks loaded`);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setBlocks([]);
+        setFileAnchors([]);
         setStatus(err instanceof Error ? err.message : "Failed to load source map");
       });
     return () => {
@@ -36,5 +40,5 @@ export function useSourceMap(src = "/test-fixtures/source-map.json"): UseSourceM
     };
   }, [src]);
 
-  return { blocks, status };
+  return { blocks, fileAnchors, status };
 }

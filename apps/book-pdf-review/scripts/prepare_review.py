@@ -16,7 +16,7 @@ from book_context import book_root_from_env, load_registry, public_root
 
 def run_build_blocks(book_root: Path, output: Path) -> str:
     result = subprocess.run(
-        [sys.executable, "apps/book-pdf-review/scripts/build_blocks.py", "--book-root", str(book_root), "--output", str(output)],
+        [sys.executable, "apps/book-pdf-review/scripts/build_blocks.py", "--book-root", str(book_root), "--pdf", str(output_pdf), "--output", str(output)],
         cwd=Path(__file__).resolve().parents[3],
         text=True,
         capture_output=True,

@@ -105,7 +105,7 @@ export default function App() {
   // PDF and source map are one canonical pair. A session nonce avoids a
   // browser reusing either half from an older composition, while pdfRevision
   // refreshes both together after an in-app rebuild.
-  const { blocks: sourceBlocks } = useSourceMap(`/public/source-map.json?revision=${assetRevision}`);
+  const { blocks: sourceBlocks, fileAnchors } = useSourceMap(`/public/source-map.json?revision=${assetRevision}`);
   useEffect(() => {
     let cancelled = false;
     void fetch(`${LAYOUT_PROFILES.work.pdfPath}?revision=${assetRevision}`, { method: "HEAD", cache: "no-store" })
@@ -123,6 +123,11 @@ export default function App() {
     return () => { cancelled = true; };
   }, [assetRevision]);
   const sourceFiles = orderedFiles(sourceBlocks);
+  const pageAnchorByFile = useMemo(() => new Map(
+    fileAnchors
+      .filter((anchor) => anchor.page_start !== null)
+      .map((anchor) => [anchor.file, anchor.page_start as number]),
+  ), [fileAnchors]);
   const firstBlockByFile = useMemo(() => {
     const blocks = new Map<string, string>();
     for (const block of sourceBlocks) {
@@ -427,7 +432,11 @@ export default function App() {
             onClose={() => setIsSourceSidebarOpen(false)}
             files={sourceFiles}
             highlightedFiles={visibleSourceFiles}
-            onSelectFile={(file) => goToText(firstBlockByFile.get(file))}
+            onSelectFile={(file) => {
+              const page = pageAnchorByFile.get(file);
+              if (page) goToPage(page);
+              else goToText(firstBlockByFile.get(file));
+            }}
           />
           <OverlayScrollArea
             element="main"

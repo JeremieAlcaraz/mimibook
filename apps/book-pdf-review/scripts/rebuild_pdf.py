@@ -81,7 +81,16 @@ def rebuild(
         write_status(status_path, "failed", book_id=book_id(registry), step="work-pdf", returncode=work_result.returncode, stderr=work_result.stderr[-4000:])
         raise RuntimeError(f"A4 reader PDF build failed with code {work_result.returncode}:\n{work_result.stderr}")
 
-    map_result = run([sys.executable, "apps/book-pdf-review/scripts/build_blocks.py", "--book-root", str(book_root), "--output", str(root / "source-map.json")])
+    map_result = run([
+        sys.executable,
+        "apps/book-pdf-review/scripts/build_blocks.py",
+        "--book-root",
+        str(book_root),
+        "--pdf",
+        str(output),
+        "--output",
+        str(root / "source-map.json"),
+    ])
     if map_result.returncode != 0:
         write_status(status_path, "failed", book_id=book_id(registry), step="source-map", returncode=map_result.returncode, stderr=map_result.stderr[-4000:])
         raise RuntimeError(f"Source-map rebuild failed with code {map_result.returncode}:\n{map_result.stderr}")
