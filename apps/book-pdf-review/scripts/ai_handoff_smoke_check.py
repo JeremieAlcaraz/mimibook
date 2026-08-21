@@ -11,11 +11,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "apps" / "book-pdf-review" / "scripts" / "prepare_ai_handoff.py"
 FIXTURE = REPO_ROOT / "apps" / "book-pdf-review" / "tests" / "fixtures" / "review-annotations.json"
+BOOK_ROOT = REPO_ROOT / "books" / "le-monde-va-vite-pas-nous"
 
 
-def run(*args: str) -> subprocess.CompletedProcess[str]:
+def run(*args: str, with_book_root: bool = True) -> subprocess.CompletedProcess[str]:
+    context = ["--book-root", str(BOOK_ROOT)] if with_book_root else []
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
+        [sys.executable, str(SCRIPT), *args, *context],
         cwd=REPO_ROOT,
         text=True,
         capture_output=True,
@@ -30,6 +32,11 @@ def main() -> int:
         valid = run(str(FIXTURE), "--output-root", str(output_root))
         if valid.returncode != 0:
             print(valid.stderr, file=sys.stderr)
+            return 1
+
+        implicit = run(str(FIXTURE), "--output-root", str(output_root), with_book_root=False)
+        if implicit.returncode == 0 or "does not exist" not in implicit.stderr:
+            print("Implicit book fallback did not fail clearly", file=sys.stderr)
             return 1
 
         packets = list(output_root.iterdir())
@@ -78,7 +85,7 @@ def main() -> int:
     print("PASS AI handoff smoke")
     print("✓ valid batch produces a grouped brief and normalized JSON")
     print("✓ verify warnings are preserved")
-    print("✓ invalid, missing, and unknown-source batches fail clearly")
+    print("✓ invalid, missing, unknown-source, and implicit-book batches fail clearly")
     return 0
 
 

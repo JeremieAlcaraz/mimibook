@@ -230,13 +230,13 @@ export async function exportLegacyReviewHandoff(options: {
   store: ReviewStore;
   sessionId: string;
   repoRoot: string;
-  bookRoot?: string;
+  bookRoot: string;
   outputPath: string;
   pendingRoot?: string;
   now?: () => string;
 }): Promise<string> {
   const exportedAt = timestampSchema.parse((options.now ?? (() => new Date().toISOString()))());
-  const bookRoot = resolve(options.bookRoot ?? resolve(options.repoRoot, "book"));
+  const bookRoot = resolve(options.bookRoot);
   const pendingRoot = resolve(options.pendingRoot ?? resolve(bookRoot, "editorial", "annotation-batches", "pending"));
   const outputPath = resolve(options.outputPath);
   if (!inside(pendingRoot, outputPath) || !outputPath.endsWith(".json")) {

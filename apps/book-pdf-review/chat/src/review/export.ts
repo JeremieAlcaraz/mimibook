@@ -71,7 +71,7 @@ export function assertCompletedReviewSession(snapshot: ReviewSessionSnapshot): v
   }
 }
 
-async function sourceContext(repoRoot: string, annotation: ReviewAnnotation, bookRoot = resolve(repoRoot, "book")): Promise<string> {
+async function sourceContext(repoRoot: string, annotation: ReviewAnnotation, bookRoot?: string): Promise<string> {
   const candidate = annotation.target.type === "text"
     ? annotation.target.source
     : annotation.target.sourceCandidates[0] ?? null;
@@ -83,11 +83,6 @@ async function sourceContext(repoRoot: string, annotation: ReviewAnnotation, boo
     } catch {
       if (candidate.file.startsWith("book/") && bookRoot) {
         sourcePath = resolve(bookRoot, candidate.file.slice("book/".length));
-        try {
-          await readFile(sourcePath, "utf8");
-        } catch {
-          sourcePath = resolve(repoRoot, "books/le-monde-va-vite-pas-nous", candidate.file.slice("book/".length));
-        }
       }
     }
     const manuscript = await readFile(sourcePath, "utf8");

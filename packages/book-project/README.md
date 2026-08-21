@@ -1,6 +1,6 @@
 # `@book-factory/book-project`
 
-Contrats déclaratifs versionnés d’un livre de la factory. Ce package définit les sources humaines, leur validation stricte et la résolution confinée des chemins. Il ne compile pas encore le registre JSON et ne déplace aucun livre.
+Contrats déclaratifs versionnés d’un livre de la factory. Ce package définit les sources humaines, leur validation stricte, la résolution confinée des chemins et compile un registre JSON déterministe. Il ne déplace aucun livre.
 
 ## Sources canoniques
 
@@ -57,7 +57,7 @@ profiles:
     output: build/review/reader-a4.pdf
 ```
 
-Les IDs de profils sont uniques et `defaultProfile` doit en référencer un. Cette issue ne modifie pas le pipeline Pandoc/Typst : elle ne fait que déclarer ses futures entrées.
+Les IDs de profils sont uniques et `defaultProfile` doit en référencer un. Le pipeline Pandoc/Typst consomme déjà cette déclaration via le registre compilé ; ce package ne produit pas lui-même de PDF.
 
 ## Exemple couverture
 
@@ -165,4 +165,4 @@ just validate tests/fixtures/valid/minimal
 just compile tests/fixtures/valid/minimal /tmp/book-factory/build
 ```
 
-La commande `check` installe les dépendances verrouillées, exécute le typecheck, construit la CLI, puis couvre contrats, évasions de chemin, fingerprints, snapshots, déterminisme, isolation de deux livres et écriture atomique.
+La commande `check` exécute le typecheck, construit la CLI, puis couvre contrats, évasions de chemin, fingerprints, snapshots, déterminisme, isolation de deux livres et écriture atomique. Le lockfile canonique est celui de la racine du workspace (`pnpm-lock.yaml`) ; ne lancez pas d’installation depuis ce sous-dossier.

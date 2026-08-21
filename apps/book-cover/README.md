@@ -16,7 +16,7 @@ Ce dossier contient la fondation documentaire et le premier moteur de domaine du
 - un éditeur contraint de textes et images attachés aux régions ;
 - le profil audité `lulu-pocketbook-paperback`, ses fixtures et ses tests.
 
-L'interface prévisualise et édite la composition ; la génération du PDF print n'est pas encore implémentée.
+L'interface prévisualise et édite la composition ; `generateCoverPdf()` produit déjà le PDF print intégré. Le preflight de release et l’orchestration d’un paquet de release restent à réaliser.
 
 ## Périmètre visé
 
@@ -49,7 +49,7 @@ L’inspecteur fournit l’entrée canonique sans modifier le fichier :
 ```ts
 import { computeCoverGeometry, inspectInteriorPdf } from "./src/index";
 
-const inspection = await inspectInteriorPdf("../../releases/v1/le-monde-va-vite-pas-nous-v1-lecture.pdf");
+const inspection = await inspectInteriorPdf("/chemin/vers/interior.pdf");
 const geometry = computeCoverGeometry("lulu-pocketbook-paperback", inspection.fingerprint.pageCount);
 ```
 
@@ -112,10 +112,16 @@ Voir [`docs/print-export.md`](docs/print-export.md) pour le contrat, les coordon
 
 ## Aperçu interactif
 
-Lancer l'espace de travail :
+Lancer l'espace de travail autonome depuis ce dossier :
 
 ```bash
 just dev
+```
+
+Depuis la racine de la factory, utiliser le contexte explicite :
+
+```bash
+just book-cover-dev tests/fixtures/books/second-book
 ```
 
 L'aperçu SVG utilise directement les points PDF du moteur dans son `viewBox`. Modifier la pagination recalcule le dos, la largeur de planche, les régions et les guides ; le CSS ne contient aucune formule Lulu. Les repères de coupe et zones sûres sont affichables indépendamment et ne font pas partie d'un futur export print.
@@ -138,14 +144,18 @@ Cette étape n’inclut pas :
 Depuis ce dossier :
 
 ```bash
+# Depuis apps/book-cover/
 just
 just dev
 just build
 just check
 just status
+
+# Depuis la racine de la factory
+just book-cover-dev books/le-monde-va-vite-pas-nous
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l’aperçu local. L’export PDF est disponible par l’API TypeScript ; son orchestration CLI et son paquet de release restent réservés à l’issue dédiée.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l’aperçu local. L’export PDF est disponible par l’API TypeScript ; le preflight et le paquet de release restent réservés à l’issue dédiée.
 
 ## Documentation Lulu
 

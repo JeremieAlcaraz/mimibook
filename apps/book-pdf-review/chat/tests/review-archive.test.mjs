@@ -25,6 +25,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const bookRoot = join(repoRoot, "books", "le-monde-va-vite-pas-nous");
 const sessionId = "rev_01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const annotationId = "ann_01ARZ3NDEKTSV4RRFFQ69G5FAW";
 const layoutAnnotationId = "ann_01ARZ3NDEKTSV4RRFFQ69G5FAZ";
@@ -316,6 +317,7 @@ test("exports ready annotations to the unchanged schema v2 Python handoff", asyn
     store,
     sessionId,
     repoRoot,
+    bookRoot,
     outputPath,
     pendingRoot,
     now: () => now,
@@ -333,6 +335,8 @@ test("exports ready annotations to the unchanged schema v2 Python handoff", asyn
       outputPath,
       "--output-root",
       handoffRoot,
+      "--book-root",
+      bookRoot,
     ],
     { cwd: repoRoot, encoding: "utf8" },
   );
@@ -348,6 +352,7 @@ test("exports ready annotations to the unchanged schema v2 Python handoff", asyn
     store,
     sessionId,
     repoRoot,
+    bookRoot,
     outputPath: join(directory, "outside.json"),
     pendingRoot,
     now: () => now,

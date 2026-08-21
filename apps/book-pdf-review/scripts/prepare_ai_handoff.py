@@ -44,17 +44,23 @@ def require_string(value: Any, field: str, *, allow_empty: bool = False) -> str:
     return value
 
 
-def source_is_allowed(source_file: str, allowed_prefix: str = ALLOWED_SOURCE_PREFIX) -> bool:
+def source_is_allowed(source_file: str, allowed_prefixes: tuple[str, ...] = (ALLOWED_SOURCE_PREFIX,)) -> bool:
     path = Path(source_file)
     return (
         not path.is_absolute()
         and ".." not in path.parts
-        and source_file.startswith(allowed_prefix)
+        and any(source_file.startswith(prefix) for prefix in allowed_prefixes)
         and source_file.endswith(".md")
     )
 
 
-def normalize_annotation(annotation: Any, index: int, allowed_prefix: str = ALLOWED_SOURCE_PREFIX, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+def normalize_annotation(
+    annotation: Any,
+    index: int,
+    allowed_prefixes: tuple[str, ...] = (ALLOWED_SOURCE_PREFIX,),
+    repo_root: Path = REPO_ROOT,
+    book_root: Path | None = None,
+) -> dict[str, Any]:
     item = require_object(annotation, f"annotations[{index}]")
     comment = require_string(item.get("comment"), f"annotations[{index}].comment")
     quote = require_string(item.get("quote", ""), f"annotations[{index}].quote", allow_empty=True)
@@ -73,13 +79,13 @@ def normalize_annotation(annotation: Any, index: int, allowed_prefix: str = ALLO
     if source is not None:
         source = require_object(source, f"annotations[{index}].source")
         source_file = require_string(source.get("file"), f"annotations[{index}].source.file")
-        if not source_is_allowed(source_file, allowed_prefix):
+        if not source_is_allowed(source_file, allowed_prefixes):
             raise ValidationError(
                 f"annotations[{index}].source.file must target a canonical manuscript chapter, got {source_file!r}"
             )
         source_path = repo_root / source_file
-        if not source_path.is_file() and source_file.startswith(ALLOWED_SOURCE_PREFIX):
-            source_path = repo_root / "books" / "le-monde-va-vite-pas-nous" / source_file[len("book/"):]
+        if not source_path.is_file() and source_file.startswith(ALLOWED_SOURCE_PREFIX) and book_root is not None:
+            source_path = book_root / source_file[len("book/"):]
         if not source_path.is_file():
             raise ValidationError(f"annotations[{index}].source.file does not exist: {source_file}")
         line_start = source.get("line_start")
@@ -136,8 +142,12 @@ def load_export(path: Path, book_root: Path | None = None) -> dict[str, Any]:
     if payload.get("annotation_count") != len(annotations):
         raise ValidationError("export.annotation_count must match the number of annotations")
 
-    allowed_prefix = (repo_relative(book_root.resolve() / "manuscript" / "chapters") + "/") if book_root else ALLOWED_SOURCE_PREFIX
-    normalized = [normalize_annotation(annotation, index, allowed_prefix, REPO_ROOT) for index, annotation in enumerate(annotations)]
+    selected_prefix = (repo_relative(book_root.resolve() / "manuscript" / "chapters") + "/") if book_root else ALLOWED_SOURCE_PREFIX
+    allowed_prefixes = (selected_prefix, ALLOWED_SOURCE_PREFIX) if book_root else (ALLOWED_SOURCE_PREFIX,)
+    normalized = [
+        normalize_annotation(annotation, index, allowed_prefixes, REPO_ROOT, book_root.resolve() if book_root else None)
+        for index, annotation in enumerate(annotations)
+    ]
     return {
         "schema_version": 1,
         "source_export_schema_version": 2,

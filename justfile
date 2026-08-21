@@ -43,8 +43,16 @@ review-check: check pdf-review-smoke
 # Hono is the validated default; Python remains the explicit rollback path.
 # The Plannotator-style webapp (T14) is the default UI; pdf-review-legacy is
 # the explicit, tested rollback to the vanilla viewer.
+# Convenience entrypoint for the canonical book. For another book, always use
+# `pdf-review-book <book-root>` so the selected context is visible in the command.
 pdf-review:
-	python3 apps/book-pdf-review/scripts/launch.py --build --server hono --ui webapp
+	just pdf-review-book books/le-monde-va-vite-pas-nous
+
+pdf-review-book book_root:
+	python3 apps/book-pdf-review/scripts/launch.py --build --server hono --ui webapp --book-root "{{book_root}}"
+
+pdf-review-clean-runtime book_root:
+	python3 apps/book-pdf-review/scripts/clean_runtime.py --book-root "{{book_root}}"
 
 pdf-review-dev:
 	python3 apps/book-pdf-review/scripts/launch.py --server hono --ui webapp --dev
@@ -56,7 +64,7 @@ pdf-review-python:
 	python3 apps/book-pdf-review/scripts/launch.py --build --server python
 
 pdf-review-hono:
-	python3 apps/book-pdf-review/scripts/launch.py --build --server hono --ui webapp
+	just pdf-review
 
 pdf-review-build:
 	python3 apps/book-pdf-review/scripts/rebuild_pdf.py
@@ -98,14 +106,14 @@ pdf-review-webapp-check:
 pdf-review-webapp-dev:
 	pnpm --dir apps/book-pdf-review/webapp dev
 
-pdf-review-handoff batch book_root="books/le-monde-va-vite-pas-nous":
+pdf-review-handoff batch book_root:
 	python3 apps/book-pdf-review/scripts/prepare_ai_handoff.py {{batch}} --book-root "{{book_root}}"
 
-pdf-review-export-session-handoff session output book_root="books/le-monde-va-vite-pas-nous":
+pdf-review-export-session-handoff session output book_root:
 	pnpm --dir apps/book-pdf-review/chat build:server
 	PDF_REVIEW_BOOK_ROOT="{{book_root}}" node apps/book-pdf-review/chat/scripts/export-review-handoff.mjs {{session}} {{output}}
 
-pdf-review-archive-session session slug book_root="books/le-monde-va-vite-pas-nous":
+pdf-review-archive-session session slug book_root:
 	pnpm --dir apps/book-pdf-review/chat build:server
 	PDF_REVIEW_BOOK_ROOT="{{book_root}}" node apps/book-pdf-review/chat/scripts/archive-review-session.mjs {{session}} --slug {{slug}}
 

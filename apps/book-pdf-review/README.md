@@ -4,14 +4,17 @@ Integrated PDF review tool for `book-factory`. It renders the reader PDF with PD
 
 This tool was imported from `pdf-review-poc` with history preserved under `apps/book-pdf-review/`.
 
-It is the viewer in the active review workflow. See [`books/le-monde-va-vite-pas-nous/project/workflows.md`](../../books/le-monde-va-vite-pas-nous/project/workflows.md) for the phase contract, annotation-batch lifecycle, and the scope of AI-assisted corrections.
+It is the viewer in the active review workflow. Read the selected book's `project/workflows.md` for its phase contract, annotation-batch lifecycle, and the scope of AI-assisted corrections.
 
 ## Quick start
 
 From the repository root:
 
 ```bash
-just pdf-review
+just pdf-review  # documented convenience shortcut for the canonical book
+
+# Explicit context for every other book
+just pdf-review-book tests/fixtures/books/second-book
 ```
 
 Hono is the validated default. The equivalent explicit command is `just pdf-review-hono`. This supported path builds the canonical reader PDF and source map, installs the isolated pnpm workspaces on first use, builds the webapp, browser client, and Hono server, waits for `GET /__health`, and only then opens the webapp at `/`. `Ctrl-C` or `SIGTERM` stops the complete process tree.
@@ -52,6 +55,14 @@ Generated files live under `apps/book-pdf-review/public/<book-id>/` and are igno
 - `work.pdf` — A4 reading and annotation composition
 - `source-map.json`
 - `build-status.json`
+
+SQLite state lives under `apps/book-pdf-review/data/<book-id>/` and generated
+handoffs under `apps/book-pdf-review/out/ai-handoff/<book-id>/`. Remove only one
+selected book's ignored runtime state with:
+
+```bash
+just pdf-review-clean-runtime <book-root>
+```
 
 The alternating wide margin visible in `book.pdf` is the intentional binding gutter of the mirrored Pocket composition, not viewer padding. Its dimensions, odd/even behavior, and official Lulu evidence are owned by [`books/le-monde-va-vite-pas-nous/publication/lulu-pocket-interior.md`](../../books/le-monde-va-vite-pas-nous/publication/lulu-pocket-interior.md).
 
@@ -142,7 +153,7 @@ The viewer only exports evidence; it never invokes an LLM or edits the manuscrip
 
 ```bash
 # First place the exported JSON in the review inbox.
-just pdf-review-handoff books/le-monde-va-vite-pas-nous/editorial/annotation-batches/pending/2026-07-13-rythme-ch4.json
+just pdf-review-handoff <batch.json> <book-root>
 ```
 
 The command validates the schema and source paths, then writes an ignored packet under `apps/book-pdf-review/out/ai-handoff/<book-id>/<timestamp>/`:
@@ -157,13 +168,14 @@ Review Core sessions can generate the same schema v2 inbox format without changi
 ```bash
 just pdf-review-export-session-handoff \
   <session-id> \
-  books/le-monde-va-vite-pas-nous/editorial/annotation-batches/pending/<name>.json
+  <pending-json-path> \
+  <book-root>
 ```
 
 When every annotation is `human_verified` or `dismissed`, archive the complete session explicitly:
 
 ```bash
-just pdf-review-archive-session <session-id> <slug>
+just pdf-review-archive-session <session-id> <slug> <book-root>
 ```
 
 The durable JSON, Markdown report, and bounded WebP assets are written under `books/le-monde-va-vite-pas-nous/editorial/review-sessions/`. SQLite remains operational state. See [`docs/review-core-archive.md`](docs/review-core-archive.md).

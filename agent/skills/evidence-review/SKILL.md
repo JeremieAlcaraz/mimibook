@@ -84,6 +84,6 @@ Downgrade confidence or narrow wording when:
 
 ## Output placement
 
-Add the review under the relevant source note in `book/research/notes/`, not in the manuscript chapter itself.
+Add the review under the relevant source note in `<book-root>/research/notes/`, not in the manuscript chapter itself.
 
 Keep the review short enough to be useful while drafting: one source review should usually fit in 10-14 bullets.
