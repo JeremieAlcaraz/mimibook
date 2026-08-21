@@ -1,6 +1,8 @@
 # `@book-factory/book-project`
 
-Contrats déclaratifs versionnés d’un livre de la factory. Ce package définit les sources humaines, leur validation stricte, la résolution confinée des chemins et compile un registre JSON déterministe. Il ne déplace aucun livre.
+Package interne partagé de contrats et de compilation des projets de livres. Il expose une bibliothèque TypeScript et une CLI : il définit les sources humaines, leur validation stricte, la résolution confinée des chemins et la compilation d’un registre JSON déterministe. Il n’est pas publié comme package externe et ne déplace aucun livre.
+
+Il vit sous `packages/` parce que son rôle est de fournir le même contrat aux applications et pipelines présents ou futurs de la factory. La CLI est une interface pratique au-dessus de cette bibliothèque ; ce n’est pas un runtime applicatif autonome.
 
 ## Sources canoniques
 
