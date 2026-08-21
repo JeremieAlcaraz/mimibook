@@ -31,8 +31,18 @@ def count_words(text: str) -> int:
     return len(WORD_RE.findall(text))
 
 
+def manuscript_root(book_root: Path) -> Path:
+    """Resolve the declared manuscript root without adding a YAML dependency."""
+    book_yaml = book_root / "book.yaml"
+    declared = re.search(r"^\s+manuscriptRoot:\s*([^#\s]+)", book_yaml.read_text(encoding="utf-8"), re.MULTILINE)
+    relative_root = declared.group(1) if declared else "manuscript/chapters"
+    root = (book_root / relative_root).resolve()
+    chapters = root / "chapters"
+    return chapters if chapters.is_dir() else root
+
+
 def chapter_counts(book_root: Path) -> list[tuple[Path, int]]:
-    chapter_dir = book_root / "manuscript" / "chapters"
+    chapter_dir = manuscript_root(book_root)
     return [
         (path, count_words(manuscript_body(path.read_text(encoding="utf-8"))))
         for path in sorted(chapter_dir.glob("*.md"))
