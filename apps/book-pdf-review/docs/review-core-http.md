@@ -27,7 +27,7 @@ Creating a session accepts only a title and viewer-observed page count. The serv
 - current full Git commit;
 - source-map version and SHA-256.
 
-Annotation payloads send source block IDs, score, and match type. The server loads `public/source-map.json`, verifies each block remains within `book/manuscript/chapters/`, validates line bounds against the canonical Markdown file, and reconstructs file/line candidates. Browser-provided paths are not part of the request schema.
+Annotation payloads send source block IDs, score, and match type. The server loads the selected book's namespaced `public/source-map.json`, verifies each block remains within the logical manuscript namespace `book/manuscript/chapters/`, validates line bounds against that book's canonical Markdown file, and reconstructs file/line candidates. The `book/...` prefix is a stable Review Core source-map namespace; it does not mean the repository still has a root `book/` directory. Browser-provided paths are not part of the request schema.
 
 ## Response envelope
 

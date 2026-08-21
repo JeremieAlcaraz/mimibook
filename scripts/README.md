@@ -9,6 +9,7 @@ The metrics serve reader experience, not formatting compliance. Use the output t
 ### Useful commands
 
 ```bash
+# Defaults to the canonical book; pass explicit chapter files for another book.
 python3 scripts/audit_paragraph_rhythm.py
 python3 scripts/audit_paragraph_rhythm.py books/le-monde-va-vite-pas-nous/manuscript/chapters/05-retrouver-du-silence.md
 python3 scripts/audit_paragraph_rhythm.py --line-width 90 <book-root>/manuscript/chapters/*.md

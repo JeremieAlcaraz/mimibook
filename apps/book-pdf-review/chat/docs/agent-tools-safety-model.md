@@ -13,11 +13,10 @@ PR #60): adapter id `"pdf-review-read-only"`, `tools: {}`, a system prompt
 that explicitly told the model it had no write/rebuild capability. See
 `docs/agent-tools-baseline.md` for the exact frozen snapshot of that
 contract. This epic replaces it with real edit + rebuild tools, while
-keeping every constraint the project's active review-phase governance
-already requires (`book/project/workflows.md`'s "Phase active : review"
-section — not modified by this epic, only implemented from a second
-surface: the embedded chat, alongside the terminal-session path that
-already worked).
+keeping every constraint the selected book's active review-phase governance
+already requires (`<book-root>/project/workflows.md`, "Phase active : review"
+— implemented here from a second surface: the embedded chat, alongside the
+terminal-session path that already worked).
 
 ## The five tools (`src/ai/tools.ts`)
 
@@ -32,8 +31,13 @@ already worked).
 **Allowlist**, enforced in code, checked on the *resolved* absolute path
 (never the raw input string, so a traversal attempt is caught after
 normalization):
-- `book/manuscript/chapters/*.md`
-- `book/publication/reader.typ`
+- `<book-root>/manuscript/chapters/*.md`
+- `<book-root>/publication/reader.typ`
+
+Review Core may expose these files through the stable logical `book/...`
+namespace in source maps and legacy fixture payloads. That namespace is not a
+filesystem fallback: when `bookRoot` is selected, resolution stays inside that
+book.
 
 `edit_file` fails loudly — never guesses — if `oldString` is missing or
 found more than once in the target file; it never rewrites a whole file.

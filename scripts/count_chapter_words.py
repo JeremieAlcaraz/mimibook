@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Count manuscript words in canonical Book Sprout chapter files.
 
-The count is intended for `book/project/progress.md`, not for source/research audit.
+The count is intended for `<book-root>/project/progress.md`, not for source/research audit.
 It excludes per-file drafting metadata, `## Intention` planning notes, and
 `Open Citations` sections so totals reflect manuscript prose rather than
 operational scaffolding.
@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTER_DIR = ROOT / "book" / "manuscript" / "chapters"
+DEFAULT_BOOK_ROOT = ROOT / "books" / "le-monde-va-vite-pas-nous"
 WORD_RE = re.compile(r"\b[\wÀ-ÖØ-öø-ÿ’'-]+\b", re.UNICODE)
 
 
@@ -31,10 +31,11 @@ def count_words(text: str) -> int:
     return len(WORD_RE.findall(text))
 
 
-def chapter_counts() -> list[tuple[Path, int]]:
+def chapter_counts(book_root: Path) -> list[tuple[Path, int]]:
+    chapter_dir = book_root / "manuscript" / "chapters"
     return [
         (path, count_words(manuscript_body(path.read_text(encoding="utf-8"))))
-        for path in sorted(CHAPTER_DIR.glob("*.md"))
+        for path in sorted(chapter_dir.glob("*.md"))
     ]
 
 
@@ -45,9 +46,16 @@ def main() -> None:
         action="store_true",
         help="print rows suitable for copying into a markdown table",
     )
+    parser.add_argument(
+        "--book-root",
+        type=Path,
+        default=DEFAULT_BOOK_ROOT,
+        help="book project root (defaults to the canonical book)",
+    )
     args = parser.parse_args()
+    book_root = args.book_root.expanduser().resolve()
 
-    counts = chapter_counts()
+    counts = chapter_counts(book_root)
     total = sum(count for _, count in counts)
 
     if args.markdown:

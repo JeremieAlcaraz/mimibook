@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-DEFAULT_CHAPTER_GLOB = "book/manuscript/chapters/*.md"
+DEFAULT_CHAPTER_GLOB = "books/le-monde-va-vite-pas-nous/manuscript/chapters/*.md"
 DEFAULT_LINE_WIDTH = 86
 
 WORD_RE = re.compile(r"\b[\wÀ-ÿ'’\-]+\b")
