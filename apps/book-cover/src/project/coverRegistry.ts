@@ -1,3 +1,4 @@
+import { isbnBarcodeFrame } from "../domain/layoutProfile";
 import type { InteriorPdfFingerprint } from "../io/inspectInteriorPdf";
 import {
   createCoverProject,
@@ -51,7 +52,10 @@ export interface DeclarativeCoverComposition {
   readonly blocks: readonly (
     | Readonly<{ id: string; type: "text"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; text: string }>
     | Readonly<{ id: string; type: "richText"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; runs: readonly CoverTextRun[] }>
-    | Readonly<{ id: string; type: "reservedArea"; name: string; role: string; frame: NormalizedFrame }>
+    | Readonly<
+      | { id: string; type: "reservedArea"; name: string; role: string; frame: NormalizedFrame }
+      | { id: string; type: "reservedArea"; name: string; role: "printer-barcode"; preset: "isbn-barcode"; placement: "bottom-center" }
+    >
   )[];
 }
 
@@ -211,13 +215,14 @@ export async function loadCoverWorkspace(
   });
   const project = editorState ?? {
     ...emptyProject,
-    content: declarativeContent(panels),
+    content: declarativeContent(panels, emptyProject.profile.id),
   };
   return { panels, editorState, assets, project: { ...project, assets } };
 }
 
 function declarativeContent(
   panels: Readonly<Record<DeclarativeCoverPanelId, LoadedDeclarativeCoverPanel>>,
+  profileId: string,
 ): LatestCoverProject["content"] {
   const content: Record<CoverRegionId, CoverElement[]> = {
     backCover: [],
@@ -252,7 +257,7 @@ function declarativeContent(
           type: "reservedArea",
           name: block.name,
           role: block.role,
-          frame: block.frame,
+          frame: "frame" in block ? block.frame : isbnBarcodeFrame(profileId),
           rotationDegrees: 0,
           opacity: 1,
         });

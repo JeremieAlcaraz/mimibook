@@ -83,6 +83,7 @@ export function parseCoverComposition(
     });
   }
   for (const block of composition.blocks) {
+    if (!("frame" in block)) continue;
     if (block.frame.x + block.frame.width > 1 + Number.EPSILON) {
       throw new BookProjectError("SCHEMA_VALIDATION", `${sourceName} block ${block.id} exceeds the trim width`, {
         source: sourceName,

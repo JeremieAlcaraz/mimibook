@@ -1,3 +1,5 @@
+import type { NormalizedFrame } from "../project/coverElements";
+
 export const LULU_POCKETBOOK_PAPERBACK_PROFILE_ID = "lulu-pocketbook-paperback" as const;
 
 export type LayoutProfileId = typeof LULU_POCKETBOOK_PAPERBACK_PROFILE_ID;
@@ -19,6 +21,12 @@ export interface LayoutProfile {
   readonly spineTextInsetIn: number;
   readonly spinePageDivisor: number;
   readonly spineBaseIn: number;
+  readonly isbnBarcode: Readonly<{
+    readonly source: string;
+    readonly widthIn: number;
+    readonly heightIn: number;
+    readonly edgeInsetIn: number;
+  }>;
 }
 
 export const LULU_POCKETBOOK_PAPERBACK_PROFILE: LayoutProfile = Object.freeze({
@@ -36,7 +44,29 @@ export const LULU_POCKETBOOK_PAPERBACK_PROFILE: LayoutProfile = Object.freeze({
   spineTextInsetIn: 0.125,
   spinePageDivisor: 444,
   spineBaseIn: 0.06,
+  isbnBarcode: Object.freeze({
+    source: "https://help.lulu.com/en/support/solutions/articles/64000255462",
+    widthIn: 2,
+    heightIn: 1.2,
+    edgeInsetIn: 0.25,
+  }),
 });
+
+export function isbnBarcodeFrame(profileId: string): NormalizedFrame {
+  const profile = getLayoutProfile(profileId);
+  const width = profile.isbnBarcode.widthIn / profile.trimWidthIn;
+  const height = profile.isbnBarcode.heightIn / profile.coverTrimHeightIn;
+  const bottomInset = profile.isbnBarcode.edgeInsetIn / profile.coverTrimHeightIn;
+  if (width > 1 || height + bottomInset > 1) {
+    throw new RangeError(`ISBN barcode requirements do not fit cover profile: ${profileId}`);
+  }
+  return {
+    x: (1 - width) / 2,
+    y: 1 - bottomInset - height,
+    width,
+    height,
+  };
+}
 
 export function getLayoutProfile(profileId: string): LayoutProfile {
   if (profileId === LULU_POCKETBOOK_PAPERBACK_PROFILE_ID) {

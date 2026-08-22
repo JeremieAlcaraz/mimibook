@@ -82,7 +82,7 @@ panels:
     assets: [portrait]
 ```
 
-Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown et leur `composition` restent facultatifs. Une composition YAML peut déclarer séparément une image `background`, des blocs sémantiques typographiés et des zones réservées, avec des frames normalisés relatifs à la `TrimBox`. `insideFront` et `insideBack` sont entièrement facultatives afin de ne pas imposer une couverture cinq faces à un paperback.
+Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown et leur `composition` restent facultatifs. Une composition YAML peut déclarer séparément une image `background`, des blocs sémantiques typographiés et des zones réservées. Les zones ordinaires utilisent des frames normalisées relatives à la `TrimBox` ; la réserve `printer-barcode` peut utiliser le preset `isbn-barcode` afin que l’application calcule sa frame depuis les dimensions physiques du profil d’impression. `insideFront` et `insideBack` sont entièrement facultatives afin de ne pas imposer une couverture cinq faces à un paperback.
 
 ## Trois couches à ne pas confondre
 

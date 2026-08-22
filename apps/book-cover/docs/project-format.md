@@ -153,7 +153,20 @@ Une composition déclarative utilise des frames normalisés relatifs à la `Trim
 - une clé `background` distincte, référencée par `assetId`, avec `reference: bleedBox`, `focalPoint`, `fit`, `opacity` et texte alternatif ;
 - des blocs `text` ou `richText` munis d’un `role` éditorial stable ;
 - une typographie reproductible (`fontFamily`, graisse, style, points, interligne, interlettrage, couleur et alignement) ;
-- des `reservedArea`, par exemple pour le code-barres Lulu.
+- des `reservedArea`, manuelles avec une `frame` ou pilotées par un preset physique.
+
+Pour un ISBN destiné à la distribution Lulu, la source déclare uniquement l’intention et l’ancrage :
+
+```yaml
+- id: back-barcode-reserve
+  type: reservedArea
+  name: Réserve code-barres Lulu
+  role: printer-barcode
+  preset: isbn-barcode
+  placement: bottom-center
+```
+
+Le profil d’impression convertit automatiquement les exigences physiques `2 × 1.2 in`, avec `0.25 in` depuis le bord inférieur, en frame normalisée. Une future taille de livre reçoit donc la même réserve physique sans recopier de pourcentages propres au format Pocketbook. Une frame manuelle reste disponible pour les réserves non normalisées, mais elle est mutuellement exclusive avec le preset.
 
 Le fond avec `reference: bleedBox` est le seul élément étendu automatiquement au-delà du trim vers les bords extérieurs de la planche. Le parseur migre encore l’ancien `bleed: true` vers cette forme canonique avec un point focal centré, sans conserver deux vérités. Les textes restent contrôlés par la zone sûre. La `MediaBox`, la taille physique et les conversions en points ou millimètres sont toujours dérivées du profil et de la pagination ; elles ne sont pas persistées dans le YAML.
 

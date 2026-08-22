@@ -75,10 +75,13 @@ interface DeclarativeBlockBaseV1 {
   readonly id: string;
   readonly name: string;
   readonly role: string;
+}
+
+interface DeclarativeFramedBlockV1 extends DeclarativeBlockBaseV1 {
   readonly frame: NormalizedCoverFrameV1;
 }
 
-export interface DeclarativeTextBlockV1 extends DeclarativeBlockBaseV1 {
+export interface DeclarativeTextBlockV1 extends DeclarativeFramedBlockV1 {
   readonly type: "text";
   readonly typography: DeclarativeTypographyV1;
   readonly text: string;
@@ -90,15 +93,20 @@ export interface DeclarativeRichTextRunV1 {
   readonly fontStyle?: DeclarativeFontStyleV1;
 }
 
-export interface DeclarativeRichTextBlockV1 extends DeclarativeBlockBaseV1 {
+export interface DeclarativeRichTextBlockV1 extends DeclarativeFramedBlockV1 {
   readonly type: "richText";
   readonly typography: DeclarativeTypographyV1;
   readonly runs: readonly DeclarativeRichTextRunV1[];
 }
 
-export interface DeclarativeReservedAreaV1 extends DeclarativeBlockBaseV1 {
-  readonly type: "reservedArea";
-}
+export type DeclarativeReservedAreaV1 =
+  | (DeclarativeFramedBlockV1 & Readonly<{ readonly type: "reservedArea" }>)
+  | (DeclarativeBlockBaseV1 & Readonly<{
+    readonly type: "reservedArea";
+    readonly role: "printer-barcode";
+    readonly preset: "isbn-barcode";
+    readonly placement: "bottom-center";
+  }>);
 
 export interface DeclarativePanelBackgroundV1 {
   readonly id: string;

@@ -157,14 +157,35 @@
     "reservedArea": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "name", "role", "frame"],
+      "required": ["id", "type", "name", "role"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "type": { "const": "reservedArea" },
         "name": { "type": "string", "minLength": 1 },
         "role": { "$ref": "#/$defs/id" },
-        "frame": { "$ref": "#/$defs/frame" }
-      }
+        "frame": { "$ref": "#/$defs/frame" },
+        "preset": { "const": "isbn-barcode" },
+        "placement": { "const": "bottom-center" }
+      },
+      "oneOf": [
+        {
+          "required": ["frame"],
+          "properties": {
+            "frame": { "$ref": "#/$defs/frame" },
+            "preset": false,
+            "placement": false
+          }
+        },
+        {
+          "required": ["preset", "placement"],
+          "properties": {
+            "role": { "const": "printer-barcode" },
+            "frame": false,
+            "preset": { "const": "isbn-barcode" },
+            "placement": { "const": "bottom-center" }
+          }
+        }
+      ]
     }
   }
 }

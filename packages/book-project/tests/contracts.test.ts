@@ -78,7 +78,8 @@ blocks:
     type: reservedArea
     name: Code-barres
     role: printer-barcode
-    frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 }
+    preset: isbn-barcode
+    placement: bottom-center
 `;
     const composition = parseCoverComposition(source, "cover/back.yaml");
     expect(composition.background).toMatchObject({
@@ -87,12 +88,17 @@ blocks:
       focalPoint: { x: 0.5, y: 0.5 },
     });
     expect(composition.blocks.map(({ role }) => role)).toEqual(["hook", "printer-barcode"]);
+    expect(composition.blocks[1]).toMatchObject({ preset: "isbn-barcode", placement: "bottom-center" });
     const legacy = source
       .replace("  reference: bleedBox\n  focalPoint: { x: 0.5, y: 0.5 }\n", "  bleed: true\n");
     expect(parseCoverComposition(legacy, "cover/legacy-back.yaml").background).toEqual(composition.background);
     expect(() => parseCoverComposition(source.replace("x: 0.5, y: 0.5", "x: 1.2, y: 0.5"), "cover/back.yaml"))
       .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
     expect(() => parseCoverComposition(source.replace("width: 0.6", "width: 0.9"), "cover/back.yaml"))
+      .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
+    expect(() => parseCoverComposition(source.replace("role: printer-barcode", "role: decorative-reserve"), "cover/back.yaml"))
+      .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
+    expect(() => parseCoverComposition(source.replace("    preset: isbn-barcode", "    frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 }\n    preset: isbn-barcode"), "cover/back.yaml"))
       .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
   });
 

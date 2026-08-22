@@ -23,6 +23,7 @@ Ce relevé couvre uniquement les premières exigences nécessaires au cadrage. I
 - Le fond perdu indiqué est de 0,125 pouce.
 - Lulu demande une marge de sécurité de 0,5 pouce pour le contenu.
 - Le fichier final ne contient pas de traits de coupe, de fond perdu ou de marge.
+- Pour la distribution, l’ISBN/EAN est noir sur fond blanc, mesure `2 × 1.2 pouces` (`50.8 × 30.5 mm`) et reste à au moins `0.25 pouce` (`6 mm`) du bord coupé ([Mandatory Print Book Distribution Requirements](https://help.lulu.com/en/support/solutions/articles/64000255462), vérifié le 22 août 2026).
 - Le PDF n’utilise aucune protection par mot de passe ou autre sécurité de fichier.
 - Lulu fournit, dans son parcours de création, un gabarit personnalisé selon le papier, la reliure, le format et le nombre de pages.
 - Le gabarit téléchargé depuis le calculateur est la référence finale de MediaBox pour le profil produit exact ; son acquisition reste manuelle car aucune API publique stable de génération n'est documentée.
