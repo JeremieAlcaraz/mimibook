@@ -23,9 +23,17 @@ export interface LayoutProfile {
   readonly spineBaseIn: number;
   readonly isbnBarcode: Readonly<{
     readonly source: string;
-    readonly widthIn: number;
-    readonly heightIn: number;
-    readonly edgeInsetIn: number;
+    readonly symbol: Readonly<{
+      readonly widthIn: number;
+      readonly heightIn: number;
+      readonly minimumTrimEdgeInsetIn: number;
+    }>;
+    readonly clearance: Readonly<{
+      readonly widthIn: number;
+      readonly heightIn: number;
+      readonly spineInsetFromTrimIn: number;
+      readonly bottomInsetFromBleedEdgeIn: number;
+    }>;
   }>;
 }
 
@@ -46,25 +54,34 @@ export const LULU_POCKETBOOK_PAPERBACK_PROFILE: LayoutProfile = Object.freeze({
   spineBaseIn: 0.06,
   isbnBarcode: Object.freeze({
     source: "https://help.lulu.com/en/support/solutions/articles/64000255462",
-    widthIn: 2,
-    heightIn: 1.2,
-    edgeInsetIn: 0.25,
+    symbol: Object.freeze({
+      widthIn: 2,
+      heightIn: 1.2,
+      minimumTrimEdgeInsetIn: 0.25,
+    }),
+    clearance: Object.freeze({
+      widthIn: 3.622,
+      heightIn: 1.26,
+      spineInsetFromTrimIn: 0.5,
+      bottomInsetFromBleedEdgeIn: 0.5,
+    }),
   }),
 });
 
-export function isbnBarcodeFrame(profileId: string): NormalizedFrame {
+export function isbnBarcodeClearanceFrame(profileId: string): NormalizedFrame {
   const profile = getLayoutProfile(profileId);
-  const width = profile.isbnBarcode.widthIn / profile.trimWidthIn;
-  const height = profile.isbnBarcode.heightIn / profile.coverTrimHeightIn;
-  const bottomInset = profile.isbnBarcode.edgeInsetIn / profile.coverTrimHeightIn;
-  if (width > 1 || height + bottomInset > 1) {
-    throw new RangeError(`ISBN barcode requirements do not fit cover profile: ${profileId}`);
+  const clearance = profile.isbnBarcode.clearance;
+  const bottomInsetFromTrim = clearance.bottomInsetFromBleedEdgeIn - profile.bleedIn;
+  const xIn = profile.trimWidthIn - clearance.spineInsetFromTrimIn - clearance.widthIn;
+  const yIn = profile.coverTrimHeightIn - bottomInsetFromTrim - clearance.heightIn;
+  if (xIn < 0 || yIn < 0 || bottomInsetFromTrim < 0) {
+    throw new RangeError(`ISBN barcode clearance does not fit cover profile: ${profileId}`);
   }
   return {
-    x: (1 - width) / 2,
-    y: 1 - bottomInset - height,
-    width,
-    height,
+    x: xIn / profile.trimWidthIn,
+    y: yIn / profile.coverTrimHeightIn,
+    width: clearance.widthIn / profile.trimWidthIn,
+    height: clearance.heightIn / profile.coverTrimHeightIn,
   };
 }
 

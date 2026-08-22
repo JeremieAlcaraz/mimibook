@@ -33,6 +33,13 @@
       "bleed": 0.125,
       "safetyMargin": 0.5
     },
+    "barcode": {
+      "symbolInches": { "width": 2, "height": 1.2, "minimumTrimEdgeInset": 0.25 },
+      "clearanceInches": { "width": 3.622, "height": 1.26 },
+      "clearanceMillimeters": { "width": 92, "height": 32 },
+      "bottomInsetFromBleedEdgeInches": 0.5,
+      "spineInsetFromTrimInches": 0.5
+    },
     "nominalGuidesPoints": {
       "pdfLeft": 0,
       "backTrimLeft": 9,

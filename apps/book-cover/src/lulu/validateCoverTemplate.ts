@@ -1,4 +1,5 @@
 import { computeCoverGeometry } from "../domain/coverGeometry";
+import { getLayoutProfile, isbnBarcodeClearanceFrame } from "../domain/layoutProfile";
 import { inspectInteriorPdf } from "../io/inspectInteriorPdf";
 import type { LuluCoverTemplateReference } from "./coverTemplateReference";
 
@@ -64,6 +65,8 @@ export async function validateLuluCoverTemplate(
 ): Promise<LuluCoverTemplateValidationReport> {
   const inspection = await inspectInteriorPdf(templatePath);
   const geometry = computeCoverGeometry(reference.profile, reference.interiorPageCount);
+  const profile = getLayoutProfile(reference.profile);
+  const barcodeFrame = isbnBarcodeClearanceFrame(reference.profile);
   const firstPage = inspection.pages[0]!;
   const mediaTolerance = reference.tolerances.mediaBoxPoints;
   const guideTolerance = reference.tolerances.guidePoints;
@@ -159,6 +162,63 @@ export async function validateLuluCoverTemplate(
       category: "geometry",
       expected: observed.displayedInches.safetyMargin,
       actual: geometry.safeAreas.backCover.x.inches - geometry.regions.backCover.x.inches,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.symbolWidth",
+      category: "geometry",
+      expected: observed.barcode.symbolInches.width,
+      actual: profile.isbnBarcode.symbol.widthIn,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.symbolHeight",
+      category: "geometry",
+      expected: observed.barcode.symbolInches.height,
+      actual: profile.isbnBarcode.symbol.heightIn,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.minimumTrimEdgeInset",
+      category: "geometry",
+      expected: observed.barcode.symbolInches.minimumTrimEdgeInset,
+      actual: profile.isbnBarcode.symbol.minimumTrimEdgeInsetIn,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.clearanceWidth",
+      category: "geometry",
+      expected: observed.barcode.clearanceInches.width,
+      actual: barcodeFrame.width * geometry.regions.backCover.width.inches,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.clearanceHeight",
+      category: "geometry",
+      expected: observed.barcode.clearanceInches.height,
+      actual: barcodeFrame.height * geometry.regions.backCover.height.inches,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.bottomInsetFromBleedEdge",
+      category: "geometry",
+      expected: observed.barcode.bottomInsetFromBleedEdgeInches,
+      actual: (1 - barcodeFrame.y - barcodeFrame.height) * geometry.regions.backCover.height.inches
+        + geometry.bleed.bottom.inches,
+      tolerance: displayTolerance,
+      unit: "inches",
+    }),
+    numericCheck({
+      id: "geometry.barcode.spineInsetFromTrim",
+      category: "geometry",
+      expected: observed.barcode.spineInsetFromTrimInches,
+      actual: (1 - barcodeFrame.x - barcodeFrame.width) * geometry.regions.backCover.width.inches,
       tolerance: displayTolerance,
       unit: "inches",
     }),

@@ -1,4 +1,4 @@
-import { isbnBarcodeFrame } from "../domain/layoutProfile";
+import { isbnBarcodeClearanceFrame } from "../domain/layoutProfile";
 import type { InteriorPdfFingerprint } from "../io/inspectInteriorPdf";
 import {
   createCoverProject,
@@ -54,7 +54,7 @@ export interface DeclarativeCoverComposition {
     | Readonly<{ id: string; type: "richText"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; runs: readonly CoverTextRun[] }>
     | Readonly<
       | { id: string; type: "reservedArea"; name: string; role: string; frame: NormalizedFrame }
-      | { id: string; type: "reservedArea"; name: string; role: "printer-barcode"; preset: "isbn-barcode"; placement: "bottom-center" }
+      | { id: string; type: "reservedArea"; name: string; role: "printer-barcode"; preset: "isbn-barcode"; placement: "bottom-back" }
     >
   )[];
 }
@@ -220,6 +220,15 @@ export async function loadCoverWorkspace(
   return { panels, editorState, assets, project: { ...project, assets } };
 }
 
+function barcodeClearanceFrame(
+  block: Readonly<{ id: string }>,
+  panelId: DeclarativeCoverPanelId,
+  profileId: string,
+): NormalizedFrame {
+  if (panelId !== "back") fail(`reserved area ${block.id} with preset isbn-barcode must belong to the back panel`);
+  return isbnBarcodeClearanceFrame(profileId);
+}
+
 function declarativeContent(
   panels: Readonly<Record<DeclarativeCoverPanelId, LoadedDeclarativeCoverPanel>>,
   profileId: string,
@@ -257,7 +266,7 @@ function declarativeContent(
           type: "reservedArea",
           name: block.name,
           role: block.role,
-          frame: "frame" in block ? block.frame : isbnBarcodeFrame(profileId),
+          frame: "frame" in block ? block.frame : barcodeClearanceFrame(block, panel.id, profileId),
           rotationDegrees: 0,
           opacity: 1,
         });

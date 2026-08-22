@@ -121,7 +121,7 @@ describe("declarative cover registry", () => {
                 typography: { fontFamily: "lora", fontWeight: 400, fontStyle: "italic", sizePoints: 10, lineHeight: 1.2, letterSpacingPoints: 0, color: "#263d5a", align: "center" },
                 text: "Accroche",
               },
-              { id: "barcode", type: "reservedArea", name: "Code-barres", role: "printer-barcode", preset: "isbn-barcode", placement: "bottom-center" },
+              { id: "barcode", type: "reservedArea", name: "Code-barres", role: "printer-barcode", preset: "isbn-barcode", placement: "bottom-back" },
             ],
           },
         },
@@ -138,10 +138,10 @@ describe("declarative cover registry", () => {
     expect(loaded.project.content.backCover[0]).toMatchObject({ role: "background", bleed: true, focalPoint: { x: 0.5, y: 0.5 } });
     expect(loaded.project.content.backCover[1]).toMatchObject({ role: "hook", fontFamily: "lora", fontStyle: "italic" });
     const barcode = loaded.project.content.backCover[2]!;
-    expect(barcode.frame.width).toBeCloseTo(2 / 4.25, 10);
-    expect(barcode.frame.height).toBeCloseTo(1.2 / 6.87, 10);
-    expect((1 - barcode.frame.y - barcode.frame.height) * 6.87).toBeCloseTo(0.25, 10);
-    expect(barcode.frame.x).toBeCloseTo((1 - barcode.frame.width) / 2, 10);
+    expect(barcode.frame.width * 4.25).toBeCloseTo(3.622, 10);
+    expect(barcode.frame.height * 6.87).toBeCloseTo(1.26, 10);
+    expect((1 - barcode.frame.y - barcode.frame.height) * 6.87 + 0.125).toBeCloseTo(0.5, 10);
+    expect((1 - barcode.frame.x - barcode.frame.width) * 4.25).toBeCloseTo(0.5, 10);
   });
 
   it("rejects an asset whose bytes differ from the registry fingerprint", async () => {

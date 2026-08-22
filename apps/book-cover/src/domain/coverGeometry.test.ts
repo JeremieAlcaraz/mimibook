@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeCoverGeometry } from "./coverGeometry";
-import { isbnBarcodeFrame, LULU_POCKETBOOK_PAPERBACK_PROFILE_ID } from "./layoutProfile";
+import { isbnBarcodeClearanceFrame, LULU_POCKETBOOK_PAPERBACK_PROFILE_ID } from "./layoutProfile";
 
 const PROFILE = LULU_POCKETBOOK_PAPERBACK_PROFILE_ID;
 
@@ -69,13 +69,15 @@ describe("computeCoverGeometry", () => {
     ]);
   });
 
-  it("derives the ISBN barcode reserve from physical profile requirements", () => {
-    const frame = isbnBarcodeFrame(PROFILE);
+  it.each([32, 80, 160, 204, 240])("keeps the Lulu ISBN clearance physically invariant at %s pages", (pageCount) => {
+    const frame = isbnBarcodeClearanceFrame(PROFILE);
+    const result = geometry(pageCount);
 
-    expect(frame.width * 4.25).toBeCloseTo(2, 12);
-    expect(frame.height * 6.87).toBeCloseTo(1.2, 12);
-    expect((1 - frame.y - frame.height) * 6.87).toBeCloseTo(0.25, 12);
-    expect(frame.x).toBeCloseTo((1 - frame.width) / 2, 12);
+    expect(frame.width * result.regions.backCover.width.inches).toBeCloseTo(3.622, 12);
+    expect(frame.height * result.regions.backCover.height.inches).toBeCloseTo(1.26, 12);
+    expect((1 - frame.y - frame.height) * result.regions.backCover.height.inches + result.bleed.bottom.inches)
+      .toBeCloseTo(0.5, 12);
+    expect((1 - frame.x - frame.width) * result.regions.backCover.width.inches).toBeCloseTo(0.5, 12);
   });
 
   it("applies bleed and half-inch safety margins from the trim edges", () => {

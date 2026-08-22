@@ -163,10 +163,10 @@ Pour un ISBN destiné à la distribution Lulu, la source déclare uniquement l�
   name: Réserve code-barres Lulu
   role: printer-barcode
   preset: isbn-barcode
-  placement: bottom-center
+  placement: bottom-back
 ```
 
-Le profil d’impression convertit automatiquement les exigences physiques `2 × 1.2 in`, avec `0.25 in` depuis le bord inférieur, en frame normalisée. Une future taille de livre reçoit donc la même réserve physique sans recopier de pourcentages propres au format Pocketbook. Une frame manuelle reste disponible pour les réserves non normalisées, mais elle est mutuellement exclusive avec le preset.
+Le profil distingue le symbole ISBN/EAN minimal (`2 × 1.2 in`, à au moins `0.25 in` du trim) de la zone complète à laisser libre sur le gabarit personnalisé (`3.622 × 1.26 in`, soit `92 × 32 mm`). Le preset matérialise cette seconde zone, avec son bord inférieur à `0.5 in` du bord extérieur incluant le bleed et son bord côté dos à `0.5 in` du trim. La conversion en frame normalisée dépend uniquement des dimensions physiques du panneau arrière : une variation de pagination modifie le dos et la planche, jamais la réserve. Une frame manuelle reste disponible pour les réserves non normalisées, mais elle est mutuellement exclusive avec le preset.
 
 Le fond avec `reference: bleedBox` est le seul élément étendu automatiquement au-delà du trim vers les bords extérieurs de la planche. Le parseur migre encore l’ancien `bleed: true` vers cette forme canonique avec un point focal centré, sans conserver deux vérités. Les textes restent contrôlés par la zone sûre. La `MediaBox`, la taille physique et les conversions en points ou millimètres sont toujours dérivées du profil et de la pagination ; elles ne sont pas persistées dans le YAML.
 

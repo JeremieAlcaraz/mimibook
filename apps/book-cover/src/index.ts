@@ -117,7 +117,7 @@ export {
 } from "./project/coverElements";
 export {
   getLayoutProfile,
-  isbnBarcodeFrame,
+  isbnBarcodeClearanceFrame,
   LULU_POCKETBOOK_PAPERBACK_PROFILE,
   LULU_POCKETBOOK_PAPERBACK_PROFILE_ID,
   type LayoutProfile,

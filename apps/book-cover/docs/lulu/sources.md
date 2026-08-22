@@ -24,6 +24,7 @@ Ce relevé couvre uniquement les premières exigences nécessaires au cadrage. I
 - Lulu demande une marge de sécurité de 0,5 pouce pour le contenu.
 - Le fichier final ne contient pas de traits de coupe, de fond perdu ou de marge.
 - Pour la distribution, l’ISBN/EAN est noir sur fond blanc, mesure `2 × 1.2 pouces` (`50.8 × 30.5 mm`) et reste à au moins `0.25 pouce` (`6 mm`) du bord coupé ([Mandatory Print Book Distribution Requirements](https://help.lulu.com/en/support/solutions/articles/64000255462), vérifié le 22 août 2026).
+- Le gabarit personnalisé Pocketbook 204 pages réserve une zone plus grande que le symbole : `3.622 × 1.26 pouces` (`92 × 32 mm`), à `0.5 pouce` (`12.7 mm`) du bord de bleed. Cette zone de dégagement, et non la seule empreinte du symbole, pilote le preset d’éditeur ; ses mesures sont conservées dans la fixture `pocketbook-paperback-204-cream-glossy.json` liée à l’issue #189.
 - Le PDF n’utilise aucune protection par mot de passe ou autre sécurité de fichier.
 - Lulu fournit, dans son parcours de création, un gabarit personnalisé selon le papier, la reliure, le format et le nombre de pages.
 - Le gabarit téléchargé depuis le calculateur est la référence finale de MediaBox pour le profil produit exact ; son acquisition reste manuelle car aucune API publique stable de génération n'est documentée.

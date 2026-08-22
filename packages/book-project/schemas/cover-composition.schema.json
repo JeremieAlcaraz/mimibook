@@ -165,7 +165,7 @@
         "role": { "$ref": "#/$defs/id" },
         "frame": { "$ref": "#/$defs/frame" },
         "preset": { "const": "isbn-barcode" },
-        "placement": { "const": "bottom-center" }
+        "placement": { "const": "bottom-back" }
       },
       "oneOf": [
         {
@@ -182,7 +182,7 @@
             "role": { "const": "printer-barcode" },
             "frame": false,
             "preset": { "const": "isbn-barcode" },
-            "placement": { "const": "bottom-center" }
+            "placement": { "const": "bottom-back" }
           }
         }
       ]

@@ -36,6 +36,13 @@ export interface LuluCoverTemplateReference {
       bleed: number;
       safetyMargin: number;
     }>;
+    readonly barcode: Readonly<{
+      readonly symbolInches: Readonly<{ width: number; height: number; minimumTrimEdgeInset: number }>;
+      readonly clearanceInches: Readonly<{ width: number; height: number }>;
+      readonly clearanceMillimeters: Readonly<{ width: number; height: number }>;
+      readonly bottomInsetFromBleedEdgeInches: number;
+      readonly spineInsetFromTrimInches: number;
+    }>;
     readonly nominalGuidesPoints: Readonly<{
       pdfLeft: number;
       backTrimLeft: number;
@@ -129,6 +136,15 @@ function validateReference(value: unknown): LuluCoverTemplateReference {
   const displayed = requireRecord(observed, "displayedInches");
   for (const key of ["trimWidth", "trimHeight", "canvasWidth", "canvasHeight", "spineWidth", "bleed", "safetyMargin"])
     requireFiniteNumber(displayed, key, Number.MIN_VALUE);
+  const barcode = requireRecord(observed, "barcode");
+  for (const groupName of ["symbolInches", "clearanceInches", "clearanceMillimeters"] as const) {
+    const group = requireRecord(barcode, groupName);
+    requireFiniteNumber(group, "width", Number.MIN_VALUE);
+    requireFiniteNumber(group, "height", Number.MIN_VALUE);
+  }
+  requireFiniteNumber(requireRecord(barcode, "symbolInches"), "minimumTrimEdgeInset", Number.MIN_VALUE);
+  requireFiniteNumber(barcode, "bottomInsetFromBleedEdgeInches", Number.MIN_VALUE);
+  requireFiniteNumber(barcode, "spineInsetFromTrimInches", Number.MIN_VALUE);
   const guides = requireRecord(observed, "nominalGuidesPoints");
   for (const key of [
     "pdfLeft",

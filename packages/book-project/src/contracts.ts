@@ -105,7 +105,7 @@ export type DeclarativeReservedAreaV1 =
     readonly type: "reservedArea";
     readonly role: "printer-barcode";
     readonly preset: "isbn-barcode";
-    readonly placement: "bottom-center";
+    readonly placement: "bottom-back";
   }>);
 
 export interface DeclarativePanelBackgroundV1 {

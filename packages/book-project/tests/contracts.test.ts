@@ -79,7 +79,7 @@ blocks:
     name: Code-barres
     role: printer-barcode
     preset: isbn-barcode
-    placement: bottom-center
+    placement: bottom-back
 `;
     const composition = parseCoverComposition(source, "cover/back.yaml");
     expect(composition.background).toMatchObject({
@@ -88,7 +88,7 @@ blocks:
       focalPoint: { x: 0.5, y: 0.5 },
     });
     expect(composition.blocks.map(({ role }) => role)).toEqual(["hook", "printer-barcode"]);
-    expect(composition.blocks[1]).toMatchObject({ preset: "isbn-barcode", placement: "bottom-center" });
+    expect(composition.blocks[1]).toMatchObject({ preset: "isbn-barcode", placement: "bottom-back" });
     const legacy = source
       .replace("  reference: bleedBox\n  focalPoint: { x: 0.5, y: 0.5 }\n", "  bleed: true\n");
     expect(parseCoverComposition(legacy, "cover/legacy-back.yaml").background).toEqual(composition.background);

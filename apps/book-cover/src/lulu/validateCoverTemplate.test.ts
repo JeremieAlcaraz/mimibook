@@ -82,6 +82,13 @@ describe("Lulu personalized cover template reference", () => {
         encrypted: false,
       },
     });
+    expect(reference.observed.barcode).toEqual({
+      symbolInches: { width: 2, height: 1.2, minimumTrimEdgeInset: 0.25 },
+      clearanceInches: { width: 3.622, height: 1.26 },
+      clearanceMillimeters: { width: 92, height: 32 },
+      bottomInsetFromBleedEdgeInches: 0.5,
+      spineInsetFromTrimInches: 0.5,
+    });
     expect(JSON.stringify(reference)).not.toContain("/Users/");
   });
 
@@ -102,7 +109,7 @@ describe("validateLuluCoverTemplate", () => {
 
     expect(report.valid).toBe(true);
     expect(report.interiorPageCount).toBe(204);
-    expect(report.checks).toHaveLength(24);
+    expect(report.checks).toHaveLength(31);
     expect(failedIds(report)).toEqual([]);
   });
 
