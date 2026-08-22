@@ -56,7 +56,7 @@ Le SHA-256 exact du PDF intérieur est conservé dans le résultat structuré, l
 
 ## Frontière avec le preflight
 
-L’exporteur garantit la construction déterministe de l’artefact. Il ne remplace pas le preflight de release, qui devra notamment contrôler le MediaBox produit, l’état de fraîcheur, les zones sûres, les ressources, la sécurité PDF et le profil Lulu avant publication.
+L’exporteur garantit la construction déterministe de l’artefact. Il ne remplace pas le preflight de release, qui contrôle notamment le MediaBox produit, l’état de fraîcheur, les zones sûres, les ressources, la sécurité PDF et le profil Lulu avant publication. Le cycle complet est documenté dans [`release-workflow.md`](release-workflow.md).
 
 ## Sources techniques
 

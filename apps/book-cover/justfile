@@ -26,6 +26,7 @@ check: install
     @test -f docs/lulu/spine-calculation.md
     @test -f docs/project-format.md
     @test -f docs/print-export.md
+    @test -f docs/release-workflow.md
     @grep -q "https://help.lulu.com/" docs/lulu/sources.md
     @grep -q "page_count / 444 + 0.06" docs/lulu/spine-calculation.md
     @grep -q 'trim_width_in.*4.25' docs/lulu/spine-calculation.md
@@ -42,5 +43,5 @@ check: install
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation + projet versionné + moteur + inspection PDF + validation Lulu + preflight + aperçu, édition et export PDF print"
+    @echo "book-cover : documentation du workflow + projet versionné + moteur + inspection PDF + validation Lulu + preflight + aperçu, édition et export PDF print"
     @echo "L'orchestration du paquet de release reste à implémenter (issue #167)."

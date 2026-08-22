@@ -110,6 +110,8 @@ Les programmes de polices sont des entrées explicites et sont réellement incor
 
 Voir [`docs/print-export.md`](docs/print-export.md) pour le contrat, les coordonnées, le déterminisme et un exemple Node.
 
+Le cycle complet, depuis les choix dans le viewer jusqu’au paquet de release, est décrit dans [`docs/release-workflow.md`](docs/release-workflow.md) : **le viewer prépare, la release vérifie et empaquette**.
+
 ## Preflight de release Lulu
 
 `preflightCoverPdf(project, inspection, generated)` produit un rapport structuré sans écrire de fichier. Il vérifie la fraîcheur de l’intérieur, le profil et sa version, le nombre de pages, le `MediaBox`, le fingerprint associé, les zones sûres, les polices, les images, la résolution minimale d’impression et la lisibilité/sécurité du PDF.
