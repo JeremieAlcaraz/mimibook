@@ -43,5 +43,5 @@ check: install
 
 # Rappeler le périmètre actuellement disponible.
 status:
-    @echo "book-cover : documentation du workflow + projet versionné + moteur + inspection PDF + validation Lulu + preflight + aperçu, édition et export PDF print"
-    @echo "L'orchestration du paquet de release reste à implémenter (issue #167)."
+    @echo "book-cover : workflow documenté + projet versionné + moteur + inspection PDF + validation Lulu + preflight + release + aperçu"
+    @echo "La release produit un paquet atomique avec manifeste et checksums."

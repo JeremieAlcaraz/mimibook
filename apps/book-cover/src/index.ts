@@ -49,6 +49,11 @@ export {
   type LuluCoverTemplateValidationReport,
 } from "./lulu/validateCoverTemplate";
 export {
+  createCoverRelease,
+  type CoverReleaseInput,
+  type CoverReleaseManifest,
+} from "./release/coverRelease";
+export {
   preflightCoverPdf,
   type CoverPreflightCategory,
   type CoverPreflightCheck,

@@ -81,13 +81,13 @@ Le manifeste doit permettre de retrouver le livre, le projet, le PDF intérieur,
 
 ## Commandes
 
-La commande d’orchestration de l’issue #167 suivra ce contrat. Elle recevra toujours un contexte de livre et un projet explicites, par exemple :
+La commande d’orchestration reçoit toujours un contexte de livre et un projet explicites, par exemple :
 
 ```bash
 just book-cover-release \
   books/le-monde-va-vite-pas-nous \
-  --project cover/projects/cover-project-v1.json \
-  --version v1
+  books/le-monde-va-vite-pas-nous/cover/cover-project-v1.json \
+  v1
 ```
 
-Les noms exacts des options seront confirmés lors de l’implémentation, mais le principe ne change pas : **le viewer prépare, la release vérifie et empaquette**.
+Elle reconstruit le PDF intérieur déclaré, génère la couverture, lance le preflight et écrit le paquet final. Le principe ne change pas : **le viewer prépare, la release vérifie et empaquette**.

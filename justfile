@@ -25,6 +25,12 @@ book-cover-dev book_root:
 	just book-cover-context "{{book_root}}" "/tmp/book-cover-$(basename "{{book_root}}").pdf"
 	VITE_BOOK_COVER_CONTEXT_URL=/book-context.json pnpm --dir apps/book-cover dev --host 127.0.0.1
 
+# Build and validate one explicitly selected cover project, then atomically package it.
+book-cover-release book_root project version="v1":
+	just book-project-compile "{{book_root}}" build
+	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --profile reader-pocket --output "/tmp/book-cover-release-$(basename "{{book_root}}").pdf"
+	pnpm --dir apps/book-cover run release -- --book-root "{{book_root}}" --project "{{project}}" --interior "/tmp/book-cover-release-$(basename "{{book_root}}").pdf" --version "{{version}}"
+
 book-project-check:
 	just --justfile packages/book-project/justfile check
 

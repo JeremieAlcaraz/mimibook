@@ -151,7 +151,7 @@ Cette étape n’inclut pas :
 
 - l'undo/redo avancé et les outils graphiques libres de type Figma ;
 - l'interface de sauvegarde et de sélection d'un projet ;
-- l'orchestration complète du paquet de release et de son manifeste (issue #167) ;
+- l’envoi automatique du paquet à Lulu ;
 - les hardcovers, jaquettes, autres formats ou autres printers.
 
 ## Commandes
@@ -170,7 +170,7 @@ just status
 just book-cover-dev books/le-monde-va-vite-pas-nous
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et le build Vite de production. `just dev` lance l’aperçu local. L’export PDF est disponible par l’API TypeScript ; le preflight et le paquet de release restent réservés à l’issue dédiée.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et les builds Vite de l’interface et de la CLI. `just dev` lance l’aperçu local. Le workflow de release est disponible depuis la racine avec `just book-cover-release <book-root> <project> <version>`.
 
 ## Documentation Lulu
 
