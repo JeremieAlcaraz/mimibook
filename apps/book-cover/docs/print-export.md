@@ -38,7 +38,8 @@ Une police n’est requise que si un élément de la famille correspondante est 
 - les éléments sont dessinés dans l’ordre régional `backCover`, `spine`, `frontCover`, puis dans l’ordre de leurs tableaux ;
 - le texte respecte famille, taille, couleur, alignement, lignes, rotation et opacité ;
 - les images respectent `contain` ou `cover`, rotation et opacité ;
-- chaque frame forme une zone de clipping, afin qu’un rendu `cover` ne déborde pas dans une autre région.
+- chaque frame forme une zone de clipping, afin qu’un rendu `cover` ne déborde pas dans une autre région ;
+- un texte dont une ligne ou le bloc vertical dépasserait sa frame produit `TEXT_OVERFLOW` au lieu d’être silencieusement coupé.
 
 Les avertissements de zone sûre restent du ressort du layout et du futur preflight. Ils ne sont jamais dessinés dans l’artefact print.
 

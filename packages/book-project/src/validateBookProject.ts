@@ -10,6 +10,7 @@ import type {
   BookProjectContractsV1,
   CoverCompositionV1,
   CoverDescriptorV1,
+  DeclarativePanelBackgroundV1,
   PublicationManifestV1,
 } from "./contracts.js";
 import { BookProjectError } from "./errors.js";
@@ -29,7 +30,13 @@ ajv.addFormat("book-project-relative-path", {
 const validateBook = ajv.compile<BookDescriptorV1>(bookSchema as AnySchema);
 const validatePublication = ajv.compile<PublicationManifestV1>(publicationSchema as AnySchema);
 const validateCover = ajv.compile<CoverDescriptorV1>(coverSchema as AnySchema);
-const validateCoverComposition = ajv.compile<CoverCompositionV1>(coverCompositionSchema as AnySchema);
+type LegacyPanelBackgroundV1 = Omit<DeclarativePanelBackgroundV1, "reference" | "focalPoint"> & {
+  readonly bleed: boolean;
+};
+type CoverCompositionSourceV1 = Omit<CoverCompositionV1, "background"> & {
+  readonly background?: DeclarativePanelBackgroundV1 | LegacyPanelBackgroundV1;
+};
+const validateCoverComposition = ajv.compile<CoverCompositionSourceV1>(coverCompositionSchema as AnySchema);
 
 export function parseBookDescriptor(source: string, sourceName = "book.yaml"): BookDescriptorV1 {
   const book = parseAndValidate(source, sourceName, validateBook);
@@ -57,7 +64,15 @@ export function parseCoverComposition(
   source: string,
   sourceName = "cover/composition.yaml",
 ): CoverCompositionV1 {
-  const composition = parseAndValidate(source, sourceName, validateCoverComposition);
+  const parsed = parseAndValidate(source, sourceName, validateCoverComposition);
+  const { background: sourceBackground, ...compositionBase } = parsed;
+  const background = sourceBackground && "bleed" in sourceBackground
+    ? migrateLegacyBackground(sourceBackground)
+    : sourceBackground;
+  const composition: CoverCompositionV1 = {
+    ...compositionBase,
+    ...(background ? { background } : {}),
+  };
   const ids = [composition.background?.id, ...composition.blocks.map(({ id }) => id)].filter(
     (id): id is string => Boolean(id),
   );
@@ -82,6 +97,15 @@ export function parseCoverComposition(
     }
   }
   return composition;
+}
+
+function migrateLegacyBackground(background: LegacyPanelBackgroundV1): DeclarativePanelBackgroundV1 {
+  const { bleed, ...common } = background;
+  return {
+    ...common,
+    reference: bleed ? "bleedBox" : "trimBox",
+    focalPoint: { x: 0.5, y: 0.5 },
+  };
 }
 
 export function parseCoverDescriptor(source: string, sourceName = "cover/cover.yaml"): CoverDescriptorV1 {

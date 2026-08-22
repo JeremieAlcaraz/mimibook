@@ -47,6 +47,7 @@ export interface CoverImageElement extends CoverElementBase {
   readonly assetId: string;
   readonly fit: ImageFit;
   readonly alt: string;
+  readonly focalPoint?: Readonly<{ readonly x: number; readonly y: number }>;
   /** Extends a panel background to the outer bleed edges; never across the spine seam. */
   readonly bleed?: boolean;
 }

@@ -150,12 +150,12 @@ Le chemin source et les métadonnées ne sont jamais eux-mêmes des raisons d’
 
 Une composition déclarative utilise des frames normalisés relatifs à la `TrimBox`, avec origine en haut à gauche. Elle peut contenir :
 
-- une clé `background` distincte, référencée par `assetId`, avec `fit`, `opacity`, texte alternatif et `bleed` ;
+- une clé `background` distincte, référencée par `assetId`, avec `reference: bleedBox`, `focalPoint`, `fit`, `opacity` et texte alternatif ;
 - des blocs `text` ou `richText` munis d’un `role` éditorial stable ;
 - une typographie reproductible (`fontFamily`, graisse, style, points, interligne, interlettrage, couleur et alignement) ;
 - des `reservedArea`, par exemple pour le code-barres Lulu.
 
-Le fond avec `bleed: true` est le seul élément étendu automatiquement au-delà du trim vers les bords extérieurs de la planche. Les textes restent contrôlés par la zone sûre. La `MediaBox`, la taille physique et les conversions en points ou millimètres sont toujours dérivées du profil et de la pagination ; elles ne sont pas persistées dans le YAML.
+Le fond avec `reference: bleedBox` est le seul élément étendu automatiquement au-delà du trim vers les bords extérieurs de la planche. Le parseur migre encore l’ancien `bleed: true` vers cette forme canonique avec un point focal centré, sans conserver deux vérités. Les textes restent contrôlés par la zone sûre. La `MediaBox`, la taille physique et les conversions en points ou millimètres sont toujours dérivées du profil et de la pagination ; elles ne sont pas persistées dans le YAML.
 
 Le registry conserve la composition parsée avec le chemin, la taille et le SHA-256 de sa source. Sans `editorState`, l’éditeur matérialise directement cette composition. Le texte n’a donc pas besoin d’être recopié dans un projet JSON.
 

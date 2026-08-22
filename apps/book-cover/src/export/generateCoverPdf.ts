@@ -40,6 +40,7 @@ export type CoverPdfGenerationErrorCode =
   | "FONT_EMBED_FAILED"
   | "ASSET_FINGERPRINT_MISMATCH"
   | "IMAGE_EMBED_FAILED"
+  | "TEXT_OVERFLOW"
   | "UNSUPPORTED_IMAGE_FORMAT";
 
 export class CoverPdfGenerationError extends Error {
@@ -126,7 +127,8 @@ export async function generateCoverPdf(
   );
 
   const pdf = await PDFDocument.create({ updateMetadata: false });
-  pdf.registerFontkit(fontkit);
+  const fontkitEngine = (fontkit as unknown as { default?: typeof fontkit }).default ?? fontkit;
+  pdf.registerFontkit(fontkitEngine);
   setDeterministicMetadata(pdf, project);
 
   const fontEntries: GeneratedCoverPdfResource[] = [];
@@ -142,7 +144,8 @@ export async function generateCoverPdf(
     try {
       embeddedFonts.set(face, await pdf.embedFont(bytes.slice(), { subset: true }));
     } catch (cause) {
-      throw new CoverPdfGenerationError("FONT_EMBED_FAILED", `Could not embed ${face} font`, { cause });
+      const detail = cause instanceof Error ? `: ${cause.message}` : "";
+      throw new CoverPdfGenerationError("FONT_EMBED_FAILED", `Could not embed ${face} font${detail}`, { cause });
     }
     fontEntries.push({ id: face, sha256: await sha256Hex(bytes) });
   }
@@ -266,6 +269,12 @@ function drawTextElement(
   const descenderDepth = fontHeight - ascenderHeight;
   const lineHeight = element.fontSizePoints * (element.lineHeight ?? 1.2);
   const blockHeight = fontHeight + Math.max(0, lines.length - 1) * lineHeight;
+  if (blockHeight > frame.heightPoints + 0.01) {
+    throw new CoverPdfGenerationError(
+      "TEXT_OVERFLOW",
+      `Text element ${element.id} needs ${blockHeight.toFixed(2)}pt vertically but its frame provides ${frame.heightPoints.toFixed(2)}pt`,
+    );
+  }
   const blockBottom = (frame.heightPoints - blockHeight) / 2;
 
   beginFrameClip(page, frame, angle);
@@ -296,6 +305,12 @@ function drawStyledLine(
     const font = fontFor(fonts, element.fontFamily, segment.fontWeight, segment.fontStyle);
     return total + font.widthOfTextAtSize(character, element.fontSizePoints) + (index < characters.length - 1 ? letterSpacing : 0);
   }, 0);
+  if (naturalWidth > frame.widthPoints + 0.01) {
+    throw new CoverPdfGenerationError(
+      "TEXT_OVERFLOW",
+      `Text element ${element.id} line ${lineIndex + 1} needs ${naturalWidth.toFixed(2)}pt but its frame provides ${frame.widthPoints.toFixed(2)}pt`,
+    );
+  }
   const spaces = characters.filter(({ character }) => character === " ").length;
   const extraSpace = element.align === "justify" && !lastLine && spaces > 0
     ? Math.max(0, frame.widthPoints - naturalWidth) / spaces
@@ -322,7 +337,6 @@ function drawStyledLine(
     localX += font.widthOfTextAtSize(character, element.fontSizePoints) + letterSpacing;
     if (character === " ") localX += extraSpace;
   }
-  void lineIndex;
 }
 
 function styledLines(element: CoverTextElement): StyledSegment[][] {
@@ -396,8 +410,9 @@ function drawImageElement(
     : Math.max(frame.widthPoints / image.width, frame.heightPoints / image.height);
   const width = image.width * scale;
   const height = image.height * scale;
-  const localX = (frame.widthPoints - width) / 2;
-  const localY = (frame.heightPoints - height) / 2;
+  const focalPoint = element.focalPoint ?? { x: 0.5, y: 0.5 };
+  const localX = (frame.widthPoints - width) * focalPoint.x;
+  const localY = (frame.heightPoints - height) * (1 - focalPoint.y);
   const position = framePoint(frame, angle, localX, localY);
 
   beginFrameClip(page, frame, angle);

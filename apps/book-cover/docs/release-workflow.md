@@ -2,6 +2,24 @@
 
 Ce document décrit le cycle complet. Le viewer sert à faire les choix éditoriaux et graphiques ; la release sert à vérifier et empaqueter le résultat. La release ne choisit jamais une image ou un texte à la place de l’humain.
 
+## Rendu dérivé de la quatrième
+
+Lorsque le panneau `back` possède une composition déclarative, la commande suivante produit une image aplatie pour la vue finale de l’application :
+
+```bash
+just book-cover-render-back books/le-monde-va-vite-pas-nous
+```
+
+Elle charge uniquement le registry, le background, `back.yaml` et les fontes. Aucun PDF intérieur n’est requis : la quatrième ne dépend pas de la largeur du dos. Les sorties atomiques et ignorées vivent sous `build/<book-id>/cover/` :
+
+```text
+back-composite.png
+back-composite.manifest.json
+SHA256SUMS
+```
+
+Le PNG ne devient jamais une source et n’est pas recopié dans la release. La vue **Modifier** conserve les calques ; **Voir l’image finale** affiche ce rendu et son statut actuel ou périmé. `cover.pdf` continue d’incorporer le fond raster et les textes vectoriels.
+
 ## Le cycle en dix étapes
 
 1. Ouvrir le viewer Book Cover avec le livre explicitement sélectionné.

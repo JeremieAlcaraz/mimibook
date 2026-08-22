@@ -110,7 +110,7 @@ describe("declarative cover registry", () => {
           content: {
             schemaVersion: 1,
             coordinateSpace: { reference: "trimBox", origin: "top-left", units: "normalized" },
-            background: { id: "back-background", type: "image", role: "background", assetId: "back-background", fit: "cover", alt: "Fond", opacity: 1, bleed: true },
+            background: { id: "back-background", type: "image", role: "background", assetId: "back-background", reference: "bleedBox", focalPoint: { x: 0.5, y: 0.5 }, fit: "cover", alt: "Fond", opacity: 1 },
             blocks: [
               {
                 id: "hook",
@@ -135,7 +135,7 @@ describe("declarative cover registry", () => {
       ["hook", "text"],
       ["barcode", "reservedArea"],
     ]);
-    expect(loaded.project.content.backCover[0]).toMatchObject({ role: "background", bleed: true });
+    expect(loaded.project.content.backCover[0]).toMatchObject({ role: "background", bleed: true, focalPoint: { x: 0.5, y: 0.5 } });
     expect(loaded.project.content.backCover[1]).toMatchObject({ role: "hook", fontFamily: "lora", fontStyle: "italic" });
   });
 

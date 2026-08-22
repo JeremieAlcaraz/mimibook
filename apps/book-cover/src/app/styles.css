@@ -122,6 +122,16 @@
   .preview-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
   .preview-heading h2 { margin: 0; font-family: Georgia, serif; font-size: 28px; font-weight: 500; letter-spacing: -0.04em; }
   .preview-heading p { margin: 0; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .preview-heading .composite-status { margin-top: 5px; }
+  .composite-status--current { color: var(--green) !important; }
+  .composite-status--stale { color: var(--warning) !important; }
+  .preview-mode { display: flex; gap: 4px; padding: 3px; border: 1px solid rgb(41 38 34 / 12%); border-radius: 6px; background: rgb(255 255 255 / 42%); }
+  .preview-mode button { padding: 7px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 9px; cursor: pointer; }
+  .preview-mode button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 5px rgb(45 39 34 / 10%); }
+  .preview-mode button:disabled { cursor: not-allowed; opacity: .45; }
+  .final-mode-note { margin-bottom: 36px; padding: 14px; border: 1px solid rgb(41 38 34 / 10%); border-radius: 4px; background: rgb(255 255 255 / 38%); }
+  .final-mode-note h2 { margin: 0 0 7px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+  .final-mode-note p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
 
   .preview-stage { min-height: 440px; display: grid; place-items: center; }
   .cover-figure { width: min(100%, 1080px); margin: 0; }

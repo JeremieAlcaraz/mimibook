@@ -18,19 +18,39 @@
       }
     },
     "background": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "type", "role", "assetId", "fit", "alt", "opacity", "bleed"],
-      "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "type": { "const": "image" },
-        "role": { "const": "background" },
-        "assetId": { "$ref": "#/$defs/id" },
-        "fit": { "enum": ["contain", "cover"] },
-        "alt": { "type": "string" },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
-        "bleed": { "type": "boolean" }
-      }
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "role", "assetId", "reference", "focalPoint", "fit", "alt", "opacity"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "image" },
+            "role": { "const": "background" },
+            "assetId": { "$ref": "#/$defs/id" },
+            "reference": { "enum": ["trimBox", "bleedBox"] },
+            "focalPoint": { "$ref": "#/$defs/focalPoint" },
+            "fit": { "enum": ["contain", "cover"] },
+            "alt": { "type": "string" },
+            "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "type", "role", "assetId", "fit", "alt", "opacity", "bleed"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "type": { "const": "image" },
+            "role": { "const": "background" },
+            "assetId": { "$ref": "#/$defs/id" },
+            "fit": { "enum": ["contain", "cover"] },
+            "alt": { "type": "string" },
+            "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+            "bleed": { "type": "boolean" }
+          }
+        }
+      ]
     },
     "blocks": {
       "type": "array",
@@ -45,6 +65,15 @@
   },
   "$defs": {
     "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "focalPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
     "frame": {
       "type": "object",
       "additionalProperties": false,

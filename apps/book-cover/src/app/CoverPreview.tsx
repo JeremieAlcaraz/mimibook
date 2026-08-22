@@ -9,6 +9,7 @@ export interface CoverPreviewProps {
   readonly showGuides: boolean;
   readonly showSafeAreas: boolean;
   readonly project?: LatestCoverProject;
+  readonly backCompositeDataUrl?: string | null;
   readonly selectedId?: string | null;
   readonly onSelectElement?: (id: string) => void;
   readonly onMoveElement?: (id: string, deltaX: number, deltaY: number) => void;
@@ -26,6 +27,7 @@ export function CoverPreview({
   showGuides,
   showSafeAreas,
   project,
+  backCompositeDataUrl = null,
   selectedId = null,
   onSelectElement = () => undefined,
   onMoveElement = () => undefined,
@@ -76,10 +78,22 @@ export function CoverPreview({
             <text x={frontCenter.x} y={frontCenter.y}>PREMIÈRE</text>
           </g>
 
+          {backCompositeDataUrl ? (
+            <image
+              data-testid="back-composite-image"
+              href={backCompositeDataUrl}
+              x="0"
+              y="0"
+              width={geometry.regions.backCover.width.points + geometry.bleed.left.points}
+              height={geometry.canvas.height.points}
+              preserveAspectRatio="none"
+            />
+          ) : null}
+
           {project ? (
             <CoverElementLayer
               geometry={geometry}
-              project={project}
+              project={backCompositeDataUrl ? withoutBackContent(project) : project}
               selectedId={selectedId}
               onSelect={onSelectElement}
               onMove={onMoveElement}
@@ -111,6 +125,10 @@ export function CoverPreview({
       </figcaption>
     </figure>
   );
+}
+
+function withoutBackContent(project: LatestCoverProject): LatestCoverProject {
+  return { ...project, content: { ...project.content, backCover: [] } };
 }
 
 function rectProps(rectangle: Rectangle) {

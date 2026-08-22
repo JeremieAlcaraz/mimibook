@@ -49,6 +49,12 @@ export {
   type LuluCoverTemplateValidationReport,
 } from "./lulu/validateCoverTemplate";
 export {
+  renderBackComposite,
+  type BackCompositeManifest,
+  type RenderBackCompositeInput,
+  type RenderBackCompositeResult,
+} from "./render/renderBackComposite";
+export {
   createCoverRelease,
   type CoverReleaseInput,
   type CoverReleaseManifest,

@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+import { renderBackComposite } from "./render/renderBackComposite";
 import { createCoverRelease } from "./release/coverRelease";
 
 function required(args: Map<string, string>, name: string): string {
@@ -19,11 +23,34 @@ function parseArgs(argv: readonly string[]): Map<string, string> {
   return args;
 }
 
+function invocationArgs(): string[] {
+  return process.argv.slice(2).filter((argument) => argument !== "--");
+}
+
 async function main(): Promise<void> {
-  const rawArgs = process.argv.slice(2);
-  const args = parseArgs(rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs);
-  const invocationRoot = process.env.INIT_CWD ?? process.cwd();
-  const fromInvocation = (value: string): string => value.startsWith("/") ? value : `${invocationRoot}/${value}`;
+  const rawArgs = invocationArgs();
+  const command = rawArgs[0]?.startsWith("--") ? "release" : rawArgs.shift() ?? "release";
+  const args = parseArgs(rawArgs);
+  const invocationRoot = resolve(process.env.INIT_CWD ?? process.cwd());
+  const fromInvocation = (value: string): string => value.startsWith("/") ? value : resolve(invocationRoot, value);
+
+  if (command === "render-back") {
+    const bookRoot = fromInvocation(required(args, "book-root"));
+    if (bookRoot !== invocationRoot && !bookRoot.startsWith(`${invocationRoot}/`)) {
+      throw new Error("render-back book-root must remain inside the current repository");
+    }
+    const descriptor = await readFile(join(bookRoot, "book.yaml"), "utf8");
+    const id = /^id:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\s*$/m.exec(descriptor)?.[1];
+    if (!id) throw new Error(`Could not read the book id from ${join(bookRoot, "book.yaml")}`);
+    if (args.size !== 1) throw new Error("render-back only accepts --book-root");
+    const registryPath = join(invocationRoot, "build", id, "book.registry.json");
+    const outputDir = join(invocationRoot, "build", id, "cover");
+    const result = await renderBackComposite({ bookRoot, registryPath, outputDir });
+    process.stdout.write(`${result.outputPath}\n`);
+    return;
+  }
+
+  if (command !== "release") throw new Error(`Unknown command: ${command}`);
   const result = await createCoverRelease({
     bookRoot: fromInvocation(required(args, "book-root")),
     projectPath: fromInvocation(required(args, "project")),

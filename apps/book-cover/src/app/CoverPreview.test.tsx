@@ -36,6 +36,22 @@ describe("CoverPreview", () => {
     expect(regions[1]).toHaveAttribute("width", String(geometry.spineWidth.points));
   });
 
+  it("places the generated back composite over the complete bleed panel", () => {
+    render(
+      <CoverPreview
+        geometry={geometry}
+        showGuides
+        showSafeAreas
+        backCompositeDataUrl="data:image/png;base64,AA=="
+      />,
+    );
+    const image = screen.getByTestId("back-composite-image");
+    expect(image).toHaveAttribute("x", "0");
+    expect(image).toHaveAttribute("y", "0");
+    expect(image).toHaveAttribute("width", String(geometry.regions.backCover.width.points + geometry.bleed.left.points));
+    expect(image).toHaveAttribute("height", String(geometry.canvas.height.points));
+  });
+
   it("shows guides only when their independent display controls are enabled", () => {
     const { rerender } = render(<CoverPreview geometry={geometry} showGuides showSafeAreas />);
     expect(screen.getByTestId("trim-guides")).toBeInTheDocument();

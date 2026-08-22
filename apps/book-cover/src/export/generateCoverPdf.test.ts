@@ -167,6 +167,22 @@ describe("generateCoverPdf", () => {
     expect(parsed.getModificationDate()?.toISOString()).toBe("2000-01-01T00:00:00.000Z");
   });
 
+  it("blocks text that would be clipped by its authored frame", async () => {
+    const source = await project();
+    const copy = source.content.backCover[0]!;
+    const overflowing = {
+      ...source,
+      content: {
+        ...source.content,
+        backCover: [{ ...copy, frame: { x: 0.2, y: 0.2, width: 0.1, height: 0.1 }, text: "Cette ligne ne peut pas tenir" }],
+      },
+    };
+
+    await expect(generateCoverPdf(overflowing, { fonts: await fonts() })).rejects.toMatchObject({
+      code: "TEXT_OVERFLOW",
+    });
+  });
+
   it("is byte-for-byte deterministic for the same project and resources", async () => {
     const source = await project();
     const fontResources = await fonts();

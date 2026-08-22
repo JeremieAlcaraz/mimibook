@@ -53,10 +53,11 @@ background:
   type: image
   role: background
   assetId: back-background
+  reference: bleedBox
+  focalPoint: { x: 0.5, y: 0.5 }
   fit: cover
   alt: Fond
   opacity: 1
-  bleed: true
 blocks:
   - id: hook
     type: text
@@ -80,8 +81,17 @@ blocks:
     frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 }
 `;
     const composition = parseCoverComposition(source, "cover/back.yaml");
-    expect(composition.background).toMatchObject({ assetId: "back-background", bleed: true });
+    expect(composition.background).toMatchObject({
+      assetId: "back-background",
+      reference: "bleedBox",
+      focalPoint: { x: 0.5, y: 0.5 },
+    });
     expect(composition.blocks.map(({ role }) => role)).toEqual(["hook", "printer-barcode"]);
+    const legacy = source
+      .replace("  reference: bleedBox\n  focalPoint: { x: 0.5, y: 0.5 }\n", "  bleed: true\n");
+    expect(parseCoverComposition(legacy, "cover/legacy-back.yaml").background).toEqual(composition.background);
+    expect(() => parseCoverComposition(source.replace("x: 0.5, y: 0.5", "x: 1.2, y: 0.5"), "cover/back.yaml"))
+      .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
     expect(() => parseCoverComposition(source.replace("width: 0.6", "width: 0.9"), "cover/back.yaml"))
       .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
   });

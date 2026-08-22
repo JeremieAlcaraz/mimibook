@@ -105,10 +105,11 @@ export interface DeclarativePanelBackgroundV1 {
   readonly type: "image";
   readonly role: "background";
   readonly assetId: string;
+  readonly reference: "trimBox" | "bleedBox";
+  readonly focalPoint: Readonly<{ readonly x: number; readonly y: number }>;
   readonly fit: "contain" | "cover";
   readonly alt: string;
   readonly opacity: number;
-  readonly bleed: boolean;
 }
 
 export interface CoverCompositionV1 {

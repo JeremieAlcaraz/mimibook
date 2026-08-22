@@ -21,9 +21,15 @@ book-cover-context book_root pdf:
 
 book-cover-dev book_root:
 	just book-project-compile "{{book_root}}" build
+	pnpm --dir apps/book-cover run render-back -- --book-root "{{book_root}}"
 	python3 scripts/build_reader_pdf.py --book-root "{{book_root}}" --output "/tmp/book-cover-$(basename "{{book_root}}").pdf"
 	just book-cover-context "{{book_root}}" "/tmp/book-cover-$(basename "{{book_root}}").pdf"
 	VITE_BOOK_COVER_CONTEXT_URL=/book-context.json pnpm --dir apps/book-cover dev --host 127.0.0.1
+
+# Render the selected book's declarative back cover as one derived PNG.
+book-cover-render-back book_root="books/le-monde-va-vite-pas-nous":
+	just book-project-compile "{{book_root}}" build
+	pnpm --dir apps/book-cover run render-back -- --book-root "{{book_root}}"
 
 # Build and validate one explicitly selected cover project, then atomically package it.
 book-cover-release book_root project version="v1":

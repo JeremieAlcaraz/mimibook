@@ -12,7 +12,8 @@
     "build": "vite build",
     "build:cli": "vite build --config vite.config.cli.ts",
     "preview": "vite preview",
-    "release": "pnpm run build:cli && node dist-cli/cli.js",
+    "release": "pnpm run build:cli && node dist-cli/cli.js release",
+    "render-back": "pnpm run build:cli && node dist-cli/cli.js render-back",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm run typecheck && pnpm run test && pnpm run build && pnpm run build:cli"

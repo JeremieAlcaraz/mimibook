@@ -23,6 +23,11 @@ interface BookCoverContextPayload {
   readonly registry: DeclarativeCoverRegistry;
   readonly interiorFingerprint: LoadedCoverWorkspace["project"]["interior"]["fingerprint"];
   readonly assets: Readonly<Record<string, string>>;
+  readonly backComposite?: Readonly<{
+    data: string;
+    current: boolean;
+    manifest: Readonly<{ artifact: Readonly<{ sha256: string }> }>;
+  }>;
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -36,6 +41,8 @@ export function App() {
   const [showGuides, setShowGuides] = useState(true);
   const [showSafeAreas, setShowSafeAreas] = useState(true);
   const [workspace, setWorkspace] = useState<Pick<LoadedCoverWorkspace, "project" | "panels"> | undefined>();
+  const [backComposite, setBackComposite] = useState<BookCoverContextPayload["backComposite"]>();
+  const [viewMode, setViewMode] = useState<"edit" | "final">("edit");
   const [contextError, setContextError] = useState<string | null>(null);
   const editor = useCoverEditor(workspace);
 
@@ -58,6 +65,8 @@ export function App() {
         }, context.interiorFingerprint);
         if (!cancelled) {
           setWorkspace(loaded);
+          setBackComposite(context.backComposite);
+          setViewMode("edit");
           setPageCountValue(String(loaded.project.interior.fingerprint.pageCount));
           setContextError(null);
         }
@@ -86,6 +95,9 @@ export function App() {
   const selectedDiagnostic = geometry && editor.selected
     ? diagnoseCompositionFrame(editor.selected.element.frame, editor.selected.region, geometry)
     : null;
+  const backCompositeCurrent = Boolean(backComposite?.current && workspace && (
+    JSON.stringify(editor.project.content.backCover) === JSON.stringify(workspace.project.content.backCover)
+  ));
 
   return (
     <main className="workspace">
@@ -110,30 +122,39 @@ export function App() {
           </p>
         )}
 
-        <ContentPanel
-          project={editor.project}
-          selected={editor.selected}
-          selectedId={editor.selectedId}
-          onSelect={editor.setSelectedId}
-          onAddText={editor.addText}
-          onAddImage={editor.addImage}
-          onUpdate={editor.updateElement}
-          onResize={editor.resizeElement}
-          onChangeRegion={editor.changeRegion}
-          onReorder={editor.reorderElement}
-          onRemove={editor.removeElement}
-          warning={editor.persistenceError ?? contextError ?? selectedWarning}
-          spineTextAllowed={geometry?.spineText.allowed ?? false}
-        />
+        {viewMode === "edit" ? (
+          <>
+            <ContentPanel
+              project={editor.project}
+              selected={editor.selected}
+              selectedId={editor.selectedId}
+              onSelect={editor.setSelectedId}
+              onAddText={editor.addText}
+              onAddImage={editor.addImage}
+              onUpdate={editor.updateElement}
+              onResize={editor.resizeElement}
+              onChangeRegion={editor.changeRegion}
+              onReorder={editor.reorderElement}
+              onRemove={editor.removeElement}
+              warning={editor.persistenceError ?? contextError ?? selectedWarning}
+              spineTextAllowed={geometry?.spineText.allowed ?? false}
+            />
 
-        {selectedDiagnostic ? (
-          <section className="frame-diagnostic" aria-label="Mesures du bloc sélectionné">
-            <h2>Mesures · TrimBox</h2>
-            <p>{formatFrame(selectedDiagnostic.percent, "%")}</p>
-            <p>{formatFrame(selectedDiagnostic.millimeters, "mm")}</p>
-            <p>{formatFrame(selectedDiagnostic.points, "pt")}</p>
+            {selectedDiagnostic ? (
+              <section className="frame-diagnostic" aria-label="Mesures du bloc sélectionné">
+                <h2>Mesures · TrimBox</h2>
+                <p>{formatFrame(selectedDiagnostic.percent, "%")}</p>
+                <p>{formatFrame(selectedDiagnostic.millimeters, "mm")}</p>
+                <p>{formatFrame(selectedDiagnostic.points, "pt")}</p>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <section className="final-mode-note" aria-label="Image finale">
+            <h2>Image finale</h2>
+            <p>Cette vue affiche le PNG généré. Reviens sur Modifier pour changer les calques.</p>
           </section>
-        ) : null}
+        )}
 
         <fieldset className="display-controls">
           <legend>Repères</legend>
@@ -144,7 +165,25 @@ export function App() {
 
       <section className="preview-panel" aria-labelledby="preview-title">
         <header className="preview-heading">
-          <h2 id="preview-title">Aperçu</h2>
+          <div>
+            <h2 id="preview-title">Aperçu</h2>
+            {backComposite ? (
+              <p className={backCompositeCurrent ? "composite-status composite-status--current" : "composite-status composite-status--stale"} role="status">
+                Image finale {backCompositeCurrent ? "actuelle" : "périmée"}
+              </p>
+            ) : <p className="composite-status">Image finale absente</p>}
+          </div>
+          <div className="preview-mode" role="group" aria-label="Vue de la quatrième">
+            <button type="button" aria-pressed={viewMode === "edit"} onClick={() => setViewMode("edit")}>Modifier</button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "final"}
+              disabled={!backComposite}
+              onClick={() => setViewMode("final")}
+            >
+              Voir l’image finale
+            </button>
+          </div>
           {geometry ? <p role="status" aria-live="polite">{geometry.pageCount} pages</p> : null}
         </header>
 
@@ -155,9 +194,10 @@ export function App() {
               showGuides={showGuides}
               showSafeAreas={showSafeAreas}
               project={editor.project}
-              selectedId={editor.selectedId}
-              onSelectElement={editor.setSelectedId}
-              onMoveElement={editor.moveElement}
+              backCompositeDataUrl={viewMode === "final" && backComposite ? `data:image/png;base64,${backComposite.data}` : null}
+              selectedId={viewMode === "edit" ? editor.selectedId : null}
+              onSelectElement={viewMode === "edit" ? editor.setSelectedId : () => undefined}
+              onMoveElement={viewMode === "edit" ? editor.moveElement : () => undefined}
             />
           ) : (
             <div className="preview-placeholder" role="status">

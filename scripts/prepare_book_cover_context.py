@@ -44,6 +44,18 @@ def main() -> None:
         path.relative_to(book_root)
         assets[asset["path"]] = base64.b64encode(path.read_bytes()).decode("ascii")
 
+    registry_bytes = registry_path.read_bytes()
+    composite_path = registry_path.parent / "cover" / "back-composite.png"
+    composite_manifest_path = registry_path.parent / "cover" / "back-composite.manifest.json"
+    back_composite = None
+    if composite_path.is_file() and composite_manifest_path.is_file():
+        manifest = json.loads(composite_manifest_path.read_text(encoding="utf-8"))
+        back_composite = {
+            "data": base64.b64encode(composite_path.read_bytes()).decode("ascii"),
+            "manifest": manifest,
+            "current": manifest.get("sources", {}).get("registrySha256") == hashlib.sha256(registry_bytes).hexdigest(),
+        }
+
     payload = {
         "registry": registry,
         "interiorFingerprint": {
@@ -53,6 +65,7 @@ def main() -> None:
             "pageCount": pages,
         },
         "assets": assets,
+        **({"backComposite": back_composite} if back_composite else {}),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

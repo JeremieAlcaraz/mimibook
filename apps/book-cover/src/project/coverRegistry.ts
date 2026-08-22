@@ -42,10 +42,11 @@ export interface DeclarativeCoverComposition {
     type: "image";
     role: "background";
     assetId: string;
+    reference: "trimBox" | "bleedBox";
+    focalPoint: Readonly<{ x: number; y: number }>;
     fit: "contain" | "cover";
     alt: string;
     opacity: number;
-    bleed: boolean;
   }>;
   readonly blocks: readonly (
     | Readonly<{ id: string; type: "text"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; text: string }>
@@ -240,7 +241,8 @@ function declarativeContent(
         assetId: background.assetId,
         fit: background.fit,
         alt: background.alt,
-        bleed: background.bleed,
+        focalPoint: background.focalPoint,
+        bleed: background.reference === "bleedBox",
       });
     }
     for (const block of composition.blocks) {

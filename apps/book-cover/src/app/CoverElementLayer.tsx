@@ -99,7 +99,7 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
                 width={frame.widthPoints}
                 height={frame.heightPoints}
                 opacity={element.opacity}
-                preserveAspectRatio={element.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}
+                preserveAspectRatio={imagePreserveAspectRatio(element.fit, element.focalPoint)}
               />
             ) : element.type === "text" && region === "spine" ? (
               <text
@@ -167,6 +167,16 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
       })}
     </g>
   );
+}
+
+function imagePreserveAspectRatio(
+  fit: "contain" | "cover",
+  focalPoint: Readonly<{ x: number; y: number }> | undefined,
+): string {
+  const point = focalPoint ?? { x: 0.5, y: 0.5 };
+  const x = point.x < 1 / 3 ? "xMin" : point.x > 2 / 3 ? "xMax" : "xMid";
+  const y = point.y < 1 / 3 ? "YMin" : point.y > 2 / 3 ? "YMax" : "YMid";
+  return `${x}${y} ${fit === "cover" ? "slice" : "meet"}`;
 }
 
 function cssFontFamily(fontFamily: "serif" | "sans" | "lora" | "montserrat"): string {

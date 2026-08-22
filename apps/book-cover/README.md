@@ -143,6 +143,8 @@ L'aperçu SVG utilise directement les points PDF du moteur dans son `viewBox`. M
 
 La section `Contenu` ajoute des textes ou images sur la première, le dos ou la quatrième. Les éléments se déplacent à la souris ou au clavier, se redimensionnent depuis l'inspecteur et restent attachés à leur région lorsque la pagination change. Les sorties de zone sûre et le texte de dos interdit sont signalés. Le projet est sauvegardé localement après chaque modification.
 
+Pour une quatrième déclarative, `book-cover render-back --book-root <book-root>` réutilise l’export PDF vectoriel et Poppler pour produire un PNG déterministe de `1313 × 2136 px` à 300 DPI. Le manifeste associe registry, composition, background, fontes et artefact par SHA-256. L’application bascule entre **Modifier** et **Voir l’image finale** ; l’image dérivée reste sous `build/<book-id>/cover/` et ne remplace jamais les sources ni le panneau vectoriel de `cover.pdf`.
+
 La pagination initiale `204` est uniquement l'exemple de référence audité, jamais une constante géométrique. Toute valeur entière admissible recalcule la planche.
 
 ## Hors scope actuel
@@ -170,7 +172,7 @@ just status
 just book-cover-dev books/le-monde-va-vite-pas-nous
 ```
 
-`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et les builds Vite de l’interface et de la CLI. `just dev` lance l’aperçu local. Le workflow de release est disponible depuis la racine avec `just book-cover-release <book-root> <project> <version>`.
+`just check` installe les dépendances verrouillées, vérifie la documentation, exécute le typecheck, les tests et les builds Vite de l’interface et de la CLI. `just dev` lance l’aperçu local. Depuis la racine, `just book-cover-render-back <book-root>` construit l’image finale de la quatrième ; le workflow de release reste disponible avec `just book-cover-release <book-root> <project> <version>`.
 
 ## Documentation Lulu
 

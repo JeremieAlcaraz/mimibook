@@ -299,7 +299,7 @@ function parseTextRuns(value: unknown, field: string): CoverTextElement["runs"] 
 function parseImageElement(element: Record<string, unknown>, field: string): CoverImageElement {
   exactAndOptionalKeys(element, field, [
     "id", "type", "name", "frame", "rotationDegrees", "opacity", "assetId", "fit", "alt",
-  ], ["role", "bleed"]);
+  ], ["role", "bleed", "focalPoint"]);
   if (element.type !== "image") fail(`${field}.type`, "must equal image");
   if (element.fit !== "contain" && element.fit !== "cover") fail(`${field}.fit`, "must be contain or cover");
   return {
@@ -308,7 +308,17 @@ function parseImageElement(element: Record<string, unknown>, field: string): Cov
     assetId: stableId(element.assetId, `${field}.assetId`),
     fit: element.fit,
     alt: typeof element.alt === "string" ? element.alt : fail(`${field}.alt`, "must be a string"),
+    ...(element.focalPoint === undefined ? {} : { focalPoint: parseFocalPoint(element.focalPoint, `${field}.focalPoint`) }),
     ...(element.bleed === undefined ? {} : { bleed: element.bleed === true ? true : element.bleed === false ? false : fail(`${field}.bleed`, "must be boolean") }),
+  };
+}
+
+function parseFocalPoint(value: unknown, field: string): Readonly<{ x: number; y: number }> {
+  const point = record(value, field);
+  exactKeys(point, field, ["x", "y"]);
+  return {
+    x: finiteNumber(point.x, `${field}.x`, 0, 1),
+    y: finiteNumber(point.y, `${field}.y`, 0, 1),
   };
 }
 

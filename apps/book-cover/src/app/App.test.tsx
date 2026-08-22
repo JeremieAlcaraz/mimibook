@@ -26,6 +26,14 @@ describe("App", () => {
     );
   });
 
+  it("keeps final-image mode unavailable until a generated composite is loaded", () => {
+    render(<App />);
+
+    expect(screen.getByRole("button", { name: "Modifier" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Voir l’image finale" })).toBeDisabled();
+    expect(screen.getByText("Image finale absente")).toBeInTheDocument();
+  });
+
   it("recomputes the spread when a keyboard user changes page count", async () => {
     const user = userEvent.setup();
     render(<App />);
