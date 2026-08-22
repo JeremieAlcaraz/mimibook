@@ -4,7 +4,7 @@ Le projet de couverture est un document JSON versionné. Il conserve les entrée
 
 ## Version courante : schéma v2
 
-Le contenu éditorial canonique des faces est désormais chargé depuis `build/<book-id>/book.registry.json`, compilé à partir de `cover/cover.yaml`. L’état de composition visuelle reste un projet v1/v2 séparé : il ne remplace jamais les panneaux déclaratifs.
+Le contenu éditorial canonique des faces est désormais chargé depuis `build/<book-id>/book.registry.json`, compilé à partir de `cover/cover.yaml`. Un panneau peut référencer une composition sémantique YAML (`composition: cover/back.yaml`) contenant le fond, les blocs, leurs rôles et leur typographie. L’état de composition visuelle reste un projet v1/v2 séparé : il ne remplace jamais les panneaux déclaratifs.
 
 Le schéma v2 ajoute les éléments texte/image et les ressources incorporées aux trois régions sémantiques :
 
@@ -145,6 +145,19 @@ La comparaison physique accepte une tolérance de 0,5 mm afin de reconnaître le
 Typst incorpore notamment `CreationDate` et `ModDate`. Un rebuild peut donc changer le SHA-256 sans modifier le texte, la pagination ou le rendu. Ce cas produit `artifact-changed` avec une couverture `compatible` lorsque l’inspection complète confirme les dimensions attendues.
 
 Le chemin source et les métadonnées ne sont jamais eux-mêmes des raisons d’obsolescence. Le format persistant reste en schéma v2 : les projets v1/v2 existants conservent leur fingerprint exact et ne nécessitent aucune migration de données pour utiliser cette évaluation structurée.
+
+## Composition sémantique d’un panneau
+
+Une composition déclarative utilise des frames normalisés relatifs à la `TrimBox`, avec origine en haut à gauche. Elle peut contenir :
+
+- une clé `background` distincte, référencée par `assetId`, avec `fit`, `opacity`, texte alternatif et `bleed` ;
+- des blocs `text` ou `richText` munis d’un `role` éditorial stable ;
+- une typographie reproductible (`fontFamily`, graisse, style, points, interligne, interlettrage, couleur et alignement) ;
+- des `reservedArea`, par exemple pour le code-barres Lulu.
+
+Le fond avec `bleed: true` est le seul élément étendu automatiquement au-delà du trim vers les bords extérieurs de la planche. Les textes restent contrôlés par la zone sûre. La `MediaBox`, la taille physique et les conversions en points ou millimètres sont toujours dérivées du profil et de la pagination ; elles ne sont pas persistées dans le YAML.
+
+Le registry conserve la composition parsée avec le chemin, la taille et le SHA-256 de sa source. Sans `editorState`, l’éditeur matérialise directement cette composition. Le texte n’a donc pas besoin d’être recopié dans un projet JSON.
 
 ## Panneaux déclaratifs et état visuel
 

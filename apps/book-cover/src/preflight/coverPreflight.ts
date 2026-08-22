@@ -68,7 +68,7 @@ function within(actual: number, expected: number, epsilon = POINTS_EPSILON): boo
   return Math.abs(actual - expected) <= epsilon;
 }
 
-function usedFamilies(project: CoverProject): Set<"serif" | "sans"> {
+function usedFamilies(project: CoverProject): Set<"serif" | "sans" | "lora" | "montserrat"> {
   const latest = migrateCoverProjectToLatest(validateCoverProject(project));
   return new Set(
     Object.values(latest.content)
@@ -183,7 +183,9 @@ export async function preflightCoverPdf(
         false,
         issue === "outside-safe-area"
           ? `L’élément ${item.element.id} sort de la zone sûre.`
-          : `Le texte de dos ${item.element.id} n’est pas autorisé pour cette pagination.`,
+          : issue === "reserved-area-overlap"
+            ? `L’élément ${item.element.id} chevauche une zone réservée.`
+            : `Le texte de dos ${item.element.id} n’est pas autorisé pour cette pagination.`,
       ));
     }
   }
@@ -196,7 +198,9 @@ export async function preflightCoverPdf(
 
   const families = usedFamilies(project);
   for (const family of families) {
-    const present = generated.resources.fonts.some((resource) => resource.id === family && resource.sha256.length === 64);
+    const present = generated.resources.fonts.some((resource) => (
+      (resource.id === family || resource.id.startsWith(family)) && resource.sha256.length === 64
+    ));
     checks.push(check(
       `resources.font.${family}`,
       "resources",

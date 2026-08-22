@@ -204,14 +204,20 @@
   .range-field { grid-template-columns: 44px minmax(0, 1fr); align-items: center; }
   .range-field input { width: 100%; accent-color: var(--violet); }
   .content-warning { margin: 0; color: var(--warning); font-size: 9px; line-height: 1.4; }
+  .frame-diagnostic { margin-top: 18px; padding: 12px; border: 1px solid rgb(41 38 34 / 10%); border-radius: 4px; background: rgb(255 255 255 / 38%); }
+  .frame-diagnostic h2 { margin: 0 0 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+  .frame-diagnostic p { margin: 3px 0; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
   .element-actions { display: flex; gap: 5px; }
   .element-actions .danger-action { margin-left: auto; color: #994638; }
 
   .cover-element { cursor: move; outline: none; }
-  .cover-text { width: 100%; height: 100%; display: flex; align-items: center; overflow: hidden; line-height: 1.08; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cover-text { width: 100%; height: 100%; display: flex; align-items: center; overflow: hidden; line-height: 1.08; white-space: pre; overflow-wrap: normal; }
+  .cover-text-content { display: block; width: 100%; }
   .cover-text--left { justify-content: flex-start; text-align: left; }
   .cover-text--center { justify-content: center; text-align: center; }
   .cover-text--right { justify-content: flex-end; text-align: right; }
+  .cover-text--justify { justify-content: flex-start; text-align: justify; }
+  .reserved-area { fill: rgb(255 255 255 / 58%); stroke: rgb(61 49 85 / 42%); stroke-width: 1; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
   .spine-element-text { pointer-events: none; }
   .element-hitbox { fill: transparent; stroke: transparent; stroke-width: 1; vector-effect: non-scaling-stroke; }
   .cover-element:hover .element-hitbox, .cover-element:focus-visible .element-hitbox { stroke: rgb(61 49 85 / 55%); }

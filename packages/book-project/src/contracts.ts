@@ -48,8 +48,83 @@ export interface CoverAssetV1 {
   readonly mediaType: CoverAssetMediaType;
 }
 
+export interface NormalizedCoverFrameV1 {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type DeclarativeFontFamilyV1 = "lora" | "montserrat";
+export type DeclarativeFontWeightV1 = 400 | 600 | 700;
+export type DeclarativeFontStyleV1 = "normal" | "italic";
+export type DeclarativeTextAlignV1 = "left" | "center" | "right" | "justify";
+
+export interface DeclarativeTypographyV1 {
+  readonly fontFamily: DeclarativeFontFamilyV1;
+  readonly fontWeight: DeclarativeFontWeightV1;
+  readonly fontStyle: DeclarativeFontStyleV1;
+  readonly sizePoints: number;
+  readonly lineHeight: number;
+  readonly letterSpacingPoints: number;
+  readonly color: string;
+  readonly align: DeclarativeTextAlignV1;
+}
+
+interface DeclarativeBlockBaseV1 {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+  readonly frame: NormalizedCoverFrameV1;
+}
+
+export interface DeclarativeTextBlockV1 extends DeclarativeBlockBaseV1 {
+  readonly type: "text";
+  readonly typography: DeclarativeTypographyV1;
+  readonly text: string;
+}
+
+export interface DeclarativeRichTextRunV1 {
+  readonly text: string;
+  readonly fontWeight?: DeclarativeFontWeightV1;
+  readonly fontStyle?: DeclarativeFontStyleV1;
+}
+
+export interface DeclarativeRichTextBlockV1 extends DeclarativeBlockBaseV1 {
+  readonly type: "richText";
+  readonly typography: DeclarativeTypographyV1;
+  readonly runs: readonly DeclarativeRichTextRunV1[];
+}
+
+export interface DeclarativeReservedAreaV1 extends DeclarativeBlockBaseV1 {
+  readonly type: "reservedArea";
+}
+
+export interface DeclarativePanelBackgroundV1 {
+  readonly id: string;
+  readonly type: "image";
+  readonly role: "background";
+  readonly assetId: string;
+  readonly fit: "contain" | "cover";
+  readonly alt: string;
+  readonly opacity: number;
+  readonly bleed: boolean;
+}
+
+export interface CoverCompositionV1 {
+  readonly schemaVersion: typeof BOOK_PROJECT_SCHEMA_VERSION;
+  readonly coordinateSpace: Readonly<{
+    readonly reference: "trimBox";
+    readonly origin: "top-left";
+    readonly units: "normalized";
+  }>;
+  readonly background?: DeclarativePanelBackgroundV1;
+  readonly blocks: readonly (DeclarativeTextBlockV1 | DeclarativeRichTextBlockV1 | DeclarativeReservedAreaV1)[];
+}
+
 export interface CoverPanelV1 {
   readonly markdown?: string;
+  readonly composition?: string;
   readonly assets?: readonly string[];
 }
 

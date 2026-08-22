@@ -19,6 +19,7 @@ import {
 } from "./sourceFingerprint.js";
 import { serializeStableJson } from "./stableJson.js";
 import { validateBookRegistry } from "./validateBookRegistry.js";
+import { parseCoverComposition } from "./validateBookProject.js";
 
 export async function compileBookRegistry(bookRoot: string): Promise<CompiledBookRegistry> {
   const project = await loadBookProject(bookRoot);
@@ -113,13 +114,32 @@ async function compilePanel(
   sources: SourceReader,
 ): Promise<RegistryCoverPanel> {
   const markdown = panel.markdown ? await sources.read(panel.markdown) : null;
+  const compositionPath = panel.composition;
+  const compositionSource = compositionPath ? await sources.read(compositionPath) : null;
+  const composition = compositionSource
+    ? parseCoverComposition(decodeUtf8(compositionSource), compositionPath)
+    : null;
+  const panelAssets = panel.assets ?? [];
+  if (composition?.background && !panelAssets.includes(composition.background.assetId)) {
+    throw new BookProjectError(
+      "UNKNOWN_REFERENCE",
+      `${compositionPath} background references asset ${composition.background.assetId} outside panel ${id}`,
+      { source: compositionPath!, details: [composition.background.assetId, id] },
+    );
+  }
   return {
     id,
-    assets: panel.assets ?? [],
+    assets: panelAssets,
     ...(markdown ? {
       markdown: {
         ...markdown.fingerprint,
         content: decodeUtf8(markdown),
+      },
+    } : {}),
+    ...(compositionSource && composition ? {
+      composition: {
+        ...compositionSource.fingerprint,
+        content: composition,
       },
     } : {}),
   };

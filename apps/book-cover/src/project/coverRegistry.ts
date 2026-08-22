@@ -5,7 +5,13 @@ import {
   parseCoverProject,
   type LatestCoverProject,
 } from "./coverProject";
-import type { CoverRegionId, EmbeddedCoverAsset } from "./coverElements";
+import type {
+  CoverElement,
+  CoverRegionId,
+  CoverTextRun,
+  EmbeddedCoverAsset,
+  NormalizedFrame,
+} from "./coverElements";
 
 export const COVER_PANEL_IDS = ["front", "spine", "back", "insideFront", "insideBack"] as const;
 export type DeclarativeCoverPanelId = typeof COVER_PANEL_IDS[number];
@@ -17,10 +23,42 @@ export interface CoverRegistryFingerprint {
   readonly byteSize: number;
 }
 
+export interface DeclarativeCoverTypography {
+  readonly fontFamily: "lora" | "montserrat";
+  readonly fontWeight: 400 | 600 | 700;
+  readonly fontStyle: "normal" | "italic";
+  readonly sizePoints: number;
+  readonly lineHeight: number;
+  readonly letterSpacingPoints: number;
+  readonly color: string;
+  readonly align: "left" | "center" | "right" | "justify";
+}
+
+export interface DeclarativeCoverComposition {
+  readonly schemaVersion: 1;
+  readonly coordinateSpace: Readonly<{ reference: "trimBox"; origin: "top-left"; units: "normalized" }>;
+  readonly background?: Readonly<{
+    id: string;
+    type: "image";
+    role: "background";
+    assetId: string;
+    fit: "contain" | "cover";
+    alt: string;
+    opacity: number;
+    bleed: boolean;
+  }>;
+  readonly blocks: readonly (
+    | Readonly<{ id: string; type: "text"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; text: string }>
+    | Readonly<{ id: string; type: "richText"; name: string; role: string; frame: NormalizedFrame; typography: DeclarativeCoverTypography; runs: readonly CoverTextRun[] }>
+    | Readonly<{ id: string; type: "reservedArea"; name: string; role: string; frame: NormalizedFrame }>
+  )[];
+}
+
 export interface CoverRegistryPanel {
   readonly id: DeclarativeCoverPanelId;
   readonly assets: readonly string[];
   readonly markdown?: CoverRegistryFingerprint & { readonly content: string };
+  readonly composition?: CoverRegistryFingerprint & { readonly content: DeclarativeCoverComposition };
 }
 
 export interface CoverRegistryAsset extends CoverRegistryFingerprint {
@@ -52,6 +90,7 @@ export interface DeclarativeCoverRegistry {
 export interface LoadedDeclarativeCoverPanel {
   readonly id: DeclarativeCoverPanelId;
   readonly markdown?: Readonly<{ path: string; content: string; sha256: string }>;
+  readonly composition?: Readonly<{ path: string; content: DeclarativeCoverComposition; sha256: string }>;
   readonly assets: readonly CoverRegistryAsset[];
 }
 
@@ -107,6 +146,9 @@ function asPanelMap(registry: DeclarativeCoverRegistry): Readonly<Record<Declara
       ...(rawPanel.markdown
         ? { markdown: { path: rawPanel.markdown.path, content: rawPanel.markdown.content, sha256: rawPanel.markdown.sha256 } }
         : {}),
+      ...(rawPanel.composition
+        ? { composition: { path: rawPanel.composition.path, content: rawPanel.composition.content, sha256: rawPanel.composition.sha256 } }
+        : {}),
     };
   }
   return panels;
@@ -160,13 +202,84 @@ export async function loadCoverWorkspace(
   const editorState = registry.cover.editorState && reader.readText
     ? migrateCoverProjectToLatest(parseCoverProject(await reader.readText(registry.cover.editorState.path)))
     : null;
-  const project = editorState ?? createCoverProject({
+  const emptyProject = createCoverProject({
     projectId: `${registry.book.id}-cover`,
     profileId: "lulu-pocketbook-paperback",
     sourcePath: interiorPath,
     fingerprint: fingerprintedInterior,
   });
+  const project = editorState ?? {
+    ...emptyProject,
+    content: declarativeContent(panels),
+  };
   return { panels, editorState, assets, project: { ...project, assets } };
+}
+
+function declarativeContent(
+  panels: Readonly<Record<DeclarativeCoverPanelId, LoadedDeclarativeCoverPanel>>,
+): LatestCoverProject["content"] {
+  const content: Record<CoverRegionId, CoverElement[]> = {
+    backCover: [],
+    spine: [],
+    frontCover: [],
+  };
+  for (const panel of Object.values(panels)) {
+    const region = panelRegion(panel.id);
+    if (!region || !panel.composition) continue;
+    const composition = panel.composition.content;
+    if (composition.background) {
+      const background = composition.background;
+      content[region].push({
+        id: background.id,
+        type: "image",
+        name: "Image de fond",
+        role: background.role,
+        frame: { x: 0, y: 0, width: 1, height: 1 },
+        rotationDegrees: 0,
+        opacity: background.opacity,
+        assetId: background.assetId,
+        fit: background.fit,
+        alt: background.alt,
+        bleed: background.bleed,
+      });
+    }
+    for (const block of composition.blocks) {
+      if (block.type === "reservedArea") {
+        content[region].push({
+          id: block.id,
+          type: "reservedArea",
+          name: block.name,
+          role: block.role,
+          frame: block.frame,
+          rotationDegrees: 0,
+          opacity: 1,
+        });
+        continue;
+      }
+      const typography = block.typography;
+      const runs = block.type === "richText" ? block.runs : undefined;
+      content[region].push({
+        id: block.id,
+        type: "text",
+        name: block.name,
+        role: block.role,
+        frame: block.frame,
+        rotationDegrees: 0,
+        opacity: 1,
+        text: block.type === "richText" ? block.runs.map(({ text }) => text).join("") : block.text,
+        ...(runs ? { runs } : {}),
+        fontFamily: typography.fontFamily,
+        fontWeight: typography.fontWeight,
+        fontStyle: typography.fontStyle,
+        fontSizePoints: typography.sizePoints,
+        lineHeight: typography.lineHeight,
+        letterSpacingPoints: typography.letterSpacingPoints,
+        color: typography.color,
+        align: typography.align,
+      });
+    }
+  }
+  return content;
 }
 
 export function panelRegion(id: DeclarativeCoverPanelId): CoverRegionId | null {

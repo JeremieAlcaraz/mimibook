@@ -5,6 +5,7 @@ import type {
   CoverElement,
   CoverImageElement,
   CoverRegionId,
+  CoverReservedAreaElement,
   CoverTextElement,
   EmbeddedCoverAsset,
   NormalizedFrame,
@@ -104,9 +105,18 @@ function record(value: unknown, field: string): Record<string, unknown> {
 }
 
 function exactKeys(value: Record<string, unknown>, field: string, keys: readonly string[]): void {
-  const expected = new Set(keys);
+  exactAndOptionalKeys(value, field, keys, []);
+}
+
+function exactAndOptionalKeys(
+  value: Record<string, unknown>,
+  field: string,
+  required: readonly string[],
+  optional: readonly string[],
+): void {
+  const expected = new Set([...required, ...optional]);
   const unknown = Object.keys(value).filter((key) => !expected.has(key));
-  const missing = keys.filter((key) => !(key in value));
+  const missing = required.filter((key) => !(key in value));
   if (unknown.length > 0) fail(field, `unknown field(s): ${unknown.join(", ")}`);
   if (missing.length > 0) fail(field, `missing field(s): ${missing.join(", ")}`);
 }
@@ -224,6 +234,7 @@ function parseElementBase(element: Record<string, unknown>, field: string) {
   return {
     id: stableId(element.id, `${field}.id`),
     name: nonEmptyString(element.name, `${field}.name`),
+    ...(element.role === undefined ? {} : { role: stableId(element.role, `${field}.role`) }),
     frame: parseFrame(element.frame, `${field}.frame`),
     rotationDegrees: finiteNumber(element.rotationDegrees, `${field}.rotationDegrees`, -180, 180),
     opacity: finiteNumber(element.opacity, `${field}.opacity`, 0, 1),
@@ -231,30 +242,64 @@ function parseElementBase(element: Record<string, unknown>, field: string) {
 }
 
 function parseTextElement(element: Record<string, unknown>, field: string): CoverTextElement {
-  exactKeys(element, field, [
+  exactAndOptionalKeys(element, field, [
     "id", "type", "name", "frame", "rotationDegrees", "opacity",
     "text", "fontFamily", "fontSizePoints", "color", "align",
-  ]);
+  ], ["role", "runs", "fontWeight", "fontStyle", "lineHeight", "letterSpacingPoints"]);
   if (element.type !== "text") fail(`${field}.type`, "must equal text");
-  if (element.fontFamily !== "serif" && element.fontFamily !== "sans") fail(`${field}.fontFamily`, "must be serif or sans");
-  if (element.align !== "left" && element.align !== "center" && element.align !== "right") fail(`${field}.align`, "must be left, center, or right");
+  const families = ["serif", "sans", "lora", "montserrat"];
+  if (!families.includes(String(element.fontFamily))) fail(`${field}.fontFamily`, "must be serif, sans, lora, or montserrat");
+  const aligns = ["left", "center", "right", "justify"];
+  if (!aligns.includes(String(element.align))) fail(`${field}.align`, "must be left, center, right, or justify");
   const color = nonEmptyString(element.color, `${field}.color`);
   if (!/^#[0-9a-fA-F]{6}$/.test(color)) fail(`${field}.color`, "must be a six-digit hex color");
+  const fontWeight = element.fontWeight === undefined ? undefined : parseFontWeight(element.fontWeight, `${field}.fontWeight`);
+  const fontStyle = element.fontStyle === undefined ? undefined : parseFontStyle(element.fontStyle, `${field}.fontStyle`);
+  const runs = element.runs === undefined ? undefined : parseTextRuns(element.runs, `${field}.runs`);
   return {
     ...parseElementBase(element, field),
     type: "text",
     text: typeof element.text === "string" ? element.text : fail(`${field}.text`, "must be a string"),
-    fontFamily: element.fontFamily,
+    ...(runs ? { runs } : {}),
+    fontFamily: element.fontFamily as CoverTextElement["fontFamily"],
+    ...(fontWeight ? { fontWeight } : {}),
+    ...(fontStyle ? { fontStyle } : {}),
     fontSizePoints: finiteNumber(element.fontSizePoints, `${field}.fontSizePoints`, 4, 200),
+    ...(element.lineHeight === undefined ? {} : { lineHeight: finiteNumber(element.lineHeight, `${field}.lineHeight`, 0.8, 3) }),
+    ...(element.letterSpacingPoints === undefined ? {} : { letterSpacingPoints: finiteNumber(element.letterSpacingPoints, `${field}.letterSpacingPoints`, -2, 10) }),
     color: color.toLowerCase(),
-    align: element.align,
+    align: element.align as CoverTextElement["align"],
   };
 }
 
+function parseFontWeight(value: unknown, field: string): 400 | 600 | 700 {
+  if (value !== 400 && value !== 600 && value !== 700) fail(field, "must be 400, 600, or 700");
+  return value;
+}
+
+function parseFontStyle(value: unknown, field: string): "normal" | "italic" {
+  if (value !== "normal" && value !== "italic") fail(field, "must be normal or italic");
+  return value;
+}
+
+function parseTextRuns(value: unknown, field: string): CoverTextElement["runs"] {
+  if (!Array.isArray(value) || value.length === 0) fail(field, "must be a non-empty array");
+  return value.map((candidate, index) => {
+    const run = record(candidate, `${field}[${index}]`);
+    exactAndOptionalKeys(run, `${field}[${index}]`, ["text"], ["fontWeight", "fontStyle"]);
+    if (typeof run.text !== "string" || run.text.length === 0) fail(`${field}[${index}].text`, "must be non-empty");
+    return {
+      text: run.text,
+      ...(run.fontWeight === undefined ? {} : { fontWeight: parseFontWeight(run.fontWeight, `${field}[${index}].fontWeight`) }),
+      ...(run.fontStyle === undefined ? {} : { fontStyle: parseFontStyle(run.fontStyle, `${field}[${index}].fontStyle`) }),
+    };
+  });
+}
+
 function parseImageElement(element: Record<string, unknown>, field: string): CoverImageElement {
-  exactKeys(element, field, [
+  exactAndOptionalKeys(element, field, [
     "id", "type", "name", "frame", "rotationDegrees", "opacity", "assetId", "fit", "alt",
-  ]);
+  ], ["role", "bleed"]);
   if (element.type !== "image") fail(`${field}.type`, "must equal image");
   if (element.fit !== "contain" && element.fit !== "cover") fail(`${field}.fit`, "must be contain or cover");
   return {
@@ -263,13 +308,26 @@ function parseImageElement(element: Record<string, unknown>, field: string): Cov
     assetId: stableId(element.assetId, `${field}.assetId`),
     fit: element.fit,
     alt: typeof element.alt === "string" ? element.alt : fail(`${field}.alt`, "must be a string"),
+    ...(element.bleed === undefined ? {} : { bleed: element.bleed === true ? true : element.bleed === false ? false : fail(`${field}.bleed`, "must be boolean") }),
   };
+}
+
+function parseReservedAreaElement(element: Record<string, unknown>, field: string): CoverReservedAreaElement {
+  exactAndOptionalKeys(
+    element,
+    field,
+    ["id", "type", "name", "frame", "rotationDegrees", "opacity"],
+    ["role"],
+  );
+  if (element.type !== "reservedArea") fail(`${field}.type`, "must equal reservedArea");
+  return { ...parseElementBase(element, field), type: "reservedArea" };
 }
 
 function parseElement(value: unknown, field: string): CoverElement {
   const element = record(value, field);
   if (element.type === "text") return parseTextElement(element, field);
   if (element.type === "image") return parseImageElement(element, field);
+  if (element.type === "reservedArea") return parseReservedAreaElement(element, field);
   return fail(`${field}.type`, `unsupported element type: ${String(element.type)}`);
 }
 

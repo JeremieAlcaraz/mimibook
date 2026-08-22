@@ -2,11 +2,13 @@ import { Ajv2020, type AnySchema, type ErrorObject, type ValidateFunction } from
 import { parseDocument } from "yaml";
 
 import bookSchema from "../schemas/book.schema.json" with { type: "json" };
+import coverCompositionSchema from "../schemas/cover-composition.schema.json" with { type: "json" };
 import coverSchema from "../schemas/cover.schema.json" with { type: "json" };
 import publicationSchema from "../schemas/publication.schema.json" with { type: "json" };
 import type {
   BookDescriptorV1,
   BookProjectContractsV1,
+  CoverCompositionV1,
   CoverDescriptorV1,
   PublicationManifestV1,
 } from "./contracts.js";
@@ -27,6 +29,7 @@ ajv.addFormat("book-project-relative-path", {
 const validateBook = ajv.compile<BookDescriptorV1>(bookSchema as AnySchema);
 const validatePublication = ajv.compile<PublicationManifestV1>(publicationSchema as AnySchema);
 const validateCover = ajv.compile<CoverDescriptorV1>(coverSchema as AnySchema);
+const validateCoverComposition = ajv.compile<CoverCompositionV1>(coverCompositionSchema as AnySchema);
 
 export function parseBookDescriptor(source: string, sourceName = "book.yaml"): BookDescriptorV1 {
   const book = parseAndValidate(source, sourceName, validateBook);
@@ -48,6 +51,37 @@ export function parsePublicationManifest(
     );
   }
   return publication;
+}
+
+export function parseCoverComposition(
+  source: string,
+  sourceName = "cover/composition.yaml",
+): CoverCompositionV1 {
+  const composition = parseAndValidate(source, sourceName, validateCoverComposition);
+  const ids = [composition.background?.id, ...composition.blocks.map(({ id }) => id)].filter(
+    (id): id is string => Boolean(id),
+  );
+  if (new Set(ids).size !== ids.length) {
+    throw new BookProjectError("DUPLICATE_ID", `${sourceName} contains duplicate composition ids`, {
+      source: sourceName,
+      details: ids.filter((id, index) => ids.indexOf(id) !== index),
+    });
+  }
+  for (const block of composition.blocks) {
+    if (block.frame.x + block.frame.width > 1 + Number.EPSILON) {
+      throw new BookProjectError("SCHEMA_VALIDATION", `${sourceName} block ${block.id} exceeds the trim width`, {
+        source: sourceName,
+        details: [block.id],
+      });
+    }
+    if (block.frame.y + block.frame.height > 1 + Number.EPSILON) {
+      throw new BookProjectError("SCHEMA_VALIDATION", `${sourceName} block ${block.id} exceeds the trim height`, {
+        source: sourceName,
+        details: [block.id],
+      });
+    }
+  }
+  return composition;
 }
 
 export function parseCoverDescriptor(source: string, sourceName = "cover/cover.yaml"): CoverDescriptorV1 {

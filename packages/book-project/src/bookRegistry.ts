@@ -1,6 +1,7 @@
 import type {
   BookAuthorV1,
   CoverAssetMediaType,
+  CoverCompositionV1,
   CoverPanelId,
   PublicationFormat,
 } from "./contracts.js";
@@ -37,10 +38,15 @@ export interface RegistryCoverMarkdown extends RegistrySourceFile {
   readonly content: string;
 }
 
+export interface RegistryCoverComposition extends RegistrySourceFile {
+  readonly content: CoverCompositionV1;
+}
+
 export interface RegistryCoverPanel {
   readonly id: CoverPanelId;
   readonly assets: readonly string[];
   readonly markdown?: RegistryCoverMarkdown;
+  readonly composition?: RegistryCoverComposition;
 }
 
 export interface BookRegistryV1 {

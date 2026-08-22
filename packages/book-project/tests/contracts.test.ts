@@ -11,6 +11,7 @@ import {
   isBookProjectRelativePath,
   loadBookProject,
   parseBookDescriptor,
+  parseCoverComposition,
   parseCoverDescriptor,
   parsePublicationManifest,
   resolveBookPath,
@@ -41,6 +42,48 @@ describe("versioned declarative contracts", () => {
     expect(Object.keys(loaded.cover.panels)).toEqual(COVER_PANEL_IDS);
     expect(loaded.cover.panels.front.assets).toEqual(["portrait"]);
     expect(loaded.publication.profiles.map(({ format }) => format)).toEqual(["pocket", "a4"]);
+  });
+
+  it("validates semantic compositions with a bleed background and bounded blocks", () => {
+    const source = `
+schemaVersion: 1
+coordinateSpace: { reference: trimBox, origin: top-left, units: normalized }
+background:
+  id: back-background
+  type: image
+  role: background
+  assetId: back-background
+  fit: cover
+  alt: Fond
+  opacity: 1
+  bleed: true
+blocks:
+  - id: hook
+    type: text
+    name: Accroche
+    role: hook
+    frame: { x: 0.2, y: 0.1, width: 0.6, height: 0.1 }
+    typography:
+      fontFamily: lora
+      fontWeight: 400
+      fontStyle: italic
+      sizePoints: 10
+      lineHeight: 1.2
+      letterSpacingPoints: 0
+      color: "#263d5a"
+      align: center
+    text: Accroche
+  - id: barcode
+    type: reservedArea
+    name: Code-barres
+    role: printer-barcode
+    frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 }
+`;
+    const composition = parseCoverComposition(source, "cover/back.yaml");
+    expect(composition.background).toMatchObject({ assetId: "back-background", bleed: true });
+    expect(composition.blocks.map(({ role }) => role)).toEqual(["hook", "printer-barcode"]);
+    expect(() => parseCoverComposition(source.replace("width: 0.6", "width: 0.9"), "cover/back.yaml"))
+      .toThrowError(expect.objectContaining({ code: "SCHEMA_VALIDATION" }));
   });
 
   it("rejects unknown fields at root and nested levels", async () => {

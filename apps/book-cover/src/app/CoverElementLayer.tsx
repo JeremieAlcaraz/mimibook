@@ -64,6 +64,7 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
         const centerY = frame.yPoints + frame.heightPoints / 2;
         const selected = selectedId === element.id;
         const asset = element.type === "image" ? assets.get(element.assetId) : null;
+        const fontFamily = element.type === "text" ? cssFontFamily(element.fontFamily) : undefined;
         return (
           <g
             key={element.id}
@@ -81,7 +82,16 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
             onPointerCancel={() => { drag.current = null; }}
             onKeyDown={(event) => keyDown(event, element.id)}
           >
-            {element.type === "image" && asset ? (
+            {element.type === "reservedArea" ? (
+              <rect
+                className="reserved-area"
+                x={frame.xPoints}
+                y={frame.yPoints}
+                width={frame.widthPoints}
+                height={frame.heightPoints}
+                aria-label={element.name}
+              />
+            ) : element.type === "image" && asset ? (
               <image
                 href={asset.dataUrl}
                 x={frame.xPoints}
@@ -98,8 +108,11 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
                 y={centerY}
                 opacity={element.opacity}
                 fill={element.color}
-                fontFamily={element.fontFamily === "serif" ? "Georgia, serif" : "Inter, sans-serif"}
+                fontFamily={fontFamily}
                 fontSize={element.fontSizePoints}
+                fontStyle={element.fontStyle ?? "normal"}
+                fontWeight={element.fontWeight ?? 400}
+                letterSpacing={element.letterSpacingPoints ?? 0}
                 textAnchor="middle"
                 dominantBaseline="central"
                 transform={`rotate(-90 ${centerX} ${centerY})`}
@@ -118,11 +131,27 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
                   className={`cover-text cover-text--${element.align}`}
                   style={{
                     color: element.color,
-                    fontFamily: element.fontFamily === "serif" ? "Georgia, serif" : "Inter, sans-serif",
+                    fontFamily,
                     fontSize: `${element.fontSizePoints}px`,
+                    fontStyle: element.fontStyle ?? "normal",
+                    fontWeight: element.fontWeight ?? 400,
+                    lineHeight: element.lineHeight ?? 1.2,
+                    letterSpacing: `${element.letterSpacingPoints ?? 0}px`,
                   }}
                 >
-                  {element.text}
+                  <span className="cover-text-content">
+                    {element.runs?.map((run, index) => (
+                      <span
+                        key={`${element.id}-run-${index}`}
+                        style={{
+                          fontStyle: run.fontStyle ?? element.fontStyle ?? "normal",
+                          fontWeight: run.fontWeight ?? element.fontWeight ?? 400,
+                        }}
+                      >
+                        {run.text}
+                      </span>
+                    )) ?? element.text}
+                  </span>
                 </div>
               </foreignObject>
             ) : null}
@@ -138,6 +167,12 @@ export function CoverElementLayer({ geometry, project, selectedId, onSelect, onM
       })}
     </g>
   );
+}
+
+function cssFontFamily(fontFamily: "serif" | "sans" | "lora" | "montserrat"): string {
+  if (fontFamily === "lora") return '"Lora", Georgia, serif';
+  if (fontFamily === "montserrat") return '"Montserrat", Inter, sans-serif';
+  return fontFamily === "serif" ? "Georgia, serif" : "Inter, sans-serif";
 }
 
 function regionLabel(region: CoverRegionId): string {

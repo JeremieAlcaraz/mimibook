@@ -129,6 +129,20 @@
                   }
                 ],
                 "unevaluatedProperties": false
+              },
+              "composition": {
+                "type": "object",
+                "allOf": [
+                  { "$ref": "#/$defs/sourceBase" },
+                  {
+                    "type": "object",
+                    "required": ["content"],
+                    "properties": {
+                      "content": { "$ref": "https://book-factory.local/schemas/cover-composition.schema.json" }
+                    }
+                  }
+                ],
+                "unevaluatedProperties": false
               }
             }
           }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { computeCoverGeometry } from "../domain/coverGeometry";
+import { diagnoseCompositionFrame } from "../domain/compositionDiagnostics";
 import { layoutCoverContent } from "../domain/contentLayout";
 import {
   LULU_POCKETBOOK_PAPERBACK_PROFILE_ID,
@@ -79,7 +80,12 @@ export function App() {
     ? "Le texte n’est pas autorisé sur ce dos."
     : selectedLayout?.warnings.includes("outside-safe-area")
       ? "Cet élément sort de la zone sûre."
-      : null;
+      : selectedLayout?.warnings.includes("reserved-area-overlap")
+        ? "Cet élément chevauche une zone réservée."
+        : null;
+  const selectedDiagnostic = geometry && editor.selected
+    ? diagnoseCompositionFrame(editor.selected.element.frame, editor.selected.region, geometry)
+    : null;
 
   return (
     <main className="workspace">
@@ -119,6 +125,15 @@ export function App() {
           warning={editor.persistenceError ?? contextError ?? selectedWarning}
           spineTextAllowed={geometry?.spineText.allowed ?? false}
         />
+
+        {selectedDiagnostic ? (
+          <section className="frame-diagnostic" aria-label="Mesures du bloc sélectionné">
+            <h2>Mesures · TrimBox</h2>
+            <p>{formatFrame(selectedDiagnostic.percent, "%")}</p>
+            <p>{formatFrame(selectedDiagnostic.millimeters, "mm")}</p>
+            <p>{formatFrame(selectedDiagnostic.points, "pt")}</p>
+          </section>
+        ) : null}
 
         <fieldset className="display-controls">
           <legend>Repères</legend>
@@ -161,6 +176,13 @@ export function App() {
       </section>
     </main>
   );
+}
+
+function formatFrame(
+  frame: Readonly<{ x: number; y: number; width: number; height: number }>,
+  unit: string,
+): string {
+  return `x ${frame.x.toFixed(1)} ${unit} · y ${frame.y.toFixed(1)} ${unit} · ${frame.width.toFixed(1)} × ${frame.height.toFixed(1)} ${unit}`;
 }
 
 interface ToggleProps {

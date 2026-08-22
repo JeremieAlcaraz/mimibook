@@ -7,22 +7,37 @@ export interface NormalizedFrame {
   readonly height: number;
 }
 
-export type TextAlign = "left" | "center" | "right";
+export type TextAlign = "left" | "center" | "right" | "justify";
 export type ImageFit = "contain" | "cover";
+export type CoverFontFamily = "serif" | "sans" | "lora" | "montserrat";
+export type CoverFontWeight = 400 | 600 | 700;
+export type CoverFontStyle = "normal" | "italic";
 
 interface CoverElementBase {
   readonly id: string;
   readonly name: string;
+  readonly role?: string;
   readonly frame: NormalizedFrame;
   readonly rotationDegrees: number;
   readonly opacity: number;
 }
 
+export interface CoverTextRun {
+  readonly text: string;
+  readonly fontWeight?: CoverFontWeight;
+  readonly fontStyle?: CoverFontStyle;
+}
+
 export interface CoverTextElement extends CoverElementBase {
   readonly type: "text";
   readonly text: string;
-  readonly fontFamily: "serif" | "sans";
+  readonly runs?: readonly CoverTextRun[];
+  readonly fontFamily: CoverFontFamily;
+  readonly fontWeight?: CoverFontWeight;
+  readonly fontStyle?: CoverFontStyle;
   readonly fontSizePoints: number;
+  readonly lineHeight?: number;
+  readonly letterSpacingPoints?: number;
   readonly color: string;
   readonly align: TextAlign;
 }
@@ -32,9 +47,15 @@ export interface CoverImageElement extends CoverElementBase {
   readonly assetId: string;
   readonly fit: ImageFit;
   readonly alt: string;
+  /** Extends a panel background to the outer bleed edges; never across the spine seam. */
+  readonly bleed?: boolean;
 }
 
-export type CoverElement = CoverTextElement | CoverImageElement;
+export interface CoverReservedAreaElement extends CoverElementBase {
+  readonly type: "reservedArea";
+}
+
+export type CoverElement = CoverTextElement | CoverImageElement | CoverReservedAreaElement;
 
 export interface EmbeddedCoverAsset {
   readonly id: string;

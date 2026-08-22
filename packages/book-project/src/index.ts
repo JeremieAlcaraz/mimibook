@@ -21,6 +21,7 @@ export {
   type BookProjectPathsV1,
   type CoverAssetMediaType,
   type CoverAssetV1,
+  type CoverCompositionV1,
   type CoverDescriptorV1,
   type CoverPanelId,
   type CoverPanelV1,
@@ -43,6 +44,7 @@ export { validateBookRegistry } from "./validateBookRegistry.js";
 export { writeBookRegistry } from "./writeBookRegistry.js";
 export {
   parseBookDescriptor,
+  parseCoverComposition,
   parseCoverDescriptor,
   parsePublicationManifest,
   validateBookProjectContracts,

@@ -49,6 +49,7 @@
       "additionalProperties": false,
       "properties": {
         "markdown": { "$ref": "#/$defs/projectPath" },
+        "composition": { "$ref": "#/$defs/projectPath" },
         "assets": {
           "type": "array",
           "uniqueItems": true,

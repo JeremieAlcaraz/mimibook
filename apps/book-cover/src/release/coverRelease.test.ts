@@ -55,6 +55,44 @@ describe("createCoverRelease", () => {
     expect(await readFile(join(coverDir, "SHA256SUMS"), "utf8")).toContain("cover.pdf");
   });
 
+  it("embeds declared Lora faces for rich semantic copy", async () => {
+    const source = await fixture();
+    const project = JSON.parse(await readFile(source.project, "utf8"));
+    project.content.backCover = [{
+      id: "hook",
+      type: "text",
+      name: "Accroche",
+      role: "hook",
+      frame: { x: 0.2, y: 0.2, width: 0.6, height: 0.1 },
+      rotationDegrees: 0,
+      opacity: 1,
+      text: "Le monde va vite, pas nous",
+      runs: [
+        { text: "Le monde va vite", fontStyle: "italic" },
+        { text: ", pas nous", fontStyle: "normal" },
+      ],
+      fontFamily: "lora",
+      fontWeight: 400,
+      fontStyle: "normal",
+      fontSizePoints: 9,
+      lineHeight: 1.2,
+      letterSpacingPoints: 0,
+      color: "#263d5a",
+      align: "center",
+    }];
+    await writeFile(source.project, JSON.stringify(project));
+
+    const result = await createCoverRelease({
+      bookRoot: source.root,
+      interiorPath: source.interior,
+      projectPath: source.project,
+      version: "rich-copy",
+    });
+    const manifest = JSON.parse(await readFile(join(result.outputDir, "manifest.json"), "utf8"));
+    expect(manifest.preflight.valid).toBe(true);
+    expect(await stat(join(result.outputDir, "cover.pdf"))).toBeTruthy();
+  });
+
   it("fails before creating a partial package when the project is stale", async () => {
     const source = await fixture();
     const stale = JSON.parse(await readFile(source.project, "utf8"));

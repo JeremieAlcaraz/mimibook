@@ -63,7 +63,10 @@ async function validateDeclaredPaths(root: string, contracts: BookProjectContrac
     contracts.publication.chapterManifest,
     ...contracts.publication.profiles.flatMap(({ template, output }) => [template, output]),
     ...contracts.cover.assets.map(({ path }) => path),
-    ...Object.values(contracts.cover.panels).flatMap((panel) => panel.markdown ? [panel.markdown] : []),
+    ...Object.values(contracts.cover.panels).flatMap((panel) => [
+      ...(panel.markdown ? [panel.markdown] : []),
+      ...(panel.composition ? [panel.composition] : []),
+    ]),
     ...(contracts.cover.editorState ? [contracts.cover.editorState] : []),
   ]);
   await Promise.all([...paths].sort().map((path) => resolveBookPath(root, path)));

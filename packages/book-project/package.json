@@ -18,6 +18,7 @@
     "./schemas/book.schema.json": "./dist/schemas/book.schema.json",
     "./schemas/publication.schema.json": "./dist/schemas/publication.schema.json",
     "./schemas/cover.schema.json": "./dist/schemas/cover.schema.json",
+    "./schemas/cover-composition.schema.json": "./dist/schemas/cover-composition.schema.json",
     "./schemas/book-registry.schema.json": "./dist/schemas/book-registry.schema.json"
   },
   "scripts": {

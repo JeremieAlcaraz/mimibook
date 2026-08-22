@@ -7,11 +7,16 @@ import { inspectInteriorPdf } from "../io/inspectInteriorPdf";
 import { preflightCoverPdf, type CoverPreflightReport } from "../preflight/coverPreflight";
 import { parseCoverProject, type LatestCoverProject } from "../project/coverProject";
 
-const DEFAULT_FONT_RELATIVE = "node_modules/@fontsource/ubuntu/files/ubuntu-latin-400-normal.woff";
-const DEFAULT_FONT_URLS = [
-  new URL(`../../${DEFAULT_FONT_RELATIVE}`, import.meta.url),
-  new URL(`../${DEFAULT_FONT_RELATIVE}`, import.meta.url),
-];
+const DEFAULT_FONT_FILES = {
+  serif: "@fontsource/lora/files/lora-latin-400-normal.woff",
+  sans: "@fontsource/montserrat/files/montserrat-latin-400-normal.woff",
+  lora400: "@fontsource/lora/files/lora-latin-400-normal.woff",
+  lora400Italic: "@fontsource/lora/files/lora-latin-400-italic.woff",
+  lora700: "@fontsource/lora/files/lora-latin-700-normal.woff",
+  montserrat400: "@fontsource/montserrat/files/montserrat-latin-400-normal.woff",
+  montserrat600: "@fontsource/montserrat/files/montserrat-latin-600-normal.woff",
+  montserrat700: "@fontsource/montserrat/files/montserrat-latin-700-normal.woff",
+} as const;
 
 export interface CoverReleaseInput {
   readonly bookRoot: string;
@@ -65,10 +70,10 @@ function inside(root: string, candidate: string, label: string): string {
   return resolved;
 }
 
-async function fontBytes(path: string | undefined): Promise<Uint8Array> {
+async function fontBytes(path: string | undefined, packageFile: string): Promise<Uint8Array> {
   if (path) return readFile(resolve(path));
   let lastError: unknown;
-  for (const fallback of DEFAULT_FONT_URLS) {
+  for (const fallback of [new URL(`../../node_modules/${packageFile}`, import.meta.url), new URL(`../node_modules/${packageFile}`, import.meta.url)]) {
     try {
       return await readFile(fallback);
     } catch (error) {
@@ -94,9 +99,19 @@ export async function createCoverRelease(input: CoverReleaseInput): Promise<{ ma
   const projectBytes = await readFile(projectPath);
   const project = parseCoverProject(projectBytes.toString("utf8"));
   const inspection = await inspectInteriorPdf(interiorPath);
-  const serif = await fontBytes(input.serifFontPath);
-  const sans = await fontBytes(input.sansFontPath);
-  const generated = await generateCoverPdf(project, { fonts: { serif, sans } });
+  const [serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700] = await Promise.all([
+    fontBytes(input.serifFontPath, DEFAULT_FONT_FILES.serif),
+    fontBytes(input.sansFontPath, DEFAULT_FONT_FILES.sans),
+    fontBytes(undefined, DEFAULT_FONT_FILES.lora400),
+    fontBytes(undefined, DEFAULT_FONT_FILES.lora400Italic),
+    fontBytes(undefined, DEFAULT_FONT_FILES.lora700),
+    fontBytes(undefined, DEFAULT_FONT_FILES.montserrat400),
+    fontBytes(undefined, DEFAULT_FONT_FILES.montserrat600),
+    fontBytes(undefined, DEFAULT_FONT_FILES.montserrat700),
+  ]);
+  const generated = await generateCoverPdf(project, {
+    fonts: { serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700 },
+  });
   const preflight = await preflightCoverPdf(project, inspection, generated);
   if (!preflight.valid) {
     const ids = preflight.errors.map(({ id }) => id).join(", ");

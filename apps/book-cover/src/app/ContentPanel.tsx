@@ -82,9 +82,9 @@ export function ContentPanel(props: ContentPanelProps) {
                 aria-pressed={props.selectedId === element.id}
                 onClick={() => props.onSelect(element.id)}
               >
-                <span>{element.type === "text" ? "T" : "▧"}</span>
+                <span>{element.type === "text" ? "T" : element.type === "image" ? "▧" : "□"}</span>
                 <strong>{element.name}</strong>
-                <small>{regionLabel(region)}</small>
+                <small>{element.role ? `${element.role} · ` : ""}{regionLabel(region)}</small>
               </button>
             </li>
           ))}
@@ -167,7 +167,7 @@ function ElementInspector({ selected, warning, onUpdate, onResize, onChangeRegio
             </label>
           </div>
         </>
-      ) : (
+      ) : element.type === "image" ? (
         <label className="compact-field">
           <span>Ajustement</span>
           <select
@@ -178,6 +178,8 @@ function ElementInspector({ selected, warning, onUpdate, onResize, onChangeRegio
             <option value="contain">Contenir</option>
           </select>
         </label>
+      ) : (
+        <p className="content-warning">Zone réservée : aucun contenu imprimé.</p>
       )}
 
       <label className="range-field">

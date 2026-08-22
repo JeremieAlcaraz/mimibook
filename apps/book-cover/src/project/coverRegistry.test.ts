@@ -96,6 +96,49 @@ describe("declarative cover registry", () => {
     expect(loaded.project.content).toEqual({ frontCover: [], spine: [], backCover: [] });
   });
 
+  it("materializes semantic back-cover blocks and its bleed background from the registry", async () => {
+    const cover = registry({
+      assets: [{ id: "back-background", path: "cover/background.png", mediaType: "image/png", algorithm: "sha256", sha256: "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81", byteSize: 3 }],
+      panels: [{
+        id: "back",
+        assets: ["back-background"],
+        composition: {
+          path: "cover/back.yaml",
+          algorithm: "sha256",
+          sha256: "f".repeat(64),
+          byteSize: 100,
+          content: {
+            schemaVersion: 1,
+            coordinateSpace: { reference: "trimBox", origin: "top-left", units: "normalized" },
+            background: { id: "back-background", type: "image", role: "background", assetId: "back-background", fit: "cover", alt: "Fond", opacity: 1, bleed: true },
+            blocks: [
+              {
+                id: "hook",
+                type: "text",
+                name: "Accroche",
+                role: "hook",
+                frame: { x: 0.2, y: 0.1, width: 0.6, height: 0.1 },
+                typography: { fontFamily: "lora", fontWeight: 400, fontStyle: "italic", sizePoints: 10, lineHeight: 1.2, letterSpacingPoints: 0, color: "#263d5a", align: "center" },
+                text: "Accroche",
+              },
+              { id: "barcode", type: "reservedArea", name: "Code-barres", role: "printer-barcode", frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 } },
+            ],
+          },
+        },
+      }],
+    });
+    const loaded = await loadCoverWorkspace(cover, {
+      readBytes: async () => new Uint8Array([1, 2, 3]),
+    }, interior);
+    expect(loaded.project.content.backCover.map(({ id, type }) => [id, type])).toEqual([
+      ["back-background", "image"],
+      ["hook", "text"],
+      ["barcode", "reservedArea"],
+    ]);
+    expect(loaded.project.content.backCover[0]).toMatchObject({ role: "background", bleed: true });
+    expect(loaded.project.content.backCover[1]).toMatchObject({ role: "hook", fontFamily: "lora", fontStyle: "italic" });
+  });
+
   it("rejects an asset whose bytes differ from the registry fingerprint", async () => {
     const cover = registry({
       assets: [{ id: "cover-art", path: "cover/art.png", mediaType: "image/png", algorithm: "sha256", sha256: "0".repeat(64), byteSize: 3 }],

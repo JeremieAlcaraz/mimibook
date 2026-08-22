@@ -78,10 +78,11 @@ panels:
   spine:
     markdown: cover/spine.md
   back:
-    markdown: cover/back.md
+    composition: cover/back.yaml
+    assets: [portrait]
 ```
 
-Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown reste facultatif. `insideFront` et `insideBack` sont entièrement facultatives afin de ne pas imposer une couverture cinq faces à un paperback.
+Les faces extérieures `front`, `spine` et `back` sont requises. Leur Markdown et leur `composition` restent facultatifs. Une composition YAML peut déclarer séparément une image `background`, des blocs sémantiques typographiés et des zones réservées, avec des frames normalisés relatifs à la `TrimBox`. `insideFront` et `insideBack` sont entièrement facultatives afin de ne pas imposer une couverture cinq faces à un paperback.
 
 ## Trois couches à ne pas confondre
 
@@ -155,6 +156,7 @@ Un chemin projet doit être relatif, normalisé et écrit avec `/`. Sont notamme
 - [`schemas/book.schema.json`](schemas/book.schema.json)
 - [`schemas/publication.schema.json`](schemas/publication.schema.json)
 - [`schemas/cover.schema.json`](schemas/cover.schema.json)
+- [`schemas/cover-composition.schema.json`](schemas/cover-composition.schema.json)
 - [`schemas/book-registry.schema.json`](schemas/book-registry.schema.json)
 
 Ils suivent JSON Schema 2020-12 et sont exécutés avec Ajv en mode strict. Le YAML est lu en version 1.2 avec clés uniques et alias désactivés.

@@ -18,6 +18,8 @@ import {
 import { layoutCoverContent, type PhysicalElementFrame } from "../domain/contentLayout";
 import { computeCoverGeometry } from "../domain/coverGeometry";
 import type {
+  CoverFontStyle,
+  CoverFontWeight,
   CoverImageElement,
   CoverRegionId,
   CoverTextElement,
@@ -51,8 +53,15 @@ export class CoverPdfGenerationError extends Error {
 }
 
 export interface CoverPdfFontResources {
+  /** Backward-compatible generic fallbacks. */
   readonly serif: Uint8Array;
   readonly sans: Uint8Array;
+  readonly lora400?: Uint8Array;
+  readonly lora400Italic?: Uint8Array;
+  readonly lora700?: Uint8Array;
+  readonly montserrat400?: Uint8Array;
+  readonly montserrat600?: Uint8Array;
+  readonly montserrat700?: Uint8Array;
 }
 
 export interface GenerateCoverPdfOptions {
@@ -68,7 +77,7 @@ export interface GeneratedCoverPdfResource {
 export interface GeneratedCoverPdfElement {
   readonly id: string;
   readonly region: CoverRegionId;
-  readonly type: "text" | "image";
+  readonly type: "text" | "image" | "reservedArea";
   readonly frame: PhysicalElementFrame;
   readonly rotationDegrees: number;
 }
@@ -92,7 +101,8 @@ export interface GeneratedCoverPdf {
 }
 
 type Point = Readonly<{ x: number; y: number }>;
-type EmbeddedFonts = Readonly<Record<keyof CoverPdfFontResources, PDFFont>>;
+type FontFaceId = "serif" | "sans" | "lora400" | "lora400Italic" | "lora700" | "montserrat400" | "montserrat600" | "montserrat700";
+type EmbeddedFonts = Readonly<Map<FontFaceId, PDFFont>>;
 
 /**
  * Generate one integrated back/spine/front print-cover page.
@@ -108,8 +118,8 @@ export async function generateCoverPdf(
   const project = migrateCoverProjectToLatest(validateCoverProject(projectInput));
   const geometry = computeCoverGeometry(project.profile.id, project.interior.fingerprint.pageCount);
   const laidOutElements = layoutCoverContent(project.content, geometry);
-  const usedFontFamilies = new Set(
-    laidOutElements.flatMap(({ element }) => element.type === "text" ? [element.fontFamily] : []),
+  const usedFontFaces = new Set(
+    laidOutElements.flatMap(({ element }) => element.type === "text" ? usedFaces(element) : []),
   );
   const usedImageIds = new Set(
     laidOutElements.flatMap(({ element }) => element.type === "image" ? [element.assetId] : []),
@@ -120,19 +130,21 @@ export async function generateCoverPdf(
   setDeterministicMetadata(pdf, project);
 
   const fontEntries: GeneratedCoverPdfResource[] = [];
-  const embeddedFonts = {} as Record<keyof CoverPdfFontResources, PDFFont>;
-  for (const family of ["serif", "sans"] as const) {
-    if (!usedFontFamilies.has(family)) continue;
-    const bytes = options.fonts[family];
+  const embeddedFonts = new Map<FontFaceId, PDFFont>();
+  const fontFaceOrder: readonly FontFaceId[] = [
+    "serif", "sans", "lora400", "lora400Italic", "lora700", "montserrat400", "montserrat600", "montserrat700",
+  ];
+  for (const face of fontFaceOrder.filter((candidate) => usedFontFaces.has(candidate))) {
+    const bytes = fontBytesForFace(options.fonts, face);
     if (bytes.byteLength === 0) {
-      throw new CoverPdfGenerationError("EMPTY_FONT", `Font resource ${family} is empty`);
+      throw new CoverPdfGenerationError("EMPTY_FONT", `Font resource ${face} is empty`);
     }
     try {
-      embeddedFonts[family] = await pdf.embedFont(bytes.slice(), { subset: true });
+      embeddedFonts.set(face, await pdf.embedFont(bytes.slice(), { subset: true }));
     } catch (cause) {
-      throw new CoverPdfGenerationError("FONT_EMBED_FAILED", `Could not embed ${family} font`, { cause });
+      throw new CoverPdfGenerationError("FONT_EMBED_FAILED", `Could not embed ${face} font`, { cause });
     }
-    fontEntries.push({ id: family, sha256: await sha256Hex(bytes) });
+    fontEntries.push({ id: face, sha256: await sha256Hex(bytes) });
   }
 
   const assetById = new Map(project.assets.map((asset) => [asset.id, asset]));
@@ -156,7 +168,7 @@ export async function generateCoverPdf(
   for (const laidOut of laidOutElements) {
     if (laidOut.element.type === "text") {
       drawTextElement(page, geometry.canvas.height.points, laidOut.frame, laidOut.element, embeddedFonts);
-    } else {
+    } else if (laidOut.element.type === "image") {
       drawImageElement(
         page,
         geometry.canvas.height.points,
@@ -232,6 +244,12 @@ function decodeAsset(asset: EmbeddedCoverAsset): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
+interface StyledSegment {
+  readonly text: string;
+  readonly fontWeight: CoverFontWeight;
+  readonly fontStyle: CoverFontStyle;
+}
+
 function drawTextElement(
   page: PDFPage,
   canvasHeight: number,
@@ -241,37 +259,127 @@ function drawTextElement(
 ): void {
   const frame = pdfFrame(sourceFrame, canvasHeight);
   const angle = -element.rotationDegrees;
-  const font = fonts[element.fontFamily];
-  const lines = element.text.split(/\r?\n/);
-  const fontHeight = font.heightAtSize(element.fontSizePoints, { descender: true });
-  const ascenderHeight = font.heightAtSize(element.fontSizePoints, { descender: false });
+  const lines = styledLines(element);
+  const baseFont = fontFor(fonts, element.fontFamily, element.fontWeight ?? 400, element.fontStyle ?? "normal");
+  const fontHeight = baseFont.heightAtSize(element.fontSizePoints, { descender: true });
+  const ascenderHeight = baseFont.heightAtSize(element.fontSizePoints, { descender: false });
   const descenderDepth = fontHeight - ascenderHeight;
-  const lineHeight = element.fontSizePoints * 1.2;
+  const lineHeight = element.fontSizePoints * (element.lineHeight ?? 1.2);
   const blockHeight = fontHeight + Math.max(0, lines.length - 1) * lineHeight;
   const blockBottom = (frame.heightPoints - blockHeight) / 2;
 
   beginFrameClip(page, frame, angle);
   for (const [index, line] of lines.entries()) {
     if (line.length === 0) continue;
-    const lineWidth = font.widthOfTextAtSize(line, element.fontSizePoints);
-    const localX = element.align === "left"
-      ? 0
-      : element.align === "center"
-        ? (frame.widthPoints - lineWidth) / 2
-        : frame.widthPoints - lineWidth;
-    const localY = blockBottom + blockHeight - fontHeight + descenderDepth - index * lineHeight;
-    const position = framePoint(frame, angle, localX, localY);
-    page.drawText(line, {
-      x: position.x,
-      y: position.y,
-      size: element.fontSizePoints,
-      font,
-      color: parseHexColor(element.color),
-      opacity: element.opacity,
-      rotate: degrees(angle),
+    const lastLine = index === lines.length - 1;
+    drawStyledLine(page, frame, angle, element, fonts, line, index, lastLine, {
+      localY: blockBottom + blockHeight - fontHeight + descenderDepth - index * lineHeight,
     });
   }
   page.pushOperators(popGraphicsState());
+}
+
+function drawStyledLine(
+  page: PDFPage,
+  frame: PhysicalElementFrame,
+  angle: number,
+  element: CoverTextElement,
+  fonts: EmbeddedFonts,
+  line: readonly StyledSegment[],
+  lineIndex: number,
+  lastLine: boolean,
+  layout: Readonly<{ localY: number }>,
+): void {
+  const letterSpacing = element.letterSpacingPoints ?? 0;
+  const characters = line.flatMap((segment) => [...segment.text].map((character) => ({ character, segment })));
+  const naturalWidth = characters.reduce((total, { character, segment }, index) => {
+    const font = fontFor(fonts, element.fontFamily, segment.fontWeight, segment.fontStyle);
+    return total + font.widthOfTextAtSize(character, element.fontSizePoints) + (index < characters.length - 1 ? letterSpacing : 0);
+  }, 0);
+  const spaces = characters.filter(({ character }) => character === " ").length;
+  const extraSpace = element.align === "justify" && !lastLine && spaces > 0
+    ? Math.max(0, frame.widthPoints - naturalWidth) / spaces
+    : 0;
+  let localX = element.align === "center"
+    ? (frame.widthPoints - naturalWidth) / 2
+    : element.align === "right"
+      ? frame.widthPoints - naturalWidth
+      : 0;
+  for (const { character, segment } of characters) {
+    const font = fontFor(fonts, element.fontFamily, segment.fontWeight, segment.fontStyle);
+    if (character !== " ") {
+      const position = framePoint(frame, angle, localX, layout.localY);
+      page.drawText(character, {
+        x: position.x,
+        y: position.y,
+        size: element.fontSizePoints,
+        font,
+        color: parseHexColor(element.color),
+        opacity: element.opacity,
+        rotate: degrees(angle),
+      });
+    }
+    localX += font.widthOfTextAtSize(character, element.fontSizePoints) + letterSpacing;
+    if (character === " ") localX += extraSpace;
+  }
+  void lineIndex;
+}
+
+function styledLines(element: CoverTextElement): StyledSegment[][] {
+  const runs = element.runs ?? [{ text: element.text }];
+  const lines: StyledSegment[][] = [[]];
+  for (const run of runs) {
+    const parts = run.text.split(/\r?\n/);
+    for (const [index, part] of parts.entries()) {
+      if (part.length > 0) {
+        lines.at(-1)!.push({
+          text: part,
+          fontWeight: run.fontWeight ?? element.fontWeight ?? 400,
+          fontStyle: run.fontStyle ?? element.fontStyle ?? "normal",
+        });
+      }
+      if (index < parts.length - 1) lines.push([]);
+    }
+  }
+  return lines;
+}
+
+function usedFaces(element: CoverTextElement): FontFaceId[] {
+  const runs = element.runs ?? [{ text: element.text }];
+  return [...new Set(runs.map((run) => faceId(
+    element.fontFamily,
+    run.fontWeight ?? element.fontWeight ?? 400,
+    run.fontStyle ?? element.fontStyle ?? "normal",
+  )))];
+}
+
+function faceId(
+  family: CoverTextElement["fontFamily"],
+  weight: CoverFontWeight,
+  style: CoverFontStyle,
+): FontFaceId {
+  if (family === "serif") return "serif";
+  if (family === "sans") return "sans";
+  if (family === "lora") return style === "italic" ? "lora400Italic" : weight >= 700 ? "lora700" : "lora400";
+  return weight >= 700 ? "montserrat700" : weight >= 600 ? "montserrat600" : "montserrat400";
+}
+
+function fontBytesForFace(resources: CoverPdfFontResources, face: FontFaceId): Uint8Array {
+  if (face === "serif" || face === "sans") return resources[face];
+  if (face.startsWith("lora")) return resources[face] ?? resources.serif;
+  return resources[face] ?? resources.sans;
+}
+
+function fontFor(
+  fonts: EmbeddedFonts,
+  family: CoverTextElement["fontFamily"],
+  weight: CoverFontWeight,
+  style: CoverFontStyle,
+): PDFFont {
+  const id = faceId(family, weight, style);
+  const font = fonts.get(id);
+  if (!font) throw new CoverPdfGenerationError("FONT_EMBED_FAILED", `Font face ${id} was not embedded`);
+  return font;
 }
 
 function drawImageElement(

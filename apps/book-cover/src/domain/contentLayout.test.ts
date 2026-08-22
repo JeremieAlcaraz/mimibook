@@ -75,6 +75,28 @@ describe("content layout", () => {
     expect(layout!.element.frame).toEqual(unsafe.frame);
   });
 
+  it("extends declared backgrounds to bleed and detects reserved-area collisions", () => {
+    const geometry = computeCoverGeometry("lulu-pocketbook-paperback", 204);
+    const layout = layoutCoverContent(content({
+      backCover: [
+        {
+          id: "background", type: "image", name: "Fond", role: "background",
+          frame: { x: 0, y: 0, width: 1, height: 1 }, rotationDegrees: 0, opacity: 1,
+          assetId: "background", fit: "cover", alt: "Fond", bleed: true,
+        },
+        { id: "barcode", type: "reservedArea", name: "Code-barres", role: "printer-barcode", frame: { x: 0.3, y: 0.8, width: 0.4, height: 0.1 }, rotationDegrees: 0, opacity: 1 },
+        text("collision", { x: 0.4, y: 0.82, width: 0.2, height: 0.05 }),
+      ],
+    }), geometry);
+    const background = layout.find(({ element }) => element.id === "background")!;
+    const collision = layout.find(({ element }) => element.id === "collision")!;
+
+    expect(background.frame.xPoints).toBe(0);
+    expect(background.frame.heightPoints).toBeCloseTo(geometry.canvas.height.points, 12);
+    expect(background.warnings).toEqual([]);
+    expect(collision.warnings).toContain("reserved-area-overlap");
+  });
+
   it.each([
     [80, "spine-text-not-allowed"],
     [81, "spine-text-not-allowed"],
