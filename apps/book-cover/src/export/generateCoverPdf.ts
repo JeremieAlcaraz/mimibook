@@ -63,6 +63,7 @@ export interface CoverPdfFontResources {
   readonly montserrat400?: Uint8Array;
   readonly montserrat600?: Uint8Array;
   readonly montserrat700?: Uint8Array;
+  readonly kalam400?: Uint8Array;
 }
 
 export interface GenerateCoverPdfOptions {
@@ -102,7 +103,7 @@ export interface GeneratedCoverPdf {
 }
 
 type Point = Readonly<{ x: number; y: number }>;
-type FontFaceId = "serif" | "sans" | "lora400" | "lora400Italic" | "lora700" | "montserrat400" | "montserrat600" | "montserrat700";
+type FontFaceId = "serif" | "sans" | "lora400" | "lora400Italic" | "lora700" | "montserrat400" | "montserrat600" | "montserrat700" | "kalam400";
 type EmbeddedFonts = Readonly<Map<FontFaceId, PDFFont>>;
 
 /**
@@ -134,7 +135,7 @@ export async function generateCoverPdf(
   const fontEntries: GeneratedCoverPdfResource[] = [];
   const embeddedFonts = new Map<FontFaceId, PDFFont>();
   const fontFaceOrder: readonly FontFaceId[] = [
-    "serif", "sans", "lora400", "lora400Italic", "lora700", "montserrat400", "montserrat600", "montserrat700",
+    "serif", "sans", "lora400", "lora400Italic", "lora700", "montserrat400", "montserrat600", "montserrat700", "kalam400",
   ];
   for (const face of fontFaceOrder.filter((candidate) => usedFontFaces.has(candidate))) {
     const bytes = fontBytesForFace(options.fonts, face);
@@ -375,12 +376,14 @@ function faceId(
   if (family === "serif") return "serif";
   if (family === "sans") return "sans";
   if (family === "lora") return style === "italic" ? "lora400Italic" : weight >= 700 ? "lora700" : "lora400";
+  if (family === "kalam") return "kalam400";
   return weight >= 700 ? "montserrat700" : weight >= 600 ? "montserrat600" : "montserrat400";
 }
 
 function fontBytesForFace(resources: CoverPdfFontResources, face: FontFaceId): Uint8Array {
   if (face === "serif" || face === "sans") return resources[face];
   if (face.startsWith("lora")) return resources[face] ?? resources.serif;
+  if (face === "kalam400") return resources.kalam400 ?? resources.sans;
   return resources[face] ?? resources.sans;
 }
 

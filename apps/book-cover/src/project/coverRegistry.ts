@@ -25,7 +25,7 @@ export interface CoverRegistryFingerprint {
 }
 
 export interface DeclarativeCoverTypography {
-  readonly fontFamily: "lora" | "montserrat";
+  readonly fontFamily: "lora" | "montserrat" | "kalam";
   readonly fontWeight: 400 | 600 | 700;
   readonly fontStyle: "normal" | "italic";
   readonly sizePoints: number;

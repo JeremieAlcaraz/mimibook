@@ -247,8 +247,8 @@ function parseTextElement(element: Record<string, unknown>, field: string): Cove
     "text", "fontFamily", "fontSizePoints", "color", "align",
   ], ["role", "runs", "fontWeight", "fontStyle", "lineHeight", "letterSpacingPoints"]);
   if (element.type !== "text") fail(`${field}.type`, "must equal text");
-  const families = ["serif", "sans", "lora", "montserrat"];
-  if (!families.includes(String(element.fontFamily))) fail(`${field}.fontFamily`, "must be serif, sans, lora, or montserrat");
+  const families = ["serif", "sans", "lora", "montserrat", "kalam"];
+  if (!families.includes(String(element.fontFamily))) fail(`${field}.fontFamily`, "must be serif, sans, lora, montserrat, or kalam");
   const aligns = ["left", "center", "right", "justify"];
   if (!aligns.includes(String(element.align))) fail(`${field}.align`, "must be left, center, right, or justify");
   const color = nonEmptyString(element.color, `${field}.color`);

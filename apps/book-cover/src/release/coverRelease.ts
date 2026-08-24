@@ -17,6 +17,7 @@ const DEFAULT_FONT_FILES = {
   montserrat400: "@fontsource/montserrat/files/montserrat-latin-400-normal.woff",
   montserrat600: "@fontsource/montserrat/files/montserrat-latin-600-normal.woff",
   montserrat700: "@fontsource/montserrat/files/montserrat-latin-700-normal.woff",
+  kalam400: "@fontsource/kalam/files/kalam-latin-400-normal.woff",
 } as const;
 
 export interface CoverReleaseInput {
@@ -92,7 +93,7 @@ export async function loadCoverPdfFontResources(options: Readonly<{
   serifFontPath?: string;
   sansFontPath?: string;
 }> = {}): Promise<CoverPdfFontResources> {
-  const [serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700] = await Promise.all([
+  const [serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700, kalam400] = await Promise.all([
     fontBytes(options.serifFontPath, DEFAULT_FONT_FILES.serif),
     fontBytes(options.sansFontPath, DEFAULT_FONT_FILES.sans),
     fontBytes(undefined, DEFAULT_FONT_FILES.lora400),
@@ -101,8 +102,9 @@ export async function loadCoverPdfFontResources(options: Readonly<{
     fontBytes(undefined, DEFAULT_FONT_FILES.montserrat400),
     fontBytes(undefined, DEFAULT_FONT_FILES.montserrat600),
     fontBytes(undefined, DEFAULT_FONT_FILES.montserrat700),
+    fontBytes(undefined, DEFAULT_FONT_FILES.kalam400),
   ]);
-  return { serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700 };
+  return { serif, sans, lora400, lora400Italic, lora700, montserrat400, montserrat600, montserrat700, kalam400 };
 }
 
 function manifestInspection(inspection: Awaited<ReturnType<typeof inspectInteriorPdf>>): CoverReleaseManifestInspection {

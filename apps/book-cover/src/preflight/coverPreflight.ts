@@ -68,7 +68,7 @@ function within(actual: number, expected: number, epsilon = POINTS_EPSILON): boo
   return Math.abs(actual - expected) <= epsilon;
 }
 
-function usedFamilies(project: CoverProject): Set<"serif" | "sans" | "lora" | "montserrat"> {
+function usedFamilies(project: CoverProject): Set<"serif" | "sans" | "lora" | "montserrat" | "kalam"> {
   const latest = migrateCoverProjectToLatest(validateCoverProject(project));
   return new Set(
     Object.values(latest.content)

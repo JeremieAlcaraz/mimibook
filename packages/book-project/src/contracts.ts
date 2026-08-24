@@ -55,7 +55,7 @@ export interface NormalizedCoverFrameV1 {
   readonly height: number;
 }
 
-export type DeclarativeFontFamilyV1 = "lora" | "montserrat";
+export type DeclarativeFontFamilyV1 = "lora" | "montserrat" | "kalam";
 export type DeclarativeFontWeightV1 = 400 | 600 | 700;
 export type DeclarativeFontStyleV1 = "normal" | "italic";
 export type DeclarativeTextAlignV1 = "left" | "center" | "right" | "justify";

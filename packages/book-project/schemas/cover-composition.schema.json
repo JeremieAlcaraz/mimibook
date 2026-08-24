@@ -90,7 +90,7 @@
       "additionalProperties": false,
       "required": ["fontFamily", "fontWeight", "fontStyle", "sizePoints", "lineHeight", "letterSpacingPoints", "color", "align"],
       "properties": {
-        "fontFamily": { "enum": ["lora", "montserrat"] },
+        "fontFamily": { "enum": ["lora", "montserrat", "kalam"] },
         "fontWeight": { "enum": [400, 600, 700] },
         "fontStyle": { "enum": ["normal", "italic"] },
         "sizePoints": { "type": "number", "minimum": 4, "maximum": 200 },

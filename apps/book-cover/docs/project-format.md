@@ -152,7 +152,7 @@ Une composition déclarative utilise des frames normalisés relatifs à la `Trim
 
 - une clé `background` distincte, référencée par `assetId`, avec `reference: bleedBox`, `focalPoint`, `fit`, `opacity` et texte alternatif ;
 - des blocs `text` ou `richText` munis d’un `role` éditorial stable ;
-- une typographie reproductible (`fontFamily`, graisse, style, points, interligne, interlettrage, couleur et alignement) ;
+- une typographie reproductible (`fontFamily`, graisse, style, points, interligne, interlettrage, couleur et alignement) ; les familles locales disponibles sont `Lora`, `Montserrat` et `Kalam` ;
 - des `reservedArea`, manuelles avec une `frame` ou pilotées par un preset physique.
 
 Pour un ISBN destiné à la distribution Lulu, la source déclare uniquement l’intention et l’ancrage :

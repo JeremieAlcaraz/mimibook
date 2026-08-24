@@ -179,9 +179,10 @@ function imagePreserveAspectRatio(
   return `${x}${y} ${fit === "cover" ? "slice" : "meet"}`;
 }
 
-function cssFontFamily(fontFamily: "serif" | "sans" | "lora" | "montserrat"): string {
+function cssFontFamily(fontFamily: "serif" | "sans" | "lora" | "montserrat" | "kalam"): string {
   if (fontFamily === "lora") return '"Lora", Georgia, serif';
   if (fontFamily === "montserrat") return '"Montserrat", Inter, sans-serif';
+  if (fontFamily === "kalam") return '"Kalam", cursive';
   return fontFamily === "serif" ? "Georgia, serif" : "Inter, sans-serif";
 }
 

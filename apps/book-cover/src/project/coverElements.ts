@@ -9,7 +9,7 @@ export interface NormalizedFrame {
 
 export type TextAlign = "left" | "center" | "right" | "justify";
 export type ImageFit = "contain" | "cover";
-export type CoverFontFamily = "serif" | "sans" | "lora" | "montserrat";
+export type CoverFontFamily = "serif" | "sans" | "lora" | "montserrat" | "kalam";
 export type CoverFontWeight = 400 | 600 | 700;
 export type CoverFontStyle = "normal" | "italic";
 
