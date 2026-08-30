@@ -16,6 +16,14 @@ pi-resources-check:
 multi-book-check:
 	python3 scripts/test_multi_book_isolation.py
 
+# Build every declarative book and both web tools for the unified Mimibook entry point.
+mimibook-build:
+	python3 scripts/prepare_mimibook_runtime.py
+
+# Production-style local server; run `just mimibook-build` first.
+mimibook-serve host="127.0.0.1" port="8765":
+	MIMIBOOK_LAUNCHPAD=true PDF_REVIEW_UI=webapp PDF_REVIEW_REPO_ROOT="$(pwd)" HOST="{{host}}" PORT="{{port}}" node apps/book-pdf-review/chat/dist/server/server.js
+
 book-cover-context book_root pdf:
 	python3 scripts/prepare_book_cover_context.py --book-root "{{book_root}}" --pdf "{{pdf}}"
 

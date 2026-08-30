@@ -47,7 +47,8 @@ export function App() {
   const editor = useCoverEditor(workspace);
 
   useEffect(() => {
-    const contextUrl = import.meta.env.VITE_BOOK_COVER_CONTEXT_URL;
+    const contextUrl = import.meta.env.VITE_BOOK_COVER_CONTEXT_URL
+      ?? (window.location.pathname === "/cover" ? "/__cover-context" : undefined);
     if (!contextUrl) return;
     let cancelled = false;
     fetch(contextUrl)

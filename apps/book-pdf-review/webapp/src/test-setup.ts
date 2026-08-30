@@ -7,7 +7,7 @@ expect.extend(matchers);
 // with a non-functional stub, and jsdom does not implement matchMedia. Both are
 // used by ThemeProvider; polyfill them for the test environment only.
 if (typeof window !== "undefined") {
-  if (typeof window.localStorage.getItem !== "function") {
+  if (typeof window.localStorage?.getItem !== "function") {
     const store = new Map<string, string>();
     Object.defineProperty(window, "localStorage", {
       configurable: true,
