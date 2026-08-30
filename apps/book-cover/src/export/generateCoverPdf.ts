@@ -33,7 +33,7 @@ import {
 } from "../project/coverProject";
 
 const FIXED_PDF_DATE = new Date("2000-01-01T00:00:00.000Z");
-const PDF_PRODUCER = "@book-factory/book-cover";
+const PDF_PRODUCER = "@mimibook/book-cover";
 
 export type CoverPdfGenerationErrorCode =
   | "EMPTY_FONT"

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://book-factory.local/schemas/publication.schema.json",
+  "$id": "https://mimibook.local/schemas/publication.schema.json",
   "title": "Book publication manifest",
   "type": "object",
   "additionalProperties": false,

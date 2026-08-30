@@ -28,7 +28,7 @@ const evidence = {
     artifact: "build/book.pdf",
   },
   commit: "a".repeat(40),
-  pullRequestUrl: "https://host.tailnet.example/jeremiealcaraz/book-factory/pulls/60",
+  pullRequestUrl: "https://host.tailnet.example/jeremiealcaraz/mimibook/pulls/60",
 };
 
 const session = {

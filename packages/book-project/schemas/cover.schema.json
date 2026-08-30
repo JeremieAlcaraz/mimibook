@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://book-factory.local/schemas/cover.schema.json",
+  "$id": "https://mimibook.local/schemas/cover.schema.json",
   "title": "Book cover source descriptor",
   "type": "object",
   "additionalProperties": false,

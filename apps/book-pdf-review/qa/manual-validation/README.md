@@ -4,7 +4,7 @@ Ce dossier documente la campagne manuelle de l’epic #126. Le laboratoire est u
 
 ## Préparer le laboratoire
 
-Depuis la racine de `book-factory` :
+Depuis la racine de `mimibook` :
 
 ```bash
 python3 apps/book-pdf-review/scripts/manual_validation_lab.py prepare
@@ -13,7 +13,7 @@ python3 apps/book-pdf-review/scripts/manual_validation_lab.py prepare
 Le script :
 
 - refuse un dépôt source non propre ;
-- clone le commit courant dans `/tmp/book-factory-pdf-review-lab` ;
+- clone le commit courant dans `/tmp/mimibook-pdf-review-lab` ;
 - laisse le laboratoire gérer ses propres dépendances ;
 - écrit un manifeste de provenance ;
 - confirme que le manuscrit canonique n’a pas été muté.
@@ -21,7 +21,7 @@ Le script :
 ## Lancer le viewer
 
 ```bash
-cd /tmp/book-factory-pdf-review-lab
+cd /tmp/mimibook-pdf-review-lab
 just pdf-review
 ```
 

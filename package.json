@@ -1,5 +1,5 @@
 {
-  "name": "@book-factory/factory-workspace",
+  "name": "@mimibook/factory-workspace",
   "private": true,
   "version": "0.0.0",
   "type": "module",

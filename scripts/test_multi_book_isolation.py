@@ -53,7 +53,7 @@ def main() -> None:
     assert review.book_id(real) != review.book_id(second)
     assert review.public_root(real_root and real) != review.public_root(second_root and second)
 
-    with tempfile.TemporaryDirectory(prefix="book-factory-t12-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mimibook-t12-") as temp:
         output = Path(temp)
         run("python3", "scripts/build_reader_pdf.py", "--book-root", str(REAL_BOOK), "--output", str(output / "real.pdf"))
         run("python3", "scripts/build_reader_pdf.py", "--book-root", str(SECOND_BOOK), "--output", str(output / "second.pdf"))

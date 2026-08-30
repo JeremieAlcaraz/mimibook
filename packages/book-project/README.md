@@ -1,4 +1,4 @@
-# `@book-factory/book-project`
+# `@mimibook/book-project`
 
 Package interne partagé de contrats et de compilation des projets de livres. Il expose une bibliothèque TypeScript et une CLI : il définit les sources humaines, leur validation stricte, la résolution confinée des chemins et la compilation d’un registre JSON déterministe. Il n’est pas publié comme package externe et ne déplace aucun livre.
 
@@ -124,7 +124,7 @@ import {
   loadBookProject,
   parseCoverDescriptor,
   resolveBookPath,
-} from "@book-factory/book-project";
+} from "@mimibook/book-project";
 
 const project = await loadBookProject("books/le-monde-va-vite-pas-nous");
 const safeOutput = await resolveBookPath(project.root, "build/reader.pdf");
@@ -166,7 +166,7 @@ Ils suivent JSON Schema 2020-12 et sont exécutés avec Ajv en mode strict. Le 
 ```bash
 just check
 just validate tests/fixtures/valid/minimal
-just compile tests/fixtures/valid/minimal /tmp/book-factory/build
+just compile tests/fixtures/valid/minimal /tmp/mimibook/build
 ```
 
 La commande `check` exécute le typecheck, construit la CLI, puis couvre contrats, évasions de chemin, fingerprints, snapshots, déterminisme, isolation de deux livres et écriture atomique. Le lockfile canonique est celui de la racine du workspace (`pnpm-lock.yaml`) ; ne lancez pas d’installation depuis ce sous-dossier.

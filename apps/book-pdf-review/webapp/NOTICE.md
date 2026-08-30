@@ -6,7 +6,7 @@ structure from [Plannotator](https://github.com/backnotprop/plannotator)
 `MIT OR Apache-2.0`.
 
 This is a **reappropriation**, not a package dependency: the adapted code becomes
-part of `book-factory` and is maintained here going forward, with no automated
+part of `mimibook` and is maintained here going forward, with no automated
 sync against future Plannotator releases.
 
 The adapted areas include:
@@ -24,7 +24,7 @@ viewer, not copied Plannotator components. Deliberate divergences are documented
 near their call sites when they are needed for PDF Review.
 
 This notice covers the current committed adaptation. Future changes must retain
-this attribution and must not imply that `book-factory` is an official
+this attribution and must not imply that `mimibook` is an official
 Plannotator distribution.
 
 See `_factory/epic-pdf-review-plannotator-ui/spec.md` for the full migration

@@ -5,7 +5,7 @@ This workspace (`apps/book-pdf-review/chat/`) adapts the agent-provider layer fr
 used locally at `~/code/plannotator`, licensed under `MIT OR Apache-2.0`.
 
 This is a **reappropriation**, not a package dependency: the adapted code becomes
-part of `book-factory` and is maintained here going forward, with no automated
+part of `mimibook` and is maintained here going forward, with no automated
 sync against future Plannotator releases.
 
 Specific attributions are added file-by-file as providers are ported, starting

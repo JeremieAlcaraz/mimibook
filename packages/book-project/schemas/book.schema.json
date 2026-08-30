@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://book-factory.local/schemas/book.schema.json",
+  "$id": "https://mimibook.local/schemas/book.schema.json",
   "title": "Book factory project descriptor",
   "type": "object",
   "additionalProperties": false,

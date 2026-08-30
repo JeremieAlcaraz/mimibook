@@ -1,5 +1,5 @@
 {
-  "name": "@book-factory/book-cover",
+  "name": "@mimibook/book-cover",
   "version": "0.0.0",
   "private": true,
   "type": "module",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://book-factory.local/schemas/cover-composition.schema.json",
+  "$id": "https://mimibook.local/schemas/cover-composition.schema.json",
   "title": "Declarative cover panel composition",
   "type": "object",
   "additionalProperties": false,

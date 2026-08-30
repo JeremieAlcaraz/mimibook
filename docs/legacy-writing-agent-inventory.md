@@ -1,6 +1,6 @@
 # Archive inventory: legacy autonomous writing runtime
 
-Issue #178 archives the historical `book-factory` runtime under
+Issue #178 archives the historical `mimibook` runtime under
 `archive/legacy-writing-agent/`. Git history remains the source of truth for the
 original locations.
 

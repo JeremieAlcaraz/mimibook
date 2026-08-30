@@ -1,5 +1,5 @@
 {
-  "name": "@book-factory/pdf-review-chat",
+  "name": "@mimibook/pdf-review-chat",
   "version": "0.0.0",
   "private": true,
   "type": "module",

@@ -1,5 +1,5 @@
 {
-  "name": "@book-factory/pdf-review-webapp",
+  "name": "@mimibook/pdf-review-webapp",
   "version": "0.0.0",
   "private": true,
   "type": "module",

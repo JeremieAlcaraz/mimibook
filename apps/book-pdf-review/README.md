@@ -1,6 +1,6 @@
 # PDF Review Tool
 
-Integrated PDF review tool for `book-factory`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to the active book project's `manuscript/chapters/*.md`, and exports AI-ready review packages.
+Integrated PDF review tool for `mimibook`. It renders the reader PDF with PDF.js, lets a reviewer annotate selected text, maps annotations back to the active book project's `manuscript/chapters/*.md`, and exports AI-ready review packages.
 
 This tool was imported from `pdf-review-poc` with history preserved under `apps/book-pdf-review/`.
 
