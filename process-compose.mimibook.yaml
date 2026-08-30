@@ -1,0 +1,143 @@
+version: "0.5"
+
+log_level: info
+
+processes:
+  mimibook-backend:
+    command: >-
+      sh -lc 'install -d "${MIMIBOOK_DATA_ROOT:-/tmp/mimibook-live-data}" &&
+      exec env MIMIBOOK_LAUNCHPAD=true MIMIBOOK_LIVE=true
+      PDF_REVIEW_UI=webapp PDF_REVIEW_CHAT_ENABLED=${PDF_REVIEW_CHAT_ENABLED:-false}
+      PDF_REVIEW_REPO_ROOT="$PWD" MIMIBOOK_DATA_ROOT=${MIMIBOOK_DATA_ROOT:-/tmp/mimibook-live-data}
+      HOST=127.0.0.1 PORT=${MIMIBOOK_BACKEND_PORT:-8766}
+      pnpm --dir apps/book-pdf-review/chat run dev:watch'
+    availability:
+      restart: always
+      backoff_seconds: 2
+      max_restarts: 0
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /__health
+        port: ${MIMIBOOK_BACKEND_PORT:-8766}
+      initial_delay_seconds: 2
+      period_seconds: 3
+      timeout_seconds: 2
+      failure_threshold: 20
+    liveness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /__health
+        port: ${MIMIBOOK_BACKEND_PORT:-8766}
+      initial_delay_seconds: 20
+      period_seconds: 15
+      timeout_seconds: 2
+      failure_threshold: 3
+    success_exit_codes: [0, 130, 143]
+    shutdown:
+      signal: 2
+      timeout_seconds: 10
+
+  mimibook-review:
+    command: >-
+      sh -lc 'exec env MIMIBOOK_LIVE=true
+      MIMIBOOK_CANONICAL_HOST=${MIMIBOOK_CANONICAL_HOST:host.tailnet.example}
+      PDF_REVIEW_API_TARGET=http://127.0.0.1:${MIMIBOOK_BACKEND_PORT:-8766}
+      PDF_REVIEW_VITE_PORT=${MIMIBOOK_REVIEW_PORT:-5173}
+      pnpm --dir apps/book-pdf-review/webapp run dev'
+    depends_on:
+      mimibook-backend:
+        condition: process_healthy
+    availability:
+      restart: always
+      backoff_seconds: 2
+      max_restarts: 0
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /review/
+        port: ${MIMIBOOK_REVIEW_PORT:-5173}
+      initial_delay_seconds: 2
+      period_seconds: 3
+      timeout_seconds: 2
+      failure_threshold: 10
+    success_exit_codes: [0, 130, 143]
+    shutdown:
+      signal: 2
+      timeout_seconds: 10
+
+  mimibook-cover:
+    command: >-
+      sh -lc 'exec env MIMIBOOK_LIVE=true
+      MIMIBOOK_CANONICAL_HOST=${MIMIBOOK_CANONICAL_HOST:host.tailnet.example}
+      PDF_REVIEW_API_TARGET=http://127.0.0.1:${MIMIBOOK_BACKEND_PORT:-8766}
+      BOOK_COVER_VITE_PORT=${MIMIBOOK_COVER_PORT:-5174}
+      VITE_BOOK_COVER_CONTEXT_URL=/__cover-context
+      pnpm --dir apps/book-cover run dev'
+    depends_on:
+      mimibook-backend:
+        condition: process_healthy
+    availability:
+      restart: always
+      backoff_seconds: 2
+      max_restarts: 0
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /cover/
+        port: ${MIMIBOOK_COVER_PORT:-5174}
+      initial_delay_seconds: 2
+      period_seconds: 3
+      timeout_seconds: 2
+      failure_threshold: 10
+    success_exit_codes: [0, 130, 143]
+    shutdown:
+      signal: 2
+      timeout_seconds: 10
+
+  mimibook-proxy:
+    command: >-
+      sh -lc 'exec env HOST=127.0.0.1 PORT=${MIMIBOOK_PORT:-8765}
+      MIMIBOOK_BACKEND_TARGET=http://127.0.0.1:${MIMIBOOK_BACKEND_PORT:-8766}
+      MIMIBOOK_REVIEW_TARGET=http://127.0.0.1:${MIMIBOOK_REVIEW_PORT:-5173}
+      MIMIBOOK_COVER_TARGET=http://127.0.0.1:${MIMIBOOK_COVER_PORT:-5174}
+      pnpm --dir apps/book-pdf-review/chat run dev:proxy'
+    depends_on:
+      mimibook-backend:
+        condition: process_healthy
+      mimibook-review:
+        condition: process_healthy
+      mimibook-cover:
+        condition: process_healthy
+    availability:
+      restart: always
+      backoff_seconds: 2
+      max_restarts: 0
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /__health
+        port: ${MIMIBOOK_PORT:-8765}
+      initial_delay_seconds: 2
+      period_seconds: 3
+      timeout_seconds: 2
+      failure_threshold: 10
+    liveness_probe:
+      http_get:
+        host: 127.0.0.1
+        scheme: http
+        path: /__health
+        port: ${MIMIBOOK_PORT:-8765}
+      initial_delay_seconds: 15
+      period_seconds: 15
+      timeout_seconds: 2
+      failure_threshold: 3
+    success_exit_codes: [0, 130, 143]
+    shutdown:
+      signal: 2
+      timeout_seconds: 10

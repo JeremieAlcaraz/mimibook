@@ -24,6 +24,24 @@ mimibook-build:
 mimibook-serve host="127.0.0.1" port="8765":
 	MIMIBOOK_LAUNCHPAD=true PDF_REVIEW_UI=webapp PDF_REVIEW_REPO_ROOT="$(pwd)" HOST="{{host}}" PORT="{{port}}" node apps/book-pdf-review/chat/dist/server/server.js
 
+# Prepare only declarative book artifacts; Vite and tsx serve source directly.
+mimibook-live-prepare:
+	python3 scripts/prepare_mimibook_runtime.py --live
+
+# Validate the portable profile without starting any process.
+mimibook-live-check:
+	process-compose --disable-dotenv --no-server --dry-run -f process-compose.mimibook.yaml
+	pnpm --dir apps/book-pdf-review/chat typecheck
+	pnpm --dir apps/book-pdf-review/webapp typecheck
+	pnpm --dir apps/book-cover typecheck
+
+# Run the canonical local live workspace on http://127.0.0.1:8765.
+mimibook-live: mimibook-live-prepare
+	process-compose --disable-dotenv --no-server --ordered-shutdown -f process-compose.mimibook.yaml
+
+mimibook-live-smoke:
+	python3 scripts/mimibook_live_smoke_check.py
+
 book-cover-context book_root pdf:
 	python3 scripts/prepare_book_cover_context.py --book-root "{{book_root}}" --pdf "{{pdf}}"
 

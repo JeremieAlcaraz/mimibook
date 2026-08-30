@@ -15,6 +15,7 @@ export interface MimibookLaunchpadOptions {
   runtimes: readonly MimibookRuntime[];
   reviewWebappRoot: string;
   coverWebappRoot: string;
+  liveMode?: boolean;
 }
 
 const COOKIE_NAME = "mimibook-book";
@@ -67,6 +68,7 @@ export function createMimibookLaunchpad(options: MimibookLaunchpadOptions): Hono
   app.get("/__health", (context) => context.json({
     status: "ok",
     service: "mimibook",
+    mode: options.liveMode ? "live" : "static",
     books: options.runtimes.map(({ id, title }) => ({ id, title })),
   }));
 
@@ -80,8 +82,12 @@ export function createMimibookLaunchpad(options: MimibookLaunchpadOptions): Hono
 
   app.get("/", (context) => context.html(dashboardHtml(options.runtimes, runtimeFor(context.req.raw))));
 
-  app.get("/review", (context) => runtimeFor(context.req.raw).review.fetch(rewritePath(context.req.raw, "/")));
-  app.get("/review/", (context) => runtimeFor(context.req.raw).review.fetch(rewritePath(context.req.raw, "/")));
+  app.get("/review", (context) => options.liveMode
+    ? context.redirect("/review/", 307)
+    : runtimeFor(context.req.raw).review.fetch(rewritePath(context.req.raw, "/")));
+  app.get("/review/", (context) => options.liveMode
+    ? context.text("Mimibook live proxy must route /review/ to the PDF Review Vite server.", 502)
+    : runtimeFor(context.req.raw).review.fetch(rewritePath(context.req.raw, "/")));
 
   for (const path of ["/__chat", "/__chat-capabilities", "/__build-status", "/__rebuild", "/__review/*", "/public/*", "/legacy/*", "/assets/*"]) {
     app.all(path, (context) => runtimeFor(context.req.raw).review.fetch(context.req.raw));
@@ -97,17 +103,25 @@ export function createMimibookLaunchpad(options: MimibookLaunchpadOptions): Hono
     }
   });
 
-  app.use("/cover-assets/assets/*", serveStatic({
-    root: join(options.coverWebappRoot, "assets"),
-    rewriteRequestPath: (path) => path.replace(/^\/cover-assets\/assets/, ""),
-  }));
-  app.get("/cover", async (context) => {
-    try {
-      return context.html(await readFile(join(options.coverWebappRoot, "index.html"), "utf8"));
-    } catch {
-      return context.text("Not Found", 404);
-    }
-  });
+  if (options.liveMode) {
+    app.get("/cover", (context) => context.redirect("/cover/", 307));
+    app.get("/cover/", (context) => context.text(
+      "Mimibook live proxy must route /cover/ to the Book Cover Vite server.",
+      502,
+    ));
+  } else {
+    app.use("/cover-assets/assets/*", serveStatic({
+      root: join(options.coverWebappRoot, "assets"),
+      rewriteRequestPath: (path) => path.replace(/^\/cover-assets\/assets/, ""),
+    }));
+    app.get("/cover", async (context) => {
+      try {
+        return context.html(await readFile(join(options.coverWebappRoot, "index.html"), "utf8"));
+      } catch {
+        return context.text("Not Found", 404);
+      }
+    });
+  }
 
   return app;
 }

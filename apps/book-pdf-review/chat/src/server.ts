@@ -46,18 +46,20 @@ const workerTimeoutMs = process.env.PDF_REVIEW_WORKER_TIMEOUT_MS
 const chatEnabled = !["0", "false", "off"].includes((process.env.PDF_REVIEW_CHAT_ENABLED ?? "true").trim().toLowerCase());
 const uiMode = (process.env.PDF_REVIEW_UI ?? "legacy").trim().toLowerCase();
 const launchpadEnabled = enabled(process.env.MIMIBOOK_LAUNCHPAD);
+const liveMode = enabled(process.env.MIMIBOOK_LIVE);
 
 if (uiMode !== "webapp" && uiMode !== "legacy") {
   throw new Error(`Invalid PDF_REVIEW_UI: "${process.env.PDF_REVIEW_UI}" (expected "webapp" or "legacy").`);
 }
+if (liveMode && !launchpadEnabled) throw new Error("MIMIBOOK_LIVE requires MIMIBOOK_LAUNCHPAD=true.");
 if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) throw new Error(`Invalid PORT: ${process.env.PORT ?? "8766"}`);
 if (workerTimeoutMs !== undefined && (!Number.isSafeInteger(workerTimeoutMs) || workerTimeoutMs <= 0)) {
   throw new Error(`Invalid PDF_REVIEW_WORKER_TIMEOUT_MS: ${process.env.PDF_REVIEW_WORKER_TIMEOUT_MS}`);
 }
 
 await access(join(toolRoot, "_legacy", "index.html"));
-if (uiMode === "webapp" || launchpadEnabled) await access(join(reviewWebappRoot, "index.html"));
-if (launchpadEnabled) await access(join(coverWebappRoot, "index.html"));
+if (!liveMode && (uiMode === "webapp" || launchpadEnabled)) await access(join(reviewWebappRoot, "index.html"));
+if (!liveMode && launchpadEnabled) await access(join(coverWebappRoot, "index.html"));
 
 const shutdownController = new AbortController();
 const reviewStores: ReturnType<typeof openReviewStore>[] = [];
@@ -148,11 +150,13 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
 
 const runtimes = await Promise.all(configuredBookIds().map(createBookRuntime));
 const app = launchpadEnabled
-  ? createMimibookLaunchpad({ runtimes, reviewWebappRoot, coverWebappRoot })
+  ? createMimibookLaunchpad({ runtimes, reviewWebappRoot, coverWebappRoot, liveMode })
   : runtimes[0]!.review;
 
 const server = serve({ fetch: app.fetch, hostname: host, port }, ({ port: boundPort }) => {
-  const service = launchpadEnabled ? `Mimibook (${runtimes.length} book${runtimes.length === 1 ? "" : "s"})` : "PDF Review Hono gateway";
+  const service = launchpadEnabled
+    ? `Mimibook ${liveMode ? "live backend" : "static runtime"} (${runtimes.length} book${runtimes.length === 1 ? "" : "s"})`
+    : "PDF Review Hono gateway";
   console.log(`${service} listening on http://${host}:${boundPort}`);
 });
 

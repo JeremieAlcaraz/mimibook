@@ -7,7 +7,7 @@ import test from "node:test";
 import { Hono } from "hono";
 import { createMimibookLaunchpad } from "../dist/server/launchpad.js";
 
-async function fixture() {
+async function fixture({ liveMode = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "mimibook-launchpad-"));
   const coverRoot = join(root, "cover");
   await mkdir(join(coverRoot, "assets"), { recursive: true });
@@ -21,7 +21,7 @@ async function fixture() {
     await writeFile(contextPath, JSON.stringify({ book: id }));
     runtimes.push({ id, title, review, coverContextPath: contextPath });
   }
-  return createMimibookLaunchpad({ runtimes, reviewWebappRoot: root, coverWebappRoot: coverRoot });
+  return createMimibookLaunchpad({ runtimes, reviewWebappRoot: root, coverWebappRoot: coverRoot, liveMode });
 }
 
 test("launchpad selects one book for both tools", async () => {
@@ -44,6 +44,24 @@ test("launchpad selects one book for both tools", async () => {
   assert.equal(await (await app.request("/review", { headers: selectedHeaders })).text(), "review:second");
   assert.deepEqual(await (await app.request("/__cover-context", { headers: selectedHeaders })).json(), { book: "second" });
   assert.deepEqual(await (await app.request("/__build-status", { headers: selectedHeaders })).json(), { book: "second" });
+});
+
+test("live launchpad keeps APIs on Hono and delegates tool routes to Vite", async () => {
+  const app = await fixture({ liveMode: true });
+  const health = await (await app.request("/__health")).json();
+  assert.equal(health.mode, "live");
+
+  const review = await app.request("/review");
+  assert.equal(review.status, 307);
+  assert.equal(review.headers.get("location"), "/review/");
+  assert.equal((await app.request("/review/")).status, 502);
+
+  const cover = await app.request("/cover");
+  assert.equal(cover.status, 307);
+  assert.equal(cover.headers.get("location"), "/cover/");
+  assert.equal((await app.request("/cover/")).status, 502);
+
+  assert.deepEqual(await (await app.request("/__cover-context")).json(), { book: "first" });
 });
 
 test("launchpad rejects an unknown book", async () => {

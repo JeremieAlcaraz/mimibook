@@ -8,6 +8,8 @@ import tailwindcss from "@tailwindcss/vite";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REAL_BOOK_DIR = resolve(__dirname, "../public");
 const API_TARGET = process.env.PDF_REVIEW_API_TARGET ?? "http://127.0.0.1:8766";
+const LIVE_MODE = process.env.MIMIBOOK_LIVE === "true";
+const CANONICAL_HOST = process.env.MIMIBOOK_CANONICAL_HOST?.trim();
 
 /**
  * Dev-only: serves the real, already-built book.pdf/source-map.json
@@ -38,9 +40,11 @@ function serveRealBook(): Plugin {
 // Builds into ../public-webapp/ so the launcher can serve it separately from
 // the legacy apps/book-pdf-review/_legacy/index.html viewer during the migration.
 export default defineConfig({
+  base: LIVE_MODE ? "/review/" : "/",
   plugins: [react(), tailwindcss(), serveRealBook()],
   server: {
     host: "127.0.0.1",
+    allowedHosts: CANONICAL_HOST ? [CANONICAL_HOST] : [],
     port: Number(process.env.PDF_REVIEW_VITE_PORT ?? 8765),
     strictPort: true,
     proxy: {

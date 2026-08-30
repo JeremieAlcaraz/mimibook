@@ -2,6 +2,7 @@
 """Build the existing book contracts into one deployable Mimibook runtime."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -27,7 +28,15 @@ def book_roots() -> list[Path]:
     return sorted(path for path in BOOKS_ROOT.iterdir() if path.is_dir() and (path / "book.yaml").is_file())
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Prepare book registries, PDFs and cover contexts without building static web bundles.",
+    )
+    args = parser.parse_args(argv)
+
     books = book_roots()
     if not books:
         raise RuntimeBuildError("No declarative book project exists under books/.")
@@ -57,11 +66,12 @@ def main() -> int:
         ])
         built.append({"id": book_id, "root": str(relative_root)})
 
-    isolated_env = {**os.environ, "NPM_CONFIG_USERCONFIG": "/dev/null"}
-    run(["pnpm", "--dir", "apps/book-pdf-review/chat", "build"], env=isolated_env)
-    run(["pnpm", "--dir", "apps/book-pdf-review/webapp", "build"], env=isolated_env)
-    run(["pnpm", "--dir", "apps/book-cover", "build"], env={**isolated_env, "MIMIBOOK_LAUNCHPAD": "true"})
-    print(json.dumps({"status": "ok", "books": built}, ensure_ascii=False))
+    if not args.live:
+        isolated_env = {**os.environ, "NPM_CONFIG_USERCONFIG": "/dev/null"}
+        run(["pnpm", "--dir", "apps/book-pdf-review/chat", "build"], env=isolated_env)
+        run(["pnpm", "--dir", "apps/book-pdf-review/webapp", "build"], env=isolated_env)
+        run(["pnpm", "--dir", "apps/book-cover", "build"], env={**isolated_env, "MIMIBOOK_LAUNCHPAD": "true"})
+    print(json.dumps({"status": "ok", "mode": "live" if args.live else "static", "books": built}, ensure_ascii=False))
     return 0
 
 
