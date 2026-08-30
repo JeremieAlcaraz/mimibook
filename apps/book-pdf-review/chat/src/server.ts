@@ -102,9 +102,11 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
       })
     : undefined;
 
-  const databasePath = !launchpadEnabled && process.env.PDF_REVIEW_DATABASE_PATH
-    ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
-    : defaultReviewDatabasePath(repoRoot, bookId);
+  const databasePath = launchpadEnabled && process.env.MIMIBOOK_DATA_ROOT
+    ? resolve(process.env.MIMIBOOK_DATA_ROOT, `${bookId}.sqlite`)
+    : !launchpadEnabled && process.env.PDF_REVIEW_DATABASE_PATH
+      ? resolve(repoRoot, process.env.PDF_REVIEW_DATABASE_PATH)
+      : defaultReviewDatabasePath(repoRoot, bookId);
   let reviewApi: ReturnType<typeof createReviewHttpApi>;
   try {
     const reviewStore = openReviewStore({ databasePath });
