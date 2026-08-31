@@ -63,6 +63,15 @@ test("derives session anchors only from canonical server inputs", async (t) => {
   });
 });
 
+test("accepts an explicit source commit when the runtime mirror has no Git metadata", async (t) => {
+  const fixture = await canonicalFixture(t);
+  await rm(join(fixture.repoRoot, ".git"), { recursive: true, force: true });
+  const sourceCommit = "a".repeat(40);
+  const provider = createReviewCanonicalProvider(fixture.repoRoot, undefined, undefined, sourceCommit);
+  const anchors = await provider.sessionAnchors(12);
+  assert.equal(anchors.source.gitCommit, sourceCommit);
+});
+
 test("reconstructs source files and lines from canonical block IDs", async (t) => {
   const fixture = await canonicalFixture(t);
   const provider = createReviewCanonicalProvider(fixture.repoRoot);
