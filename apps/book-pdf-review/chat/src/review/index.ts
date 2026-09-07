@@ -1,14 +1,17 @@
 export {
+  createProposalId,
   createReviewAnnotationId,
   createReviewAssetId,
   createReviewEventId,
   createReviewMessageId,
   createReviewSessionId,
+  proposalIdSchema,
   reviewAnnotationIdSchema,
   reviewAssetIdSchema,
   reviewEventIdSchema,
   reviewMessageIdSchema,
   reviewSessionIdSchema,
+  type ProposalId,
   type ReviewAnnotationId,
   type ReviewAssetId,
   type ReviewEventId,
@@ -57,8 +60,11 @@ export {
 } from "./http.js";
 
 export {
+  createProposalBodySchema,
   createReviewAnnotationBodySchema,
   createReviewMessageBodySchema,
+  proposalActionBodySchema,
+  proposalParamsSchema,
   createReviewSessionBodySchema,
   releaseReviewClaimBodySchema,
   reviewAnnotationParamsSchema,

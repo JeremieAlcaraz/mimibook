@@ -3,22 +3,34 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import {
+  ProposalConflictError,
+  ProposalNotFoundError,
+  ProposalPermissionError,
+  ProposalService,
+  ProposalServiceError,
+} from "../proposals/service.js";
+import {
   ReviewCanonicalReferenceError,
   ReviewCanonicalUnavailableError,
   type ReviewCanonicalProvider,
 } from "./canonical.js";
 import {
+  createProposalId,
   createReviewAnnotationId,
   createReviewMessageId,
   createReviewSessionId,
+  type ProposalId,
   type ReviewAnnotationId,
   type ReviewMessageId,
   type ReviewSessionId,
 } from "./ids.js";
 import {
+  createProposalBodySchema,
   createReviewAnnotationBodySchema,
   createReviewMessageBodySchema,
   createReviewSessionBodySchema,
+  proposalActionBodySchema,
+  proposalParamsSchema,
   releaseReviewClaimBodySchema,
   reviewAnnotationParamsSchema,
   reviewCurrentInputsQuerySchema,
@@ -53,6 +65,9 @@ export interface ReviewHttpOptions {
   createSessionId?: () => ReviewSessionId;
   createAnnotationId?: () => ReviewAnnotationId;
   createMessageId?: () => ReviewMessageId;
+  proposalService?: ProposalService;
+  proposalBookId?: string;
+  createProposalId?: () => ProposalId;
 }
 
 function errorPayload(code: string, message: string, details?: unknown): object {
@@ -96,13 +111,13 @@ function mapError(error: Error): Response {
   if (error instanceof ReviewHttpMediaTypeError) {
     return Response.json(errorPayload("unsupported_media_type", error.message), { status: 415 });
   }
-  if (error instanceof ReviewPermissionError) {
+  if (error instanceof ReviewPermissionError || error instanceof ProposalPermissionError) {
     return Response.json(errorPayload("permission_denied", error.message), { status: 403 });
   }
-  if (error instanceof ReviewNotFoundError) {
+  if (error instanceof ReviewNotFoundError || error instanceof ProposalNotFoundError) {
     return Response.json(errorPayload("not_found", error.message), { status: 404 });
   }
-  if (error instanceof ReviewConflictError) {
+  if (error instanceof ReviewConflictError || error instanceof ProposalConflictError) {
     return Response.json(errorPayload("transition_conflict", error.message), { status: 409 });
   }
   if (error instanceof ReviewCanonicalReferenceError) {
@@ -117,7 +132,7 @@ function mapError(error: Error): Response {
   if (error instanceof ReviewStoreCorruptionError) {
     return Response.json(errorPayload("review_store_corrupt", "The review store failed integrity validation."), { status: 500 });
   }
-  if (error instanceof ReviewStoreError || error instanceof ReviewServiceError) {
+  if (error instanceof ReviewStoreError || error instanceof ReviewServiceError || error instanceof ProposalServiceError) {
     return Response.json(errorPayload("review_operation_failed", error.message), { status: 500 });
   }
   return Response.json(errorPayload("internal_error", "The review operation failed unexpectedly."), { status: 500 });
@@ -139,6 +154,7 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
   const nextSessionId = options.createSessionId ?? (() => createReviewSessionId());
   const nextAnnotationId = options.createAnnotationId ?? (() => createReviewAnnotationId());
   const nextMessageId = options.createMessageId ?? (() => createReviewMessageId());
+  const nextProposalId = options.createProposalId ?? (() => createProposalId());
 
   api.use("*", bodyLimit({
     maxSize: MAX_REVIEW_BODY_BYTES,
@@ -181,6 +197,61 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
     });
     return context.json({ data: outcome }, 201);
   });
+
+  if (options.proposalService) {
+    api.post("/proposals", async (context) => {
+      const body = createProposalBodySchema.parse(await readJson(context));
+      if (!options.proposalBookId) {
+        throw new ProposalServiceError("Proposal creation requires an active server-owned book context.");
+      }
+      const anchors = await options.canonical.sessionAnchors(body.pageCount);
+      const createdAt = now();
+      const outcome = options.proposalService!.createProposal({
+        id: nextProposalId(),
+        idempotencyKey: body.idempotencyKey,
+        title: body.title,
+        bookId: options.proposalBookId,
+        baseCommit: anchors.source.gitCommit,
+        createdBy: actor,
+        createdAt,
+      });
+      return context.json({ data: outcome }, outcome.replayed ? 200 : 201);
+    });
+
+    api.get("/proposals", (context) => context.json({
+      data: options.store.listProposals(options.proposalBookId),
+    }));
+
+    api.get("/proposals/:proposalId", (context) => {
+      const { proposalId } = proposalParamsSchema.parse(context.req.param());
+      const proposal = options.store.getProposal(proposalId);
+      if (!proposal || (options.proposalBookId && proposal.bookId !== options.proposalBookId)) {
+        throw new ProposalNotFoundError(`Proposal ${proposalId} was not found.`);
+      }
+      return context.json({ data: proposal });
+    });
+
+    api.get("/proposals/:proposalId/transitions", (context) => {
+      const { proposalId } = proposalParamsSchema.parse(context.req.param());
+      const proposal = options.store.getProposal(proposalId);
+      if (!proposal || (options.proposalBookId && proposal.bookId !== options.proposalBookId)) {
+        throw new ProposalNotFoundError(`Proposal ${proposalId} was not found.`);
+      }
+      return context.json({ data: options.store.listProposalTransitions(proposalId) });
+    });
+
+    api.post("/proposals/:proposalId/actions", async (context) => {
+      const { proposalId } = proposalParamsSchema.parse(context.req.param());
+      const proposal = options.store.getProposal(proposalId);
+      if (!proposal || (options.proposalBookId && proposal.bookId !== options.proposalBookId)) {
+        throw new ProposalNotFoundError(`Proposal ${proposalId} was not found.`);
+      }
+      const body = proposalActionBodySchema.parse(await readJson(context));
+      return context.json({
+        data: options.proposalService!.transitionProposal(proposalId, body.request, actor, body.idempotencyKey),
+      });
+    });
+  }
 
   api.get("/sessions", (context) => context.json({ data: options.store.listSessions() }));
 

@@ -7,6 +7,7 @@ import { serve } from "@hono/node-server";
 
 import { createApp } from "./app.js";
 import { createMimibookLaunchpad, type MimibookRuntime } from "./launchpad.js";
+import { ProposalService } from "./proposals/index.js";
 import {
   ReviewService,
   createReviewCanonicalProvider,
@@ -114,9 +115,12 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
     const reviewStore = openReviewStore({ databasePath });
     reviewStores.push(reviewStore);
     const reviewService = new ReviewService({ store: reviewStore });
+    const proposalService = new ProposalService({ store: reviewStore });
     reviewApi = createReviewHttpApi({
       store: reviewStore,
       service: reviewService,
+      proposalService,
+      proposalBookId: bookId,
       canonical: createReviewCanonicalProvider(repoRoot, bookRoot, publicRoot),
       actor: {
         type: "human",

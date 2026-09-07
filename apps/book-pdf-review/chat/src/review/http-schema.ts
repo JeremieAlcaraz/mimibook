@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { proposalActionSchema } from "../proposals/schema.js";
 import { canonicalSourceReferenceSchema } from "./canonical.js";
-import { reviewAnnotationIdSchema, reviewSessionIdSchema } from "./ids.js";
+import { proposalIdSchema, reviewAnnotationIdSchema, reviewSessionIdSchema } from "./ids.js";
 import {
   normalizedRegionSchema,
   reviewLayoutCategorySchema,
@@ -86,3 +87,16 @@ export const releaseReviewClaimBodySchema = z.object({
 
 export const reviewSessionParamsSchema = z.object({ sessionId: reviewSessionIdSchema }).strict();
 export const reviewAnnotationParamsSchema = z.object({ annotationId: reviewAnnotationIdSchema }).strict();
+
+export const createProposalBodySchema = z.object({
+  idempotencyKey: idempotencyKeySchema,
+  title: nonEmptyText(240),
+  pageCount: z.number().int().positive().max(10_000),
+}).strict();
+
+export const proposalParamsSchema = z.object({ proposalId: proposalIdSchema }).strict();
+
+export const proposalActionBodySchema = z.object({
+  idempotencyKey: idempotencyKeySchema,
+  request: proposalActionSchema,
+}).strict();

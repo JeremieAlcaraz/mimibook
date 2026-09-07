@@ -143,7 +143,7 @@ function migration(version, name, sql) {
 test("creates a fresh store and round-trips all Review Core records", async () => {
   await withTemporaryDatabase((databasePath) => {
     const store = openReviewStore({ databasePath, now: () => now });
-    assert.deepEqual(store.appliedMigrations.map(({ version }) => version), [1, 2, 3]);
+    assert.deepEqual(store.appliedMigrations.map(({ version }) => version), [1, 2, 3, 4]);
 
     store.transaction((transactionalStore) => {
       transactionalStore.createSession(session);
@@ -259,14 +259,14 @@ test("serializes writers with bounded busy handling", async () => {
   });
 });
 
-test("upgrades a production v1 store through workflow audit and visual assets", async () => {
+test("upgrades a production v1 store through workflow audit, visual assets, and proposals", async () => {
   await withTemporaryDatabase((databasePath) => {
     const versionOne = openReviewStore({ databasePath, migrations: REVIEW_MIGRATIONS.slice(0, 1) });
     assert.deepEqual(versionOne.appliedMigrations.map(({ version }) => version), [1]);
     versionOne.close();
 
     const upgraded = openReviewStore({ databasePath });
-    assert.deepEqual(upgraded.appliedMigrations.map(({ version }) => version), [1, 2, 3]);
+    assert.deepEqual(upgraded.appliedMigrations.map(({ version }) => version), [1, 2, 3, 4]);
     upgraded.close();
 
     const database = new DatabaseSync(databasePath, { readOnly: true });
@@ -277,6 +277,10 @@ test("upgrades a production v1 store through workflow audit and visual assets", 
     assert.equal(eventColumns.some(({ name }) => name === "sequence"), true);
     const assetTable = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_assets'").get();
     assert.equal(assetTable.name, "review_assets");
+    const proposalTable = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_proposals'").get();
+    assert.equal(proposalTable.name, "review_proposals");
+    const proposalTransitionTable = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'review_proposal_transitions'").get();
+    assert.equal(proposalTransitionTable.name, "review_proposal_transitions");
     database.close();
   });
 });

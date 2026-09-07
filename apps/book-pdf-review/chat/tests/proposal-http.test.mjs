@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { ProposalService } from "../dist/server/proposals/index.js";
+import {
+  ReviewService,
+  createReviewHttpApi,
+  openReviewStore,
+} from "../dist/server/review/index.js";
+
+const proposalId = "prp_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const human = { type: "human", id: "local-reviewer" };
+const agent = { type: "agent", id: "pi" };
+const now = "2026-08-03T12:00:00Z";
+
+function canonicalProvider() {
+  return {
+    async sessionAnchors(pageCount) {
+      return {
+        pdf: { path: "build/book.pdf", sha256: "b".repeat(64), pageCount, byteSize: 42 },
+        source: { gitCommit: "a".repeat(40), sourceMapVersion: 1, sourceMapSha256: "c".repeat(64) },
+      };
+    },
+    async sourceCandidate() {
+      throw new Error("not used by proposal endpoints");
+    },
+  };
+}
+
+async function fixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), "mimibook-proposal-http-"));
+  const store = openReviewStore({ databasePath: join(directory, "review.sqlite") });
+  const reviewService = new ReviewService({ store, now: () => now });
+  const proposalService = new ProposalService({ store, now: () => now });
+  const makeApi = (actor) => createReviewHttpApi({
+    store,
+    service: reviewService,
+    proposalService,
+    proposalBookId: "le-monde-va-vite-pas-nous",
+    canonical: canonicalProvider(),
+    actor,
+    now: () => now,
+    createProposalId: () => proposalId,
+  });
+  t.after(async () => {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  return { store, proposalService, humanApi: makeApi(human), agentApi: makeApi(agent) };
+}
+
+function jsonRequest(api, path, method, body) {
+  return api.request(`http://localhost${path}`, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function createProposal(api) {
+  return jsonRequest(api, "/proposals", "POST", {
+    idempotencyKey: "create-http-1",
+    title: "Clarify the chapter opening",
+    pageCount: 82,
+  });
+}
+
+test("creates, lists, reads, and rejects durable proposals through bounded HTTP schemas", async (t) => {
+  const { humanApi } = await fixture(t);
+  const createdResponse = await createProposal(humanApi);
+  assert.equal(createdResponse.status, 201);
+  const createdOutcome = (await createdResponse.json()).data;
+  const created = createdOutcome.proposal;
+  assert.equal(createdOutcome.replayed, false);
+  assert.equal(created.id, proposalId);
+  assert.equal(created.status, "draft");
+  assert.match(created.branch, /^copilot\/review-/);
+  assert.equal(JSON.stringify(created).includes("/srv/"), false);
+
+  const replayResponse = await createProposal(humanApi);
+  assert.equal(replayResponse.status, 200);
+  const replay = (await replayResponse.json()).data;
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.proposal.id, proposalId);
+
+  const conflictingReplay = await jsonRequest(humanApi, "/proposals", "POST", {
+    idempotencyKey: "create-http-1",
+    title: "A different proposal",
+    pageCount: 82,
+  });
+  assert.equal(conflictingReplay.status, 409);
+
+  const listed = await humanApi.request("http://localhost/proposals");
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).data.length, 1);
+
+  const read = await humanApi.request(`http://localhost/proposals/${proposalId}`);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).data.baseCommit, "a".repeat(40));
+
+  const rejected = await jsonRequest(humanApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "reject-http-1",
+    request: { action: "reject", expectedVersion: created.version, reason: "Please try another direction." },
+  });
+  assert.equal(rejected.status, 200);
+  assert.equal((await rejected.json()).data.proposal.status, "rejected");
+
+  const transitions = await humanApi.request(`http://localhost/proposals/${proposalId}/transitions`);
+  assert.equal(transitions.status, 200);
+  assert.equal((await transitions.json()).data.length, 1);
+});
+
+test("enforces actor permissions, optimistic versions, strict payloads, and not-found responses", async (t) => {
+  const { humanApi, agentApi } = await fixture(t);
+  const created = (await (await createProposal(humanApi)).json()).data.proposal;
+
+  const humanStart = await jsonRequest(humanApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "human-start",
+    request: { action: "start_editing", expectedVersion: created.version },
+  });
+  assert.equal(humanStart.status, 403);
+  assert.equal((await humanStart.json()).error.code, "permission_denied");
+
+  const agentStart = await jsonRequest(agentApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "agent-start",
+    request: { action: "start_editing", expectedVersion: created.version },
+  });
+  assert.equal(agentStart.status, 200);
+  assert.equal((await agentStart.json()).data.proposal.status, "editing");
+
+  const stale = await jsonRequest(agentApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "stale",
+    request: {
+      action: "record_revision",
+      expectedVersion: created.version,
+      contentDigest: "b".repeat(64),
+      changedFiles: ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"],
+    },
+  });
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).error.code, "transition_conflict");
+
+  const injected = await jsonRequest(humanApi, "/proposals", "POST", {
+    idempotencyKey: "unsafe-create",
+    title: "Unsafe",
+    pageCount: 82,
+    workspacePath: "/srv/mimibook/workspaces/unsafe",
+  });
+  assert.equal(injected.status, 400);
+  assert.equal((await injected.json()).error.code, "validation_error");
+
+  const missing = await humanApi.request("http://localhost/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAZ");
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).error.code, "not_found");
+});

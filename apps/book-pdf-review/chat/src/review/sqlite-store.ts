@@ -4,6 +4,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
+import {
+  proposalSchema,
+  proposalTransitionSchema,
+  type Proposal,
+  type ProposalTransition,
+} from "../proposals/schema.js";
 import { validateReviewVisualAsset } from "./assets.js";
 import {
   reviewActorSchema,
@@ -34,6 +40,8 @@ import {
   reviewEventIdSchema,
   reviewMessageIdSchema,
   reviewSessionIdSchema,
+  proposalIdSchema,
+  type ProposalId,
 } from "./ids.js";
 
 const timestampSchema = z.iso.datetime({ offset: true });
@@ -660,6 +668,174 @@ export class ReviewStore {
         throw new ReviewStoreCorruptionError(`Review event ${row.id} identity is inconsistent.`);
       }
       return event;
+    });
+  }
+
+  createProposal(input: Proposal, creationKey: string, creationFingerprint: string): void {
+    this.assertOpen();
+    const proposal = proposalSchema.parse(input);
+    const validCreationKey = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).parse(creationKey);
+    const validCreationFingerprint = z.string().regex(/^[0-9a-f]{64}$/).parse(creationFingerprint);
+    this.database.prepare(`
+      INSERT INTO review_proposals(
+        id, schema_version, book_id, status, version, revision, base_commit,
+        branch, creation_key, creation_fingerprint, payload_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      proposal.id,
+      proposal.schemaVersion,
+      proposal.bookId,
+      proposal.status,
+      proposal.version,
+      proposal.revision,
+      proposal.baseCommit,
+      proposal.branch,
+      validCreationKey,
+      validCreationFingerprint,
+      encodeJson(proposal),
+      proposal.createdAt,
+      proposal.updatedAt,
+    );
+  }
+
+  getProposal(id: ProposalId): Proposal | null {
+    this.assertOpen();
+    const validId = proposalIdSchema.parse(id);
+    const row = this.database.prepare(`
+      SELECT id, book_id AS bookId, version, payload_json AS payloadJson
+      FROM review_proposals WHERE id = ?
+    `).get(validId) as { id: string; bookId: string; version: number; payloadJson: string } | undefined;
+    if (!row) return null;
+    const proposal = decodeJson(row.payloadJson, proposalSchema, `Proposal ${validId}`);
+    if (proposal.id !== row.id || proposal.bookId !== row.bookId || proposal.version !== row.version) {
+      throw new ReviewStoreCorruptionError(`Proposal ${validId} identity is inconsistent.`);
+    }
+    return proposal;
+  }
+
+  getProposalByCreationKey(creationKey: string): { proposal: Proposal; creationFingerprint: string } | null {
+    this.assertOpen();
+    const key = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).parse(creationKey);
+    const row = this.database.prepare(`
+      SELECT id, book_id AS bookId, version, creation_fingerprint AS creationFingerprint,
+             payload_json AS payloadJson
+      FROM review_proposals WHERE creation_key = ?
+    `).get(key) as {
+      id: string;
+      bookId: string;
+      version: number;
+      creationFingerprint: string;
+      payloadJson: string;
+    } | undefined;
+    if (!row) return null;
+    const proposal = decodeJson(row.payloadJson, proposalSchema, `Proposal ${row.id}`);
+    if (proposal.id !== row.id || proposal.bookId !== row.bookId || proposal.version !== row.version) {
+      throw new ReviewStoreCorruptionError(`Proposal ${row.id} identity is inconsistent.`);
+    }
+    return { proposal, creationFingerprint: row.creationFingerprint };
+  }
+
+  listProposals(bookId?: string): Proposal[] {
+    this.assertOpen();
+    const rows = (bookId === undefined
+      ? this.database.prepare(`
+          SELECT id, book_id AS bookId, version, payload_json AS payloadJson
+          FROM review_proposals ORDER BY updated_at DESC, id
+        `).all()
+      : this.database.prepare(`
+          SELECT id, book_id AS bookId, version, payload_json AS payloadJson
+          FROM review_proposals WHERE book_id = ? ORDER BY updated_at DESC, id
+        `).all(z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120).parse(bookId))
+      ) as unknown as Array<{ id: string; bookId: string; version: number; payloadJson: string }>;
+    return rows.map((row) => {
+      const proposal = decodeJson(row.payloadJson, proposalSchema, `Proposal ${row.id}`);
+      if (proposal.id !== row.id || proposal.bookId !== row.bookId || proposal.version !== row.version) {
+        throw new ReviewStoreCorruptionError(`Proposal ${row.id} identity is inconsistent.`);
+      }
+      return proposal;
+    });
+  }
+
+  updateProposal(input: Proposal, expectedVersion: number): void {
+    this.assertOpen();
+    const proposal = proposalSchema.parse(input);
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || proposal.version !== expectedVersion + 1) {
+      throw new ReviewStoreError("Proposal updates must increment the expected version exactly once.");
+    }
+    const result = this.database.prepare(`
+      UPDATE review_proposals
+      SET status = ?, version = ?, revision = ?, payload_json = ?, updated_at = ?
+      WHERE id = ? AND version = ? AND book_id = ? AND base_commit = ? AND branch = ?
+    `).run(
+      proposal.status,
+      proposal.version,
+      proposal.revision,
+      encodeJson(proposal),
+      proposal.updatedAt,
+      proposal.id,
+      expectedVersion,
+      proposal.bookId,
+      proposal.baseCommit,
+      proposal.branch,
+    );
+    requireChanges(result, `Proposal ${proposal.id} at version ${expectedVersion}`);
+  }
+
+  appendProposalTransition(input: Omit<ProposalTransition, "sequence">): number {
+    this.assertOpen();
+    const transition = proposalTransitionSchema.omit({ sequence: true }).parse(input);
+    const result = this.database.prepare(`
+      INSERT INTO review_proposal_transitions(
+        proposal_id, action, previous_status, next_status, previous_version,
+        next_version, actor_json, idempotency_key, request_fingerprint,
+        payload_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      transition.proposalId,
+      transition.action,
+      transition.previousStatus,
+      transition.nextStatus,
+      transition.previousVersion,
+      transition.nextVersion,
+      encodeJson(transition.actor),
+      transition.idempotencyKey,
+      transition.requestFingerprint,
+      encodeJson(transition),
+      transition.createdAt,
+    );
+    return Number(result.lastInsertRowid);
+  }
+
+  getProposalTransitionByIdempotencyKey(idempotencyKey: string): ProposalTransition | null {
+    this.assertOpen();
+    const key = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).parse(idempotencyKey);
+    const row = this.database.prepare(`
+      SELECT sequence, proposal_id AS proposalId, payload_json AS payloadJson
+      FROM review_proposal_transitions WHERE idempotency_key = ?
+    `).get(key) as { sequence: number; proposalId: string; payloadJson: string } | undefined;
+    if (!row) return null;
+    const payload = decodeJson(
+      row.payloadJson,
+      proposalTransitionSchema.omit({ sequence: true }),
+      `Proposal transition ${row.sequence}`,
+    );
+    return proposalTransitionSchema.parse({ sequence: row.sequence, ...payload });
+  }
+
+  listProposalTransitions(id: ProposalId): ProposalTransition[] {
+    this.assertOpen();
+    const proposalId = proposalIdSchema.parse(id);
+    const rows = this.database.prepare(`
+      SELECT sequence, payload_json AS payloadJson
+      FROM review_proposal_transitions WHERE proposal_id = ? ORDER BY sequence
+    `).all(proposalId) as unknown as Array<{ sequence: number; payloadJson: string }>;
+    return rows.map((row) => {
+      const payload = decodeJson(
+        row.payloadJson,
+        proposalTransitionSchema.omit({ sequence: true }),
+        `Proposal transition ${row.sequence}`,
+      );
+      return proposalTransitionSchema.parse({ sequence: row.sequence, ...payload });
     });
   }
 

@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  proposalSchema,
+  proposalTransitionSchema,
+} from "../dist/server/proposals/schema.js";
+import {
   reviewAnnotationSchema,
   reviewEventSchema,
   reviewResolutionEvidenceSchema,
@@ -16,6 +20,8 @@ export const schemaArtifacts = Object.freeze([
   ["review-evidence.schema.json", "PDF Review resolution evidence v1", reviewResolutionEvidenceSchema],
   ["review-event.schema.json", "PDF Review event v1", reviewEventSchema],
   ["review-visual-asset.schema.json", "PDF Review visual asset v1", reviewVisualAssetSchema],
+  ["copilot-proposal.schema.json", "Mimibook Copilot proposal v1", proposalSchema],
+  ["copilot-proposal-transition.schema.json", "Mimibook Copilot proposal transition v1", proposalTransitionSchema],
 ]);
 
 export function renderSchemaArtifact(filename, title, schema) {

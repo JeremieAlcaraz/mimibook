@@ -141,6 +141,47 @@ CREATE INDEX review_assets_session_annotation_idx
   ON review_assets(session_id, annotation_id, created_at, id);
 `;
 
+const COPILOT_PROPOSALS_SQL = `
+CREATE TABLE review_proposals (
+  id TEXT PRIMARY KEY,
+  schema_version INTEGER NOT NULL,
+  book_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK(version >= 1),
+  revision INTEGER NOT NULL CHECK(revision >= 0),
+  base_commit TEXT NOT NULL,
+  branch TEXT NOT NULL UNIQUE,
+  creation_key TEXT NOT NULL UNIQUE,
+  creation_fingerprint TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX review_proposals_book_updated_idx
+  ON review_proposals(book_id, updated_at DESC, id);
+CREATE INDEX review_proposals_status_updated_idx
+  ON review_proposals(status, updated_at DESC, id);
+
+CREATE TABLE review_proposal_transitions (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  proposal_id TEXT NOT NULL REFERENCES review_proposals(id) ON DELETE RESTRICT,
+  action TEXT NOT NULL,
+  previous_status TEXT NOT NULL,
+  next_status TEXT NOT NULL,
+  previous_version INTEGER NOT NULL,
+  next_version INTEGER NOT NULL,
+  actor_json TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  request_fingerprint TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX review_proposal_transitions_proposal_sequence_idx
+  ON review_proposal_transitions(proposal_id, sequence);
+`;
+
 function checksum(sql: string): string {
   return createHash("sha256").update(sql).digest("hex");
 }
@@ -153,6 +194,7 @@ export const REVIEW_MIGRATIONS: readonly ReviewMigration[] = Object.freeze([
   defineMigration(1, "initial_review_store", INITIAL_REVIEW_STORE_SQL),
   defineMigration(2, "workflow_audit", WORKFLOW_AUDIT_SQL),
   defineMigration(3, "visual_assets", VISUAL_ASSETS_SQL),
+  defineMigration(4, "copilot_proposals", COPILOT_PROPOSALS_SQL),
 ]);
 
 export class ReviewMigrationError extends Error {
