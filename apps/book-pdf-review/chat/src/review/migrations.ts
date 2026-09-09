@@ -141,6 +141,11 @@ CREATE INDEX review_assets_session_annotation_idx
   ON review_assets(session_id, annotation_id, created_at, id);
 `;
 
+// A pre-release Buttercup runtime applied this migration before its
+// idempotency columns were added. Keep this precise checksum as a compatibility
+// boundary: no arbitrary checksum drift is ever accepted.
+const LEGACY_COPILOT_PROPOSALS_CHECKSUM = "ad0e76e66849b05dca490c3693530c08ad12bd5b65b78f532606a87e0653878e";
+
 const COPILOT_PROPOSALS_SQL = `
 CREATE TABLE review_proposals (
   id TEXT PRIMARY KEY,
@@ -226,6 +231,55 @@ export function getAppliedReviewMigrations(database: DatabaseSync): AppliedRevie
   `).all() as unknown as AppliedReviewMigration[];
 }
 
+function proposalSchemaSummary(database: DatabaseSync): string {
+  const columns = database.prepare("PRAGMA table_info(review_proposals)").all()
+    .map((column) => String((column as { name?: unknown }).name ?? "?"));
+  const indexes = database.prepare("PRAGMA index_list(review_proposals)").all()
+    .map((index) => String((index as { name?: unknown }).name ?? "?"));
+  const count = Number((database.prepare("SELECT COUNT(*) AS count FROM review_proposals").get() as { count?: unknown }).count ?? 0);
+  return JSON.stringify({ columns, indexes, count });
+}
+
+function repairKnownLegacyCopilotProposalSchema(database: DatabaseSync, record: AppliedReviewMigration): boolean {
+  if (
+    record.version !== 4
+    || record.name !== "copilot_proposals"
+    || record.checksum !== LEGACY_COPILOT_PROPOSALS_CHECKSUM
+  ) return false;
+
+  const summary = JSON.parse(proposalSchemaSummary(database)) as { columns: string[]; count: number };
+  const missingColumns = ["creation_key", "creation_fingerprint"].filter((column) => !summary.columns.includes(column));
+  if (missingColumns.length === 0) return true;
+  if (summary.count !== 0) {
+    throw new ReviewMigrationError(
+      "The known legacy Copilot proposal schema contains records and requires a reviewed data migration.",
+    );
+  }
+  if (missingColumns.length !== 2) {
+    throw new ReviewMigrationError(
+      `The known legacy Copilot proposal schema is incomplete: missing ${missingColumns.join(", ")}.`,
+    );
+  }
+
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    database.exec(`
+      ALTER TABLE review_proposals ADD COLUMN creation_key TEXT NOT NULL DEFAULT '';
+      ALTER TABLE review_proposals ADD COLUMN creation_fingerprint TEXT NOT NULL DEFAULT '';
+      CREATE UNIQUE INDEX review_proposals_creation_key_unique_idx ON review_proposals(creation_key);
+    `);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // Keep the original migration failure.
+    }
+    throw new ReviewMigrationError("Could not repair the known legacy Copilot proposal schema.", { cause: error });
+  }
+  return true;
+}
+
 export function applyReviewMigrations(
   database: DatabaseSync,
   migrations: readonly ReviewMigration[] = REVIEW_MIGRATIONS,
@@ -254,8 +308,10 @@ export function applyReviewMigrations(
       throw new ReviewMigrationError(`Review database migration history has a gap at version ${index + 1}.`);
     }
     if (record.name !== expected.name || record.checksum !== expected.checksum) {
+      if (repairKnownLegacyCopilotProposalSchema(database, record)) continue;
+      const schema = record.version === 4 ? ` proposal_schema=${proposalSchemaSummary(database)}` : "";
       throw new ReviewMigrationError(
-        `Review migration ${record.version} does not match the committed name and checksum.`,
+        `Review migration ${record.version} does not match the committed name and checksum (stored=${record.name}:${record.checksum}, expected=${expected.name}:${expected.checksum}).${schema}`,
       );
     }
   }

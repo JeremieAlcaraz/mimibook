@@ -285,6 +285,50 @@ test("upgrades a production v1 store through workflow audit, visual assets, and 
   });
 });
 
+test("repairs the empty, known legacy Copilot proposal schema without accepting arbitrary checksum drift", async () => {
+  await withTemporaryDatabase((databasePath) => {
+    const versionThree = openReviewStore({ databasePath, migrations: REVIEW_MIGRATIONS.slice(0, 3) });
+    versionThree.close();
+
+    const database = new DatabaseSync(databasePath);
+    database.exec(`
+      CREATE TABLE review_proposals (
+        id TEXT PRIMARY KEY,
+        schema_version INTEGER NOT NULL,
+        book_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        version INTEGER NOT NULL CHECK(version >= 1),
+        revision INTEGER NOT NULL CHECK(revision >= 0),
+        base_commit TEXT NOT NULL,
+        branch TEXT NOT NULL UNIQUE,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX review_proposals_book_updated_idx ON review_proposals(book_id, updated_at DESC, id);
+      CREATE INDEX review_proposals_status_updated_idx ON review_proposals(status, updated_at DESC, id);
+    `);
+    database.prepare(`
+      INSERT INTO review_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)
+    `).run(4, "copilot_proposals", "ad0e76e66849b05dca490c3693530c08ad12bd5b65b78f532606a87e0653878e", now);
+    database.close();
+
+    const repaired = openReviewStore({ databasePath });
+    assert.deepEqual(repaired.appliedMigrations.map(({ version }) => version), [1, 2, 3, 4]);
+    repaired.close();
+
+    const verified = new DatabaseSync(databasePath, { readOnly: true });
+    const columns = verified.prepare("PRAGMA table_info(review_proposals)").all().map(({ name }) => name);
+    assert.equal(columns.includes("creation_key"), true);
+    assert.equal(columns.includes("creation_fingerprint"), true);
+    const index = verified.prepare(`
+      SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'review_proposals_creation_key_unique_idx'
+    `).get();
+    assert.equal(index.name, "review_proposals_creation_key_unique_idx");
+    verified.close();
+  });
+});
+
 test("applies migrations once and rejects checksum drift or newer databases", () => {
   const database = new DatabaseSync(":memory:");
   const migrations = [

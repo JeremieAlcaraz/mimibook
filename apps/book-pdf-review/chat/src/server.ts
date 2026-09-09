@@ -9,7 +9,9 @@ import { createApp } from "./app.js";
 import { createMimibookLaunchpad, type MimibookRuntime } from "./launchpad.js";
 import { ProposalService } from "./proposals/index.js";
 import {
+  ReviewMigrationError,
   ReviewService,
+  ReviewStoreCorruptionError,
   createReviewCanonicalProvider,
   createReviewHttpApi,
   createUnavailableReviewHttpApi,
@@ -66,6 +68,23 @@ const shutdownController = new AbortController();
 const reviewStores: ReturnType<typeof openReviewStore>[] = [];
 
 type BookDescriptor = { book: { id: string; title: string } };
+
+function persistenceFailureSummary(error: unknown): string {
+  if (error instanceof ReviewMigrationError || error instanceof ReviewStoreCorruptionError) {
+    return `kind=${error.name} reason=${JSON.stringify(error.message)}`;
+  }
+
+  const details: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current instanceof Error; depth += 1) {
+    const code = typeof current === "object" && "code" in current
+      ? String((current as { code?: unknown }).code ?? "")
+      : "";
+    details.push(`kind=${current.name || "Error"}${code ? ` code=${code}` : ""}`);
+    current = "cause" in current ? current.cause : undefined;
+  }
+  return details.length ? details.join(" cause=") : "kind=UnknownError";
+}
 
 function configuredBookIds(): string[] {
   const explicit = process.env.MIMIBOOK_BOOK_IDS?.split(",").map((id) => id.trim()).filter(Boolean);
@@ -127,8 +146,12 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
         id: (process.env.PDF_REVIEW_HUMAN_ID ?? "local-reviewer").trim() || "local-reviewer",
       },
     });
-  } catch {
-    console.error(`Review Core persistence is unavailable for ${bookId}; continuing without persisted sessions.`);
+  } catch (error) {
+    // Keep the HTTP response generic, but retain a path-free cause chain in
+    // service logs so a persistent-store failure is diagnosable on the host.
+    console.error(
+      `Review Core persistence is unavailable for ${bookId}; ${persistenceFailureSummary(error)}; continuing without persisted sessions.`,
+    );
     reviewApi = createUnavailableReviewHttpApi();
   }
 
