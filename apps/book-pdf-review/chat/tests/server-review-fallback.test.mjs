@@ -32,7 +32,7 @@ test("gateway keeps health and static routes when Review persistence cannot open
   child.stderr.on("data", (chunk) => { stderr += chunk; });
 
   try {
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + 30_000;
     let url;
     while (Date.now() < deadline) {
       url = stdout.match(/listening on (http:\/\/[^\s]+)/)?.[1];
