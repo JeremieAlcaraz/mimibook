@@ -1,7 +1,8 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 
-import { defaultRebuildCommand, runWorkerProcess, type WorkerCommand } from "../python-worker.js";
+import { defaultRebuildCommand, runWorkerProcess, type WorkerCommand, type WorkerRunResult } from "../python-worker.js";
+import type { ProposalToolLifecycle } from "../proposals/execution.js";
 import { inside } from "../resources.js";
 
 export class ScopedToolError extends Error {}
@@ -11,6 +12,7 @@ export interface ToolContext {
   /** Explicit book project root; omitted only by legacy fixture callers. */
   bookRoot?: string;
   signal?: AbortSignal;
+  proposalLifecycle?: ProposalToolLifecycle;
 }
 
 const LEGACY_CHAPTERS_PREFIX = "book/manuscript/chapters/";
@@ -46,6 +48,33 @@ function resolveScopedPath(repoRoot: string, relativePath: string, bookRoot = re
   return absolute;
 }
 
+async function resolveExistingScopedFile(repoRoot: string, relativePath: string, bookRoot = repoRoot): Promise<string> {
+  const absolute = resolveScopedPath(repoRoot, relativePath, bookRoot);
+  try {
+    const canonicalBookRoot = await realpath(bookRoot);
+    const canonicalFile = await realpath(absolute);
+    if (!inside(canonicalBookRoot, canonicalFile)) {
+      throw new ScopedToolError(`Path escapes the active book root: "${relativePath}".`);
+    }
+    let current = bookRoot;
+    const parts = relative(bookRoot, absolute).split(/[\\/]/).filter(Boolean);
+    for (const part of parts) {
+      current = resolve(current, part);
+      const metadata = await lstat(current);
+      if (metadata.isSymbolicLink()) {
+        throw new ScopedToolError(`Symbolic links are not allowed in tool paths: "${relativePath}".`);
+      }
+    }
+    if (!(await lstat(absolute)).isFile()) {
+      throw new ScopedToolError(`Tool path must be a regular file: "${relativePath}".`);
+    }
+    return absolute;
+  } catch (error) {
+    if (error instanceof ScopedToolError) throw error;
+    throw new ScopedToolError(`Tool path is unavailable or unsafe: "${relativePath}".`);
+  }
+}
+
 export interface ReadFileInput {
   path: string;
 }
@@ -55,7 +84,7 @@ export interface ReadFileOutput {
 }
 
 export async function readFileTool(input: ReadFileInput, context: ToolContext): Promise<ReadFileOutput> {
-  const absolute = resolveScopedPath(context.repoRoot, input.path, context.bookRoot);
+  const absolute = await resolveExistingScopedFile(context.repoRoot, input.path, context.bookRoot);
   const content = await readFile(absolute, "utf8");
   return { content };
 }
@@ -88,7 +117,7 @@ function countOccurrences(haystack: string, needle: string): number {
  * one matched span, not the rest of the manuscript.
  */
 export async function editFileTool(input: EditFileInput, context: ToolContext): Promise<EditFileOutput> {
-  const absolute = resolveScopedPath(context.repoRoot, input.path, context.bookRoot);
+  const absolute = await resolveExistingScopedFile(context.repoRoot, input.path, context.bookRoot);
   if (input.oldString === "") {
     throw new ScopedToolError("oldString must not be empty.");
   }
@@ -103,7 +132,9 @@ export async function editFileTool(input: EditFileInput, context: ToolContext): 
     );
   }
   const updated = content.replace(input.oldString, () => input.newString);
+  await context.proposalLifecycle?.authorizeEdit();
   await writeFile(absolute, updated, "utf8");
+  await context.proposalLifecycle?.recordEdit();
   return { path: input.path };
 }
 
@@ -125,11 +156,26 @@ export interface RebuildOutput {
  * not having git/publish capability, not by a prompt instruction.
  */
 export async function rebuildTool(input: RebuildInput, context: ToolContext): Promise<RebuildOutput> {
-  const result = await runWorkerProcess({
-    command: input.command ?? defaultRebuildCommand(),
-    cwd: context.repoRoot,
-    ...(context.signal ? { signal: context.signal } : {}),
-  });
+  await context.proposalLifecycle?.startRebuild();
+  let result: WorkerRunResult;
+  try {
+    result = await runWorkerProcess({
+      command: input.command ?? defaultRebuildCommand(),
+      cwd: context.repoRoot,
+      ...(context.signal ? { signal: context.signal } : {}),
+    });
+  } catch (error) {
+    await context.proposalLifecycle?.finishRebuild({
+      returncode: 1,
+      stdout: "",
+      stderr: "Worker process could not start.",
+      elapsedMs: 0,
+      aborted: false,
+      timedOut: false,
+    });
+    throw error;
+  }
+  await context.proposalLifecycle?.finishRebuild(result);
   return {
     returncode: result.returncode,
     stdout: result.stdout,
@@ -226,7 +272,7 @@ export async function gitDiffTool(input: GitDiffInput, context: ToolContext): Pr
     throw new ScopedToolError(`Invalid git ref: "${input.ref}".`);
   }
   const pathspecs = input.path
-    ? [relative(context.repoRoot, resolveScopedPath(context.repoRoot, input.path, context.bookRoot)).split("\\").join("/")]
+    ? [relative(context.repoRoot, await resolveExistingScopedFile(context.repoRoot, input.path, context.bookRoot)).split("\\").join("/")]
     : allowedGitPathspecs(context);
   const args = input.ref
     ? ["show", input.ref, "--", ...pathspecs]

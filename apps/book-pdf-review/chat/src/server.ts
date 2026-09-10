@@ -4,10 +4,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { serve } from "@hono/node-server";
+import type { ChatHttpHandler } from "@jeremie/chat-http";
 
 import { createApp } from "./app.js";
 import { createMimibookLaunchpad, type MimibookRuntime } from "./launchpad.js";
-import { ProposalService } from "./proposals/index.js";
+import { ProposalExecutionCoordinator, ProposalService, UnixProposalWorkspace } from "./proposals/index.js";
 import {
   ReviewMigrationError,
   ReviewService,
@@ -113,16 +114,7 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
   await access(join(repoRoot, "apps", "book-pdf-review", "scripts", "rebuild_pdf.py"));
 
   const providers = chatEnabled ? createDefaultPdfReviewProviders(repoRoot, bookRoot) : {};
-  const chatHandler = chatEnabled
-    ? createPdfReviewChatHandler({
-        providers,
-        defaultProviderId: process.env.PDF_REVIEW_DEFAULT_PROVIDER ?? "pi-coding-agent",
-        repoRoot,
-        bookRoot,
-        bookTitle: descriptor.book.title,
-        publicRoot,
-      })
-    : undefined;
+  let chatHandler: ChatHttpHandler | undefined;
 
   const databasePath = launchpadEnabled && process.env.MIMIBOOK_DATA_ROOT
     ? resolve(process.env.MIMIBOOK_DATA_ROOT, `${bookId}.sqlite`)
@@ -135,6 +127,29 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
     reviewStores.push(reviewStore);
     const reviewService = new ReviewService({ store: reviewStore });
     const proposalService = new ProposalService({ store: reviewStore });
+    const proposalCoordinator = chatEnabled && liveMode
+      ? new ProposalExecutionCoordinator({
+          store: reviewStore,
+          service: proposalService,
+          workspace: new UnixProposalWorkspace({
+            socketPath: process.env.MIMIBOOK_WORKSPACE_SOCKET ?? "/run/mimibook-workspaces/controller.sock",
+            workspaceRoot: process.env.MIMIBOOK_WORKSPACE_ROOT ?? "/srv/mimibook/workspaces",
+            runtimeMirror: repoRoot,
+          }),
+        })
+      : undefined;
+    chatHandler = chatEnabled
+      ? createPdfReviewChatHandler({
+          providers,
+          defaultProviderId: process.env.PDF_REVIEW_DEFAULT_PROVIDER ?? "pi-coding-agent",
+          repoRoot,
+          bookRoot,
+          bookId,
+          bookTitle: descriptor.book.title,
+          publicRoot,
+          ...(proposalCoordinator ? { proposalCoordinator } : {}),
+        })
+      : undefined;
     reviewApi = createReviewHttpApi({
       store: reviewStore,
       service: reviewService,

@@ -78,6 +78,23 @@ test("the edit_file tool enforces T03's allowlist, not just Claude's own judgmen
   assert.equal(updated, "# Intro\n\nBonjour.\n");
 });
 
+test("the edit_file MCP tool forwards proposal lifecycle guards", async (t) => {
+  const repoRoot = await makeScopedRepo(t);
+  const events = [];
+  const tools = buildClaudeTools(repoRoot, () => {}, {
+    repoRoot,
+    proposalLifecycle: {
+      authorizeEdit: async () => { events.push("authorize"); },
+      recordEdit: async () => { events.push("record"); },
+      startRebuild: async () => {},
+      finishRebuild: async () => {},
+    },
+  });
+  const edit = tools.find((tool) => tool.name === "edit_file");
+  await edit.handler({ path: "book/manuscript/chapters/01-intro.md", oldString: "Hello world.", newString: "Scoped." }, undefined);
+  assert.deepEqual(events, ["authorize", "record"]);
+});
+
 test("the rebuild tool reports the underlying worker result", async (t) => {
   const repoRoot = await makeScopedRepo(t);
   const tools = buildClaudeTools(repoRoot, () => {});

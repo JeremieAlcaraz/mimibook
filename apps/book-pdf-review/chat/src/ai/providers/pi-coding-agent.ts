@@ -42,10 +42,11 @@ const TOOL_NAMES = ["read_file", "edit_file", "rebuild", "git_log", "git_diff"] 
 export const REBUILD_SUCCEEDED_PREFIX = "Rebuild succeeded";
 export const REBUILD_FAILED_PREFIX = "Rebuild failed";
 
-export function buildCustomTools(repoRoot: string, bookRoot?: string): ToolDefinition[] {
+export function buildCustomTools(repoRoot: string, bookRoot?: string, proposalLifecycle?: ToolContext["proposalLifecycle"]): ToolDefinition[] {
   const toolContext = (signal: AbortSignal | undefined): ToolContext => ({
     repoRoot,
     ...(bookRoot ? { bookRoot } : {}),
+    ...(proposalLifecycle ? { proposalLifecycle } : {}),
     ...(signal ? { signal } : {}),
   });
 
@@ -188,7 +189,11 @@ export class PiCodingAgentProvider implements AIProvider<string> {
       modelRuntime: runtime,
       noTools: "builtin",
       tools: [...TOOL_NAMES],
-      customTools: buildCustomTools(this.config.cwd ?? cwd, cwd),
+      customTools: buildCustomTools(
+        options.toolContext?.repoRoot ?? this.config.cwd ?? cwd,
+        options.toolContext?.bookRoot ?? cwd,
+        options.toolContext?.proposalLifecycle,
+      ),
       sessionManager: SessionManager.inMemory(),
     });
     return new PiCodingAgentSession(session, options.context);

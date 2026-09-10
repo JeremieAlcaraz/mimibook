@@ -81,6 +81,20 @@ test("the edit_file custom tool enforces T03's allowlist, not just Pi's own judg
   assert.equal(updated, "# Intro\n\nBonjour.\n");
 });
 
+test("the edit_file custom tool forwards proposal lifecycle guards", async (t) => {
+  const repoRoot = await makeScopedRepo(t);
+  const events = [];
+  const lifecycle = {
+    authorizeEdit: async () => { events.push("authorize"); },
+    recordEdit: async () => { events.push("record"); },
+    startRebuild: async () => {},
+    finishRebuild: async () => {},
+  };
+  const edit = buildCustomTools(repoRoot, undefined, lifecycle).find((tool) => tool.name === "edit_file");
+  await edit.execute("call", { path: "book/manuscript/chapters/01-intro.md", oldString: "Hello world.", newString: "Scoped." }, undefined, undefined, dummyCtx);
+  assert.deepEqual(events, ["authorize", "record"]);
+});
+
 test("the rebuild custom tool reports the underlying worker result", async (t) => {
   const repoRoot = await makeScopedRepo(t);
   const tools = buildCustomTools(repoRoot);

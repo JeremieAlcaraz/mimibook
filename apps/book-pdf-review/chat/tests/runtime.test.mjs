@@ -82,6 +82,55 @@ test("chat controls select provider, model, and reasoning per request", async (t
   assert.equal(codex.sessions[0].options.reasoningEffort, "high");
 });
 
+test("hosted workspace mode refuses chat without a proposal context", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([{ type: "text_delta", delta: "unsafe" }]);
+  const proposalCoordinator = { begin: async () => { throw new Error("begin must not run"); } };
+  const handler = createPdfReviewChatHandler({ repoRoot, provider, proposalCoordinator, bookId: "fixture-book" });
+  const response = await handler(new Request("http://localhost/__chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(requestBody()),
+  }));
+  assert.notEqual(response.status, 200);
+  assert.equal(provider.sessions.length, 0);
+});
+
+test("hosted workspace mode binds the provider and tools to the resolved proposal roots", async (t) => {
+  const repoRoot = await createReviewRepo(t);
+  const provider = fakeProvider([{ type: "text_delta", delta: "isolated" }]);
+  const calls = [];
+  let released = false;
+  const proposalCoordinator = {
+    begin: async (proposalId, selectedBookId) => {
+      calls.push({ proposalId, selectedBookId });
+      return {
+        workspace: { proposalId, repoRoot, bookRoot: join(repoRoot, "book") },
+        lifecycle: {
+          authorizeEdit: async () => {},
+          recordEdit: async () => {},
+          startRebuild: async () => {},
+          finishRebuild: async () => {},
+        },
+        release: () => { released = true; },
+      };
+    },
+  };
+  const handler = createPdfReviewChatHandler({ repoRoot: "/runtime/mirror", provider, proposalCoordinator, bookId: "fixture-book", publicRoot: join(repoRoot, "apps", "book-pdf-review", "public") });
+  const response = await handler(new Request("http://localhost/__chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mimibook-proposal-id": "prp_01ARZ3NDEKTSV4RRFFQ69G5FAV" },
+    body: JSON.stringify(requestBody()),
+  }));
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.deepEqual(calls, [{ proposalId: "prp_01ARZ3NDEKTSV4RRFFQ69G5FAV", selectedBookId: "fixture-book" }]);
+  assert.equal(provider.sessions[0].options.cwd, repoRoot);
+  assert.equal(provider.sessions[0].options.toolContext.repoRoot, repoRoot);
+  assert.equal(provider.sessions[0].options.toolContext.bookRoot, join(repoRoot, "book"));
+  assert.equal(released, true);
+});
+
 test("end-to-end: a question streams text, then an edit_file + rebuild round trip, then finishes", async (t) => {
   const repoRoot = await createReviewRepo(t);
   const provider = fakeProvider([

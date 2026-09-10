@@ -54,6 +54,12 @@ Requests are strictly validated and responses contain repository-relative artifa
 
 ## Workspace boundary
 
-`ProposalWorkspacePort` is the narrow product/infra boundary. The #194 implementation includes only `FakeProposalWorkspace` for deterministic isolation tests. The Buttercup implementation belongs to infra#764 and the tool integration belongs to mimibook#195.
+`ProposalWorkspacePort` is the narrow product/infra boundary. `UnixProposalWorkspace` speaks the bounded newline-JSON protocol on `/run/mimibook-workspaces/controller.sock`; tests use `FakeProposalWorkspace`.
 
-The port identifies workspaces by proposal ID and returns content digests, repository-relative changed files, and revision numbers. It must never return an absolute worktree path or credential.
+In hosted mode, `/__chat` requires `x-mimibook-proposal-id`. The server never treats that header as authority on its own: `ProposalExecutionCoordinator` loads the durable proposal, verifies the active book and editable state, then asks the controller to prepare the exact proposal ID, base commit, and derived branch. Missing, stale, cross-book, concurrent, or mismatched contexts fail before an agent session starts.
+
+The resolved absolute worktree and book paths exist only inside the server process so providers can set their working directory. They are never serialized in HTTP responses, prompts, controller requests, proposal evidence, or logs. Credentials remain solely in the controller service.
+
+Each successful edit asks the controller to inspect the worktree and records its content digest and repository-relative changed files. Rebuild starts and finishes are attached to the same proposal; a successful PDF is hashed from that worktree, while a failed, aborted, or timed-out rebuild marks the proposal failed and leaves it non-approvable.
+
+The agent still has no commit or push tool. Publication remains the separate #197 boundary.

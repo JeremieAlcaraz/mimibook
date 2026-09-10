@@ -1,3 +1,5 @@
+import type { ToolContext } from "./tools.js";
+
 /**
  * Adapted from Plannotator (github.com/backnotprop/plannotator),
  * packages/ai/types.ts, licensed MIT OR Apache-2.0. See ../../NOTICE.md.
@@ -156,6 +158,8 @@ export interface CreateSessionOptions<Context = unknown> {
    * Falls back to the provider's configured cwd if omitted.
    */
   cwd?: string;
+  /** Scoped file and proposal lifecycle context for custom tools. */
+  toolContext?: ToolContext;
   /**
    * Model override. Provider-specific string.
    * Falls back to provider default if omitted.

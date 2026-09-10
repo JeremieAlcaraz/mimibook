@@ -1,8 +1,14 @@
+import { createConnection } from "node:net";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { lstat, realpath } from "node:fs/promises";
+
 import { z } from "zod";
 
 import { proposalIdSchema, type ProposalId } from "../review/ids.js";
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+const gitCommitSchema = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+const bookIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
 const repoRelativePathSchema = z.string()
   .min(1)
   .max(512)
@@ -12,6 +18,7 @@ export const proposalWorkspaceRevisionSchema = z.object({
   proposalId: proposalIdSchema,
   revision: z.number().int().positive(),
   contentDigest: sha256Schema,
+  diffSha256: sha256Schema,
   changedFiles: z.array(repoRelativePathSchema).min(1).max(100),
 }).strict();
 
@@ -22,26 +29,221 @@ export interface PrepareProposalWorkspaceInput {
   branch: string;
 }
 
-/**
- * Product-side boundary implemented by the Buttercup controller in #764.
- * It deliberately returns opaque data only: absolute workspace paths and
- * credentials must never cross this interface or reach the HTTP API.
- */
+/** Internal-only paths. They are never serialized by the HTTP API. */
+export interface ProposalWorkspaceContext {
+  proposalId: ProposalId;
+  repoRoot: string;
+  bookRoot: string;
+}
+
 export interface ProposalWorkspacePort {
-  prepare(input: PrepareProposalWorkspaceInput): Promise<void>;
-  inspect(proposalId: ProposalId): Promise<ProposalWorkspaceRevision | null>;
-  discard(proposalId: ProposalId): Promise<void>;
+  prepare(input: PrepareProposalWorkspaceInput): Promise<ProposalWorkspaceContext>;
+  inspect(proposalId: ProposalId, expectedRevision?: number): Promise<ProposalWorkspaceRevision | null>;
+  discard(proposalId: ProposalId, terminalStatus: "rejected" | "published" | "expired"): Promise<void>;
 }
 
 export type ProposalWorkspaceRevision = z.infer<typeof proposalWorkspaceRevisionSchema>;
 
+export class ProposalWorkspaceError extends Error {
+  override readonly name = "ProposalWorkspaceError";
+
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const controllerEnvelopeSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: z.unknown() }).strict(),
+  z.object({
+    ok: z.literal(false),
+    error: z.object({ code: z.string().min(1).max(100), message: z.string().min(1).max(1_000) }).strict(),
+  }).strict(),
+]);
+
+const prepareResponseSchema = z.object({
+  proposal_id: proposalIdSchema,
+  branch: z.string().regex(/^copilot\/review-[0-9a-hjkmnp-tv-z]{26}$/),
+  base_commit: gitCommitSchema,
+  replayed: z.boolean(),
+}).strict();
+
+const inspectResponseSchema = z.object({
+  proposal_id: proposalIdSchema,
+  branch: z.string().regex(/^copilot\/review-[0-9a-hjkmnp-tv-z]{26}$/),
+  base_commit: gitCommitSchema,
+  dirty: z.boolean(),
+  changed_files: z.array(repoRelativePathSchema).max(100),
+  content_digest: sha256Schema,
+  diff_sha256: sha256Schema,
+  diff: z.string(),
+}).strict();
+
+export interface UnixProposalWorkspaceOptions {
+  socketPath: string;
+  workspaceRoot: string;
+  runtimeMirror: string;
+  timeoutMs?: number;
+  maxResponseBytes?: number;
+}
+
+function childPath(parent: string, child: string): boolean {
+  const candidate = relative(parent, child);
+  return candidate !== "" && !candidate.startsWith("..") && !isAbsolute(candidate);
+}
+
+export class UnixProposalWorkspace implements ProposalWorkspacePort {
+  private readonly socketPath: string;
+  private readonly workspaceRoot: string;
+  private readonly runtimeMirror: string;
+  private readonly timeoutMs: number;
+  private readonly maxResponseBytes: number;
+
+  constructor(options: UnixProposalWorkspaceOptions) {
+    if (!isAbsolute(options.socketPath) || !isAbsolute(options.workspaceRoot) || !isAbsolute(options.runtimeMirror)) {
+      throw new ProposalWorkspaceError("config_invalid", "Workspace controller paths must be absolute.");
+    }
+    this.socketPath = resolve(options.socketPath);
+    this.workspaceRoot = resolve(options.workspaceRoot);
+    this.runtimeMirror = resolve(options.runtimeMirror);
+    if (this.workspaceRoot === this.runtimeMirror || childPath(this.runtimeMirror, this.workspaceRoot) || childPath(this.workspaceRoot, this.runtimeMirror)) {
+      throw new ProposalWorkspaceError("config_invalid", "Proposal workspaces must be outside the runtime mirror.");
+    }
+    this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.maxResponseBytes = options.maxResponseBytes ?? 1_048_576;
+    if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 120_000) {
+      throw new ProposalWorkspaceError("config_invalid", "Workspace controller timeout is invalid.");
+    }
+    if (!Number.isSafeInteger(this.maxResponseBytes) || this.maxResponseBytes < 1_024 || this.maxResponseBytes > 4_194_304) {
+      throw new ProposalWorkspaceError("config_invalid", "Workspace controller response limit is invalid.");
+    }
+  }
+
+  private async request(payload: Record<string, unknown>): Promise<unknown> {
+    const encoded = `${JSON.stringify(payload)}\n`;
+    return await new Promise((resolvePromise, rejectPromise) => {
+      const client = createConnection({ path: this.socketPath });
+      let response = Buffer.alloc(0);
+      let settled = false;
+      const finish = (error?: Error, value?: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        client.destroy();
+        if (error) rejectPromise(error);
+        else resolvePromise(value);
+      };
+      const timer = setTimeout(() => finish(new ProposalWorkspaceError("controller_timeout", "Workspace controller timed out.")), this.timeoutMs);
+      timer.unref();
+      client.once("connect", () => client.end(encoded));
+      client.on("data", (chunk: Buffer) => {
+        response = Buffer.concat([response, chunk]);
+        if (response.length > this.maxResponseBytes) {
+          finish(new ProposalWorkspaceError("response_too_large", "Workspace controller response is too large."));
+        }
+      });
+      client.once("error", () => finish(new ProposalWorkspaceError("controller_unavailable", "Workspace controller is unavailable.")));
+      client.once("end", () => {
+        if (settled) return;
+        try {
+          if (!response.length || response.at(-1) !== 0x0a) {
+            throw new ProposalWorkspaceError("response_invalid", "Workspace controller response is incomplete.");
+          }
+          const envelope = controllerEnvelopeSchema.parse(JSON.parse(response.toString("utf8")));
+          if (!envelope.ok) {
+            throw new ProposalWorkspaceError(envelope.error.code, envelope.error.message);
+          }
+          finish(undefined, envelope.data);
+        } catch (error) {
+          finish(error instanceof ProposalWorkspaceError
+            ? error
+            : new ProposalWorkspaceError("response_invalid", "Workspace controller response is invalid."));
+        }
+      });
+    });
+  }
+
+  private async resolveContext(proposalId: ProposalId, bookIdInput: string): Promise<ProposalWorkspaceContext> {
+    try {
+      const bookId = bookIdSchema.parse(bookIdInput);
+      const configuredRoot = await realpath(this.workspaceRoot);
+      const repoRoot = await realpath(join(configuredRoot, proposalId));
+      const bookRoot = await realpath(join(repoRoot, "books", bookId));
+      const gitMarker = await lstat(join(repoRoot, ".git"));
+      if (!gitMarker.isFile() || !childPath(configuredRoot, repoRoot) || !childPath(repoRoot, bookRoot)) {
+        throw new ProposalWorkspaceError("workspace_invalid", "Proposal workspace layout is invalid.");
+      }
+      if (repoRoot === this.runtimeMirror || childPath(this.runtimeMirror, repoRoot)) {
+        throw new ProposalWorkspaceError("workspace_forbidden", "Runtime mirror cannot be used as a proposal workspace.");
+      }
+      return { proposalId, repoRoot, bookRoot };
+    } catch (error) {
+      if (error instanceof ProposalWorkspaceError) throw error;
+      throw new ProposalWorkspaceError("workspace_invalid", "Proposal workspace layout is invalid.");
+    }
+  }
+
+  async prepare(input: PrepareProposalWorkspaceInput): Promise<ProposalWorkspaceContext> {
+    const proposalId = proposalIdSchema.parse(input.proposalId);
+    const bookId = bookIdSchema.parse(input.bookId);
+    const baseCommit = gitCommitSchema.parse(input.baseCommit);
+    const expectedBranch = `copilot/review-${proposalId.slice(4).toLowerCase()}`;
+    if (input.branch !== expectedBranch) {
+      throw new ProposalWorkspaceError("branch_forbidden", "Proposal branch does not match its identifier.");
+    }
+    const data = prepareResponseSchema.parse(await this.request({
+      operation: "prepare",
+      proposal_id: proposalId,
+      book_id: bookId,
+      base_commit: baseCommit,
+      branch: expectedBranch,
+    }));
+    if (data.proposal_id !== proposalId || data.branch !== expectedBranch || data.base_commit !== baseCommit) {
+      throw new ProposalWorkspaceError("workspace_mismatch", "Workspace controller returned mismatched proposal evidence.");
+    }
+    return await this.resolveContext(proposalId, bookId);
+  }
+
+  async inspect(proposalIdInput: ProposalId, expectedRevision = 1): Promise<ProposalWorkspaceRevision | null> {
+    const proposalId = proposalIdSchema.parse(proposalIdInput);
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+      throw new ProposalWorkspaceError("revision_invalid", "Expected proposal revision is invalid.");
+    }
+    const data = inspectResponseSchema.parse(await this.request({ operation: "inspect", proposal_id: proposalId }));
+    if (data.proposal_id !== proposalId || !data.dirty) return null;
+    return proposalWorkspaceRevisionSchema.parse({
+      proposalId,
+      revision: expectedRevision,
+      contentDigest: data.content_digest,
+      diffSha256: data.diff_sha256,
+      changedFiles: data.changed_files,
+    });
+  }
+
+  async discard(proposalIdInput: ProposalId, terminalStatus: "rejected" | "published" | "expired"): Promise<void> {
+    const proposalId = proposalIdSchema.parse(proposalIdInput);
+    await this.request({ operation: "discard", proposal_id: proposalId, terminal_status: terminalStatus });
+  }
+}
+
 /** Deterministic in-memory contract implementation for product tests only. */
 export class FakeProposalWorkspace implements ProposalWorkspacePort {
-  private readonly prepared = new Set<ProposalId>();
+  private readonly prepared = new Map<ProposalId, ProposalWorkspaceContext>();
   private readonly revisions = new Map<ProposalId, ProposalWorkspaceRevision>();
 
-  async prepare(input: PrepareProposalWorkspaceInput): Promise<void> {
-    this.prepared.add(proposalIdSchema.parse(input.proposalId));
+  constructor(private readonly root = "/virtual/mimibook-workspaces") {}
+
+  async prepare(input: PrepareProposalWorkspaceInput): Promise<ProposalWorkspaceContext> {
+    const proposalId = proposalIdSchema.parse(input.proposalId);
+    const context = {
+      proposalId,
+      repoRoot: join(this.root, proposalId),
+      bookRoot: join(this.root, proposalId, "books", bookIdSchema.parse(input.bookId)),
+    };
+    this.prepared.set(proposalId, context);
+    return context;
   }
 
   async inspect(proposalIdInput: ProposalId): Promise<ProposalWorkspaceRevision | null> {

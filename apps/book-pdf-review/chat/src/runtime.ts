@@ -9,6 +9,7 @@ import { CodexSDKProvider } from "./ai/providers/codex-app-server.js";
 import { PiCodingAgentProvider, REBUILD_SUCCEEDED_PREFIX } from "./ai/providers/pi-coding-agent.js";
 import { writeSessionRecap } from "./ai/session-recap.js";
 import type { AIMessage, AIProvider, AIProviderCapabilities } from "./ai/types.js";
+import type { ProposalExecutionCoordinator, ProposalToolLifecycle } from "./proposals/execution.js";
 import {
   loadCanonicalReviewContext,
   pdfReviewResourceSchema,
@@ -191,16 +192,23 @@ async function streamPiTurn(options: {
   provider: AIProvider<string>;
   repoRoot: string;
   bookRoot: string;
+  proposalLifecycle?: ProposalToolLifecycle;
   systemPrompt: string;
   conversation: string;
   request: string;
   model?: string;
   reasoningEffort?: "auto" | "minimal" | "low" | "medium" | "high" | "xhigh";
   abortSignal: AbortSignal;
+  onFinally?: () => void;
 }): Promise<Response> {
   const session = await options.provider.createSession({
     context: options.systemPrompt,
     cwd: options.repoRoot,
+    toolContext: {
+      repoRoot: options.repoRoot,
+      bookRoot: options.bookRoot,
+      ...(options.proposalLifecycle ? { proposalLifecycle: options.proposalLifecycle } : {}),
+    },
     ...(options.model ? { model: options.model } : {}),
     ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
   });
@@ -236,6 +244,8 @@ async function streamPiTurn(options: {
       } catch (error) {
         if (textId.current) writer.write({ type: "text-end", id: textId.current });
         throw error;
+      } finally {
+        options.onFinally?.();
       }
       if (textId.current) {
         writer.write({ type: "text-end", id: textId.current });
@@ -257,7 +267,7 @@ async function streamPiTurn(options: {
         });
         writer.write({ type: "text-end", id: fallbackId });
       }
-      if (rebuildResultText?.startsWith(REBUILD_SUCCEEDED_PREFIX)) {
+      if (!options.proposalLifecycle && rebuildResultText?.startsWith(REBUILD_SUCCEEDED_PREFIX)) {
         await writeSessionRecap({
           repoRoot: options.repoRoot,
           bookRoot: options.bookRoot,
@@ -329,7 +339,12 @@ export function createPdfReviewChatHandler(options: {
   provider?: AIProvider<string>;
   providers?: PdfReviewChatProviderMap;
   defaultProviderId?: string;
+  proposalCoordinator?: ProposalExecutionCoordinator;
+  bookId?: string;
 }): ChatHttpHandler {
+  if (options.proposalCoordinator && !options.bookId) {
+    throw new Error("Hosted proposal workspace mode requires an active book ID.");
+  }
   const bookRoot = options.bookRoot ?? resolve(options.repoRoot, "book");
   const runtime = createPdfReviewRuntime(
     options.repoRoot,
@@ -346,6 +361,7 @@ export function createPdfReviewChatHandler(options: {
       provider: request.headers.get("x-pdf-review-provider") ?? undefined,
       model: request.headers.get("x-pdf-review-model") ?? undefined,
       reasoningEffort: request.headers.get("x-pdf-review-reasoning") ?? undefined,
+      proposalId: request.headers.get("x-mimibook-proposal-id") ?? undefined,
     }),
     execute: async ({ actor, resource, messages, abortSignal, metadata }) => {
       const providerId = typeof metadata.provider === "string" ? metadata.provider : defaultProviderId;
@@ -362,24 +378,47 @@ export function createPdfReviewChatHandler(options: {
         // deliberate, flagged gap — not a silent regression.
         visualInputEnabled: false,
       });
-      const prepared = await prepareChatRequest(runtime, {
-        actor,
-        resource,
-        messages: messages as UIMessage[],
-        abortSignal,
-        metadata,
-      });
-      return streamPiTurn({
-        provider,
-        repoRoot: options.repoRoot,
-        bookRoot,
-        systemPrompt: prepared.systemPrompt,
-        conversation: renderConversation(prepared.messages),
-        request: lastUserMessageText(prepared.messages),
-        ...(model ? { model } : {}),
-        ...(reasoningEffort ? { reasoningEffort } : {}),
-        abortSignal,
-      });
+      const proposalId = typeof metadata.proposalId === "string" ? metadata.proposalId : undefined;
+      if (options.proposalCoordinator && !proposalId) {
+        throw new Error("A valid proposal context is required for hosted Copilot tools.");
+      }
+      const execution = options.proposalCoordinator && proposalId
+        ? await options.proposalCoordinator.begin(proposalId, options.bookId!)
+        : undefined;
+      const executionRepoRoot = execution?.workspace.repoRoot ?? options.repoRoot;
+      const executionBookRoot = execution?.workspace.bookRoot ?? bookRoot;
+      const requestRuntime = execution
+        ? createPdfReviewRuntime(
+            executionRepoRoot,
+            executionBookRoot,
+            options.bookTitle ?? process.env.PDF_REVIEW_BOOK_TITLE ?? "Livre actif",
+            options.publicRoot ?? resolve(options.repoRoot, "apps", "book-pdf-review", "public"),
+          )
+        : runtime;
+      try {
+        const prepared = await prepareChatRequest(requestRuntime, {
+          actor,
+          resource,
+          messages: messages as UIMessage[],
+          abortSignal,
+          metadata,
+        });
+        return await streamPiTurn({
+          provider,
+          repoRoot: executionRepoRoot,
+          bookRoot: executionBookRoot,
+          ...(execution ? { proposalLifecycle: execution.lifecycle, onFinally: execution.release } : {}),
+          systemPrompt: prepared.systemPrompt,
+          conversation: renderConversation(prepared.messages),
+          request: lastUserMessageText(prepared.messages),
+          ...(model ? { model } : {}),
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          abortSignal,
+        });
+      } catch (error) {
+        execution?.release();
+        throw error;
+      }
     },
     limits: {
       maxBodyBytes: 400_000,

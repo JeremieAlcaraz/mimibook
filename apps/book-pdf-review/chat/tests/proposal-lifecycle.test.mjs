@@ -198,8 +198,8 @@ test("keeps fake proposal workspaces isolated and opaque", async () => {
   const workspace = new FakeProposalWorkspace();
   await workspace.prepare({ proposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-one" });
   await workspace.prepare({ proposalId: secondProposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-two" });
-  workspace.record({ proposalId, revision: 1, contentDigest, changedFiles });
-  workspace.record({ proposalId: secondProposalId, revision: 1, contentDigest: secondDigest, changedFiles: ["books/le-monde-va-vite-pas-nous/publication/reader.typ"] });
+  workspace.record({ proposalId, revision: 1, contentDigest, diffSha256, changedFiles });
+  workspace.record({ proposalId: secondProposalId, revision: 1, contentDigest: secondDigest, diffSha256: "f".repeat(64), changedFiles: ["books/le-monde-va-vite-pas-nous/publication/reader.typ"] });
   assert.equal((await workspace.inspect(proposalId)).contentDigest, contentDigest);
   assert.equal((await workspace.inspect(secondProposalId)).contentDigest, secondDigest);
   await workspace.discard(proposalId);

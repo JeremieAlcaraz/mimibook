@@ -30,9 +30,20 @@ export {
 } from "./service.js";
 
 export {
+  ProposalExecutionCoordinator,
+  type ProposalExecution,
+  type ProposalExecutionCoordinatorOptions,
+  type ProposalToolLifecycle,
+} from "./execution.js";
+
+export {
   FakeProposalWorkspace,
+  ProposalWorkspaceError,
+  UnixProposalWorkspace,
   proposalWorkspaceRevisionSchema,
   type PrepareProposalWorkspaceInput,
+  type ProposalWorkspaceContext,
   type ProposalWorkspacePort,
   type ProposalWorkspaceRevision,
+  type UnixProposalWorkspaceOptions,
 } from "./workspace.js";

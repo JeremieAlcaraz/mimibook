@@ -37,9 +37,10 @@ Demande dans PDF Review
 
 - Epic produit : [mimibook#193](https://host.tailnet.example/jeremiealcaraz/mimibook/issues/193), en cours.
 - [mimibook#194](https://host.tailnet.example/jeremiealcaraz/mimibook/issues/194) est terminé dans `bbdb317` : modèle durable, révisions, transitions, idempotence, SQLite et API.
+- [infra#764](https://host.tailnet.example/jeremiealcaraz/infra/issues/764) est terminé : contrôleur, worktrees, bot borné, canary Git et restauration Restic sont certifiés sur Buttercup.
 - `GET /__review/proposals` fonctionne sur Buttercup.
-- Le chat reste volontairement désactivé : `chat=false`, aucun provider.
-- Aucun vrai worktree distant, provider IA ou credential bot n’est encore installé.
+- `mimibook#195` raccorde le runtime produit à cette frontière avec un contexte de proposition obligatoire, sans exposer commit ou push.
+- Le chat reste volontairement désactivé : `chat=false`, aucun provider actif côté runtime public.
 
 ## Ordre des issues
 
@@ -52,7 +53,7 @@ Demande dans PDF Review
 | 5 | [mimibook#198](https://host.tailnet.example/jeremiealcaraz/mimibook/issues/198) | Le parcours complet est certifié avec Marigold éteint, pannes, conflits, redémarrage et restauration. |
 | 6 | Activation explicite | Le provider et le chat sont activés seulement après certification et approbation finale. |
 
-# Prochaine issue recommandée : infra#764
+# Infrastructure livrée : infra#764
 
 ## Pourquoi
 
@@ -194,7 +195,7 @@ Les étapes suivantes restent séparées :
 
 # Étapes produit restantes
 
-## mimibook#195 — connecter les outils au worktree
+## mimibook#195 — connecter les outils au worktree, livraison actuelle
 
 Fichiers probables :
 

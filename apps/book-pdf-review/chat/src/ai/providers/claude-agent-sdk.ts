@@ -60,8 +60,8 @@ async function runScopedTool<TInput>(
   }
 }
 
-export function buildClaudeTools(repoRoot: string, push: PushEvent) {
-  const toolContext: ToolContext = { repoRoot };
+export function buildClaudeTools(repoRoot: string, push: PushEvent, scopedContext?: ToolContext) {
+  const toolContext: ToolContext = scopedContext ?? { repoRoot };
   return [
     tool(
       "read_file",
@@ -147,7 +147,7 @@ export class ClaudeAgentSDKProvider implements AIProvider<string> {
     return new ClaudeAgentSDKSession(cwd, options.context, {
       ...this.config,
       ...(options.model === undefined ? {} : { model: options.model }),
-    });
+    }, options.toolContext);
   }
 
   async forkSession(): Promise<never> {
@@ -170,6 +170,7 @@ class ClaudeAgentSDKSession extends BaseSession {
     private readonly cwd: string,
     private readonly systemPrompt: string,
     private readonly config: ClaudeAgentSDKConfig,
+    private readonly toolContext?: ToolContext,
   ) {
     super({ parentSessionId: null });
   }
@@ -201,7 +202,7 @@ class ClaudeAgentSDKSession extends BaseSession {
         cwd: this.cwd,
         ...(this.config.model ? { model: this.config.model } : {}),
         tools: [],
-        mcpServers: { [MCP_SERVER_NAME]: createSdkMcpServer({ name: MCP_SERVER_NAME, tools: buildClaudeTools(this.cwd, push) }) },
+        mcpServers: { [MCP_SERVER_NAME]: createSdkMcpServer({ name: MCP_SERVER_NAME, tools: buildClaudeTools(this.cwd, push, this.toolContext) }) },
         allowedTools: ALLOWED_MCP_TOOL_NAMES,
         permissionMode: this.config.permissionMode ?? "default",
       },
