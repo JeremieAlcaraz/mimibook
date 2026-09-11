@@ -46,7 +46,8 @@ When `ProposalService` is configured, Review Core exposes:
 - `GET /__review/proposals?bookId=<book-id>`
 - `GET /__review/proposals/:proposalId`
 - `GET /__review/proposals/:proposalId/transitions`
-- `POST /__review/proposals/:proposalId/actions`
+- `POST /__review/proposals/:proposalId/actions` for Reject and Regenerate only
+- `POST /__review/proposals/:proposalId/accept` for a separate exact-preview acceptance
 - `GET /__review/proposals/:proposalId/preview`
 - `GET /__review/proposals/:proposalId/artifacts/pdf`
 - `GET /__review/proposals/:proposalId/artifacts/source-map`
@@ -67,6 +68,14 @@ The resolved absolute worktree and book paths exist only inside the server proce
 
 Each successful edit asks the controller to inspect the worktree and records its content digest and repository-relative changed files. The webapp polls the matching bounded diff every 750 ms, independently of PDF generation, so observed edits normally become visible within one second. Rebuild starts and finishes are attached to the same proposal; successful PDF and source-map artifacts are both hashed from that worktree. The browser switches to those artifacts only when their revision, content digest, diff digest, and on-disk hashes still match. A failed, aborted, timed-out, binary, or oversized result marks or presents the proposal as non-approvable.
 
-The proposal panel exposes status, revision, base commit, changed files, textual diff, rebuild progress, Reject, and Regenerate. It deliberately contains no Accept control in #196. The chat composer remains disabled until a durable proposal is selected, and every chat request carries that proposal ID for the server-side checks from #195.
+The proposal panel exposes status, revision, base commit, changed files, textual diff, rebuild progress, Reject, Regenerate, and the separate Accept boundary added by #197. Accept first opens an explicit confirmation naming the exact revision and derived `copilot/*` branch. It is absent for stale or failed previews. The chat composer remains disabled until a durable editable proposal is selected, and every chat request carries that proposal ID for the server-side checks from #195.
 
-The agent still has no commit or push tool. Reject and Regenerate do not publish anything. Publication remains the separate #197 boundary.
+## Publication boundary
+
+Chat text and the generic proposal action route cannot approve or publish. `POST /accept` requires the literal `accept_exact_preview` confirmation plus the proposal version, base commit, revision, content digest, diff digest, PDF digest, source-map digest, and an idempotency key. `ProposalPublicationCoordinator` re-reads both artifacts before the first approval, persists the exact human acceptance, then asks the controller to publish with a derived idempotency key and one-line contextual commit title.
+
+The product never supplies a branch to the controller's publish operation. Both sides derive `copilot/review-<proposal-ulid>`, and mismatched or `main` evidence fails closed. Only the controller owns Gitea credentials. The product persists the returned commit, branch, credential-free commit URL, and branch URL before requesting published-worktree cleanup.
+
+A push failure leaves the proposal `approved` and visibly retryable. The persisted acceptance key lets a browser restart resume the same controller attempt without creating a divergent commit. A lost response after a successful push replays through the controller and proposal transition idempotently. Merge and integration into `main` remain human-only.
+
+The agent still has no commit or push tool. Reject and Regenerate do not publish anything.

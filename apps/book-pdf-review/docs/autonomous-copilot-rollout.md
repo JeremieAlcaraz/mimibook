@@ -231,7 +231,7 @@ Résultat : le diff et les fichiers changés apparaissent dès la nouvelle révi
 
 Tests principaux : latence diff, états loading/error/conflict, PDF jamais associé à la mauvaise révision, invalidation, accessibilité et parcours navigateur.
 
-## mimibook#197 — Accept devient la frontière Git
+## mimibook#197 — Accept devient la frontière Git, livraison actuelle
 
 Fichiers probables :
 
@@ -243,7 +243,7 @@ apps/book-pdf-review/webapp/src/components/ProposalReviewPanel.tsx
 apps/book-pdf-review/webapp/src/lib/reviewCoreClient.ts
 ```
 
-Résultat : une action Accept séparée lie l’identifiant, la révision, le digest contenu et le digest du diff, puis autorise un commit contextuel et un push vers la branche `copilot/*`. Toute modification intermédiaire invalide l’acceptation.
+Résultat : une action Accept séparée lie l’identifiant, le commit de base, la révision, les digests contenu/diff/PDF/source map, puis autorise un commit contextuel et un push vers la branche dérivée `copilot/*`. Toute modification intermédiaire invalide l’acceptation. Une panne laisse la proposition approuvée mais non publiée et réutilise la même tentative idempotente ; le commit, la branche et leurs URLs Gitea deviennent des preuves durables après succès.
 
 Tests principaux : acceptation périmée, double clic idempotent, panne réseau, retry, branche interdite, preuve d’absence de push `main`, Reject sans commit.
 

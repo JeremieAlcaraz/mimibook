@@ -17,6 +17,7 @@ vi.mock("./hooks/useProposals", () => ({
     create: vi.fn(),
     reject: vi.fn(),
     regenerate: vi.fn(),
+    accept: vi.fn(),
     refresh: vi.fn(),
   }),
 }));

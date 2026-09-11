@@ -17,6 +17,9 @@ const proposal = {
   revision: 1,
   contentDigest: "b".repeat(64),
   changedFiles: ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"],
+  preview: null,
+  approval: null,
+  publication: null,
   problem: null,
   rejectionReason: null,
   updatedAt: "2026-09-12T10:00:00Z",
@@ -55,25 +58,27 @@ function state(overrides: Partial<UseProposalsResult> = {}): UseProposalsResult 
     create: vi.fn(),
     reject: vi.fn().mockResolvedValue(undefined),
     regenerate: vi.fn().mockResolvedValue(undefined),
+    accept: vi.fn().mockResolvedValue(undefined),
     refresh: vi.fn(),
     ...overrides,
   };
 }
 
 describe("ProposalReviewPanel", () => {
-  it("shows the exact revision, changed file, and textual diff without an Accept action", () => {
+  it("shows the exact revision, changed file, textual diff, and a separate Accept action", () => {
     render(<ProposalReviewPanel state={state()} />);
     expect(screen.getByRole("status")).toHaveTextContent("Aperçu prêt");
     expect(screen.getByText(/r1 · aaaaaaaaaa/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Fichiers modifiés" })).toHaveTextContent("chapters/04.md");
     expect(screen.getByLabelText("Diff de la proposition")).toHaveTextContent("+Short");
-    expect(screen.queryByRole("button", { name: /Accept/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
   });
 
-  it("warns about stale evidence and never renders its diff", () => {
+  it("warns about stale evidence and never renders its diff or Accept action", () => {
     render(<ProposalReviewPanel state={state({ preview: { ...preview, stale: true, diff: null, artifacts: null } })} />);
     expect(screen.getByRole("alert")).toHaveTextContent("périmé");
     expect(screen.queryByLabelText("Diff de la proposition")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   });
 
   it("creates a durable proposal before enabling a conversation", async () => {
@@ -85,6 +90,18 @@ describe("ProposalReviewPanel", () => {
     expect(current.create).toHaveBeenCalledWith("Shorten chapter four");
   });
 
+  it("requires a second explicit confirmation before publication", async () => {
+    const user = userEvent.setup();
+    const current = state();
+    render(<ProposalReviewPanel state={current} />);
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+    expect(current.accept).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: "Confirmer la publication" })).toHaveTextContent("r1");
+    expect(screen.getByRole("alertdialog", { name: "Confirmer la publication" })).toHaveTextContent("copilot/review-");
+    await user.click(screen.getByRole("button", { name: "Confirmer Accept" }));
+    expect(current.accept).toHaveBeenCalledOnce();
+  });
+
   it("offers Reject and Regenerate without publishing", async () => {
     const user = userEvent.setup();
     const current = state();
@@ -93,6 +110,51 @@ describe("ProposalReviewPanel", () => {
     await user.click(screen.getByRole("button", { name: "Regenerate" }));
     expect(current.reject).toHaveBeenCalledWith("Rejetée depuis PDF Review.");
     expect(current.regenerate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a failed publication explicitly retryable from the approved state", async () => {
+    const user = userEvent.setup();
+    const current = state({
+      selectedProposal: {
+        ...proposal,
+        status: "approved",
+        approval: {
+          revision: 1,
+          contentDigest: proposal.contentDigest!,
+          previewDiffSha256: preview.diffSha256!,
+          baseCommit: proposal.baseCommit,
+          pdfSha256: preview.artifacts!.pdf.sha256,
+          sourceMapSha256: preview.artifacts!.sourceMap.sha256,
+          acceptanceKey: "accept-fixture",
+        },
+      },
+      preview: { ...preview, status: "approved" },
+    });
+    render(<ProposalReviewPanel state={current} />);
+    expect(screen.getByText(/aucun commit publié n’est encore enregistré/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Réessayer la publication" }));
+    expect(current.accept).toHaveBeenCalledOnce();
+  });
+
+  it("links to immutable Gitea evidence after publication", () => {
+    render(<ProposalReviewPanel state={state({
+      selectedProposal: {
+        ...proposal,
+        status: "published",
+        publication: {
+          commit: "f".repeat(40),
+          branch: proposal.branch,
+          commitUrl: `https://gitea.example.test/repo/commit/${"f".repeat(40)}`,
+          branchUrl: "https://gitea.example.test/repo/src/branch/copilot/review-fixture",
+          publishedAt: "2026-09-13T10:00:00Z",
+        },
+      },
+      preview: { ...preview, status: "published", artifacts: null },
+    })} />);
+    expect(screen.getByRole("link", { name: "Voir le commit" })).toHaveAttribute("href", expect.stringContaining("/commit/"));
+    expect(screen.getByRole("link", { name: "Voir la branche" })).toHaveAttribute("href", expect.stringContaining("copilot/review"));
   });
 
   it("announces rebuild progress accessibly", () => {

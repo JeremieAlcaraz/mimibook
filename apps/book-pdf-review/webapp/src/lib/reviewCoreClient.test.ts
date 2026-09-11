@@ -73,12 +73,24 @@ describe("createReviewCoreClient", () => {
       { action: "reject", expectedVersion: 4, reason: "Try again." },
       "reject-ui:key",
     );
+    await client.acceptProposal("prp_01ARZ3NDEKTSV4RRFFQ69G5FAV", {
+      confirmation: "accept_exact_preview",
+      idempotencyKey: "accept-ui:key",
+      expectedVersion: 4,
+      baseCommit: "a".repeat(40),
+      revision: 1,
+      contentDigest: "b".repeat(64),
+      diffSha256: "c".repeat(64),
+      pdfSha256: "d".repeat(64),
+      sourceMapSha256: "e".repeat(64),
+    });
 
     expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
       "/__review/proposals",
       "/__review/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAV/preview",
       "/__review/proposals",
       "/__review/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAV/actions",
+      "/__review/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAV/accept",
     ]);
     expect(JSON.parse((fetchImpl.mock.calls[2]![1] as RequestInit).body as string)).toEqual({
       title: "Shorten chapter four",
@@ -88,6 +100,11 @@ describe("createReviewCoreClient", () => {
     expect(JSON.parse((fetchImpl.mock.calls[3]![1] as RequestInit).body as string)).toEqual({
       request: { action: "reject", expectedVersion: 4, reason: "Try again." },
       idempotencyKey: "reject-ui:key",
+    });
+    expect(JSON.parse((fetchImpl.mock.calls[4]![1] as RequestInit).body as string)).toMatchObject({
+      confirmation: "accept_exact_preview",
+      idempotencyKey: "accept-ui:key",
+      baseCommit: "a".repeat(40),
     });
   });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { UseProposalsResult } from "../hooks/useProposals";
 import { Button } from "./ui/button";
@@ -22,11 +22,23 @@ export interface ProposalReviewPanelProps {
 export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
   const [title, setTitle] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmingAccept, setConfirmingAccept] = useState(false);
   const proposal = state.selectedProposal;
   const preview = state.preview;
   const displayStatus = preview?.status ?? proposal?.status;
-  const canReject = proposal && !["rejected", "published"].includes(displayStatus ?? proposal.status);
+  const canReject = proposal && !["approved", "rejected", "published"].includes(displayStatus ?? proposal.status);
   const canRegenerate = proposal && ["preview_ready", "rejected", "failed", "conflict"].includes(displayStatus ?? proposal.status);
+  const canAccept = Boolean(
+    proposal
+    && preview
+    && displayStatus === "preview_ready"
+    && !preview.stale
+    && preview.artifacts,
+  );
+  const canRetryPublication = Boolean(proposal && preview?.artifacts && displayStatus === "approved" && !preview.stale);
+  const acceptanceSignature = `${proposal?.id ?? ""}:${preview?.revision ?? 0}:${preview?.diffSha256 ?? ""}`;
+
+  useEffect(() => setConfirmingAccept(false), [acceptanceSignature]);
 
   async function run(action: () => Promise<unknown>) {
     setActionError(null);
@@ -96,6 +108,11 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             </div>
           ) : null}
           {preview?.problem ? <p role="alert" className="text-destructive">{preview.problem.message}</p> : null}
+          {displayStatus === "approved" && !proposal.publication ? (
+            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
+              L’acceptation est conservée, mais aucun commit publié n’est encore enregistré. La publication peut être réessayée sans créer un commit divergent.
+            </p>
+          ) : null}
           {preview?.rejectionReason ? <p className="text-muted-foreground">Motif : {preview.rejectionReason}</p> : null}
 
           {preview?.changedFiles.length ? (
@@ -118,7 +135,30 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             <p className="text-muted-foreground">Le diff sera disponible dès que la modification aura été vérifiée.</p>
           ) : null}
 
-          <div className="flex justify-end gap-2 pt-1">
+          {proposal.publication ? (
+            <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px]">
+              <p className="font-medium text-emerald-700 dark:text-emerald-300">Publication enregistrée</p>
+              <div className="mt-1 flex flex-wrap gap-3">
+                {proposal.publication.commitUrl ? <a className="underline" href={proposal.publication.commitUrl} target="_blank" rel="noreferrer">Voir le commit</a> : null}
+                {proposal.publication.branchUrl ? <a className="underline" href={proposal.publication.branchUrl} target="_blank" rel="noreferrer">Voir la branche</a> : null}
+              </div>
+            </div>
+          ) : null}
+
+          {confirmingAccept && canAccept ? (
+            <div role="alertdialog" aria-label="Confirmer la publication" className="rounded-md border border-primary/40 bg-primary/5 p-2">
+              <p>Publier exactement la révision <strong>r{preview!.revision}</strong> vers <code className="font-mono text-[10px]">{proposal.branch}</code> ?</p>
+              <p className="mt-1 text-[10px] text-muted-foreground">Cette action créera un commit. Elle ne fusionnera rien dans main.</p>
+              <div className="mt-2 flex justify-end gap-2">
+                <Button variant="outline" size="xs" disabled={state.acting} onClick={() => setConfirmingAccept(false)}>Annuler</Button>
+                <Button variant="success" size="xs" disabled={state.acting} onClick={() => void run(async () => { await state.accept(); setConfirmingAccept(false); })}>
+                  {state.acting ? "Publication…" : "Confirmer Accept"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             {canReject ? (
               <Button variant="outline" size="xs" disabled={state.acting} onClick={() => void run(() => state.reject("Rejetée depuis PDF Review."))}>
                 Reject
@@ -127,6 +167,16 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             {canRegenerate ? (
               <Button size="xs" disabled={state.acting} onClick={() => void run(state.regenerate)}>
                 Regenerate
+              </Button>
+            ) : null}
+            {canAccept && !confirmingAccept ? (
+              <Button variant="success" size="xs" disabled={state.acting} onClick={() => setConfirmingAccept(true)}>
+                Accept
+              </Button>
+            ) : null}
+            {canRetryPublication ? (
+              <Button variant="success" size="xs" disabled={state.acting} onClick={() => void run(state.accept)}>
+                {state.acting ? "Publication…" : "Réessayer la publication"}
               </Button>
             ) : null}
           </div>

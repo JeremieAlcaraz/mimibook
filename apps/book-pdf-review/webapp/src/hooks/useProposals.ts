@@ -20,6 +20,7 @@ export interface UseProposalsResult {
   create: (title: string) => Promise<CopilotProposal>;
   reject: (reason: string) => Promise<void>;
   regenerate: () => Promise<void>;
+  accept: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -38,11 +39,13 @@ export function useProposals(pageCount: number): UseProposalsResult {
   const [error, setError] = useState<string | null>(null);
   const refreshSequence = useRef(0);
   const previewCache = useRef<{ proposalId: string; version: number; value: ProposalPreviewView } | null>(null);
+  const acceptanceAttempt = useRef<{ signature: string; idempotencyKey: string } | null>(null);
 
   const select = useCallback((proposalId: string) => {
     selectedIdRef.current = proposalId;
     setSelectedId(proposalId);
     previewCache.current = null;
+    acceptanceAttempt.current = null;
     setPreview(null);
   }, []);
 
@@ -128,6 +131,50 @@ export function useProposals(pageCount: number): UseProposalsResult {
     }
   }, [client, preview, refresh, selectedProposal]);
 
+  const accept = useCallback(async () => {
+    if (
+      !selectedProposal
+      || !preview
+      || !["preview_ready", "approved"].includes(preview.status)
+      || preview.stale
+      || !preview.contentDigest
+      || !preview.diffSha256
+      || !preview.artifacts
+    ) {
+      throw new Error("L’aperçu exact n’est pas prêt à être accepté.");
+    }
+    const signature = [
+      selectedProposal.id,
+      preview.baseCommit,
+      preview.revision,
+      preview.contentDigest,
+      preview.diffSha256,
+      preview.artifacts.pdf.sha256,
+      preview.artifacts.sourceMap.sha256,
+    ].join(":");
+    if (acceptanceAttempt.current?.signature !== signature) {
+      acceptanceAttempt.current = { signature, idempotencyKey: `accept-ui:${crypto.randomUUID()}` };
+    }
+    setActing(true);
+    try {
+      await client.acceptProposal(selectedProposal.id, {
+        confirmation: "accept_exact_preview",
+        idempotencyKey: acceptanceAttempt.current.idempotencyKey,
+        expectedVersion: preview.version,
+        baseCommit: preview.baseCommit,
+        revision: preview.revision,
+        contentDigest: preview.contentDigest,
+        diffSha256: preview.diffSha256,
+        pdfSha256: preview.artifacts.pdf.sha256,
+        sourceMapSha256: preview.artifacts.sourceMap.sha256,
+      });
+      acceptanceAttempt.current = null;
+      await refresh();
+    } finally {
+      setActing(false);
+    }
+  }, [client, preview, refresh, selectedProposal]);
+
   const regenerate = useCallback(async () => {
     if (!selectedProposal) return;
     setActing(true);
@@ -142,5 +189,5 @@ export function useProposals(pageCount: number): UseProposalsResult {
     }
   }, [client, preview, refresh, selectedProposal]);
 
-  return { proposals, selectedProposal, preview, loading, acting, error, select, create, reject, regenerate, refresh };
+  return { proposals, selectedProposal, preview, loading, acting, error, select, create, reject, regenerate, accept, refresh };
 }

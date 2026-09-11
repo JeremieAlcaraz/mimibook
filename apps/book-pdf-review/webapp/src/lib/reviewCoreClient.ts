@@ -59,6 +59,30 @@ export interface CopilotProposal {
   revision: number;
   contentDigest: string | null;
   changedFiles: string[];
+  preview: null | {
+    revision: number;
+    contentDigest: string;
+    diffSha256: string;
+    pdf: { artifact: string; sha256: string };
+    sourceMap?: { artifact: string; sha256: string };
+    completedAt: string;
+  };
+  approval: null | {
+    revision: number;
+    contentDigest: string;
+    previewDiffSha256: string;
+    baseCommit?: string;
+    pdfSha256?: string;
+    sourceMapSha256?: string;
+    acceptanceKey?: string;
+  };
+  publication: null | {
+    commit: string;
+    branch: string;
+    commitUrl?: string;
+    branchUrl?: string;
+    publishedAt: string;
+  };
   problem: { code: string; message: string } | null;
   rejectionReason: string | null;
   updatedAt: string;
@@ -88,6 +112,18 @@ export interface ProposalPreviewView {
 export type ProposalHumanAction =
   | { action: "regenerate"; expectedVersion: number }
   | { action: "reject"; expectedVersion: number; reason: string };
+
+export interface AcceptProposalRequest {
+  confirmation: "accept_exact_preview";
+  idempotencyKey: string;
+  expectedVersion: number;
+  baseCommit: string;
+  revision: number;
+  contentDigest: string;
+  diffSha256: string;
+  pdfSha256: string;
+  sourceMapSha256: string;
+}
 
 export class ReviewCoreRequestError extends Error {
   status: number;
@@ -181,6 +217,12 @@ export function createReviewCoreClient({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ request: action, idempotencyKey }),
+      }),
+    acceptProposal: (proposalId: string, acceptance: AcceptProposalRequest) =>
+      request<{ proposal: CopilotProposal; replayed: boolean }>(`/proposals/${encodeURIComponent(proposalId)}/accept`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(acceptance),
       }),
   };
 }

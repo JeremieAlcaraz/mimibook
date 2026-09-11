@@ -6,6 +6,7 @@ const client = vi.hoisted(() => ({
   getProposalPreview: vi.fn(),
   createProposal: vi.fn(),
   actOnProposal: vi.fn(),
+  acceptProposal: vi.fn(),
 }));
 
 vi.mock("../lib/reviewCoreClient", async (importOriginal) => {
@@ -27,6 +28,9 @@ const proposal = {
   revision: 1,
   contentDigest: "b".repeat(64),
   changedFiles: ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"],
+  preview: null,
+  approval: null,
+  publication: null,
   problem: null,
   rejectionReason: null,
   updatedAt: "2026-09-12T10:00:00Z",
@@ -66,6 +70,35 @@ describe("useProposals", () => {
     client.getProposalPreview.mockResolvedValue({ ...preview, version: 4, revision: 2, diff: "+Second change" });
     await act(() => result.current.refresh());
     expect(result.current.preview?.diff).toBe("+Second change");
+    unmount();
+  });
+
+  it("reuses the exact acceptance key when a recoverable publication is retried", async () => {
+    const readyPreview = {
+      ...preview,
+      status: "preview_ready",
+      artifacts: {
+        pdf: { url: "/preview.pdf", sha256: "d".repeat(64) },
+        sourceMap: { url: "/source-map.json", sha256: "e".repeat(64) },
+      },
+    };
+    client.listProposals.mockResolvedValue([{ ...proposal, status: "preview_ready" }]);
+    client.getProposalPreview.mockResolvedValue(readyPreview);
+    client.acceptProposal.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce({ proposal, replayed: true });
+    const { result, unmount } = renderHook(() => useProposals(82));
+    await waitFor(() => expect(result.current.preview?.status).toBe("preview_ready"));
+    let failure: unknown;
+    await act(async () => {
+      try {
+        await result.current.accept();
+      } catch (cause) {
+        failure = cause;
+      }
+    });
+    expect(failure).toEqual(new Error("network down"));
+    await act(async () => { await result.current.accept(); });
+    expect(client.acceptProposal).toHaveBeenCalledTimes(2);
+    expect(client.acceptProposal.mock.calls[0]![1].idempotencyKey).toBe(client.acceptProposal.mock.calls[1]![1].idempotencyKey);
     unmount();
   });
 
