@@ -320,6 +320,7 @@ export function createDefaultPdfReviewProviders(repoRoot: string, bookRoot = rep
       type: "pi-coding-agent",
       cwd: bookRoot,
       model: process.env.PDF_REVIEW_PI_MODEL ?? "minimax/MiniMax-M3",
+      ...(process.env.PDF_REVIEW_PI_AGENT_DIR ? { agentDir: process.env.PDF_REVIEW_PI_AGENT_DIR } : {}),
     }),
     "claude-agent-sdk": new ClaudeAgentSDKProvider({ type: "claude-agent-sdk", cwd: bookRoot }),
     "codex-sdk": new CodexSDKProvider({
