@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -41,7 +42,13 @@ def rebuild(
     work_output: Path | None = None,
 ) -> dict[str, object]:
     book_root = book_root_from_env(str(book_root) if book_root else None)
-    compile_result = run(["just", "book-project-compile", str(book_root), "build"])
+    runtime_root = os.environ.get("MIMIBOOK_RUNTIME_REPO_ROOT")
+    compile_command = (
+        ["node", str(Path(runtime_root) / "packages/book-project/dist/src/cli.js"), "compile", "--book-root", str(book_root), "--output-root", "build"]
+        if runtime_root
+        else ["just", "book-project-compile", str(book_root), "build"]
+    )
+    compile_result = run(compile_command)
     if compile_result.returncode != 0:
         raise RuntimeError(f"book registry compilation failed:\n{compile_result.stderr or compile_result.stdout}")
     registry = load_registry(book_root)
