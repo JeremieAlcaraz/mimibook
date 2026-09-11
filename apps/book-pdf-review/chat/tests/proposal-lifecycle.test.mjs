@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,8 +21,10 @@ const agent = { type: "agent", id: "pi" };
 const baseCommit = "a".repeat(40);
 const contentDigest = "b".repeat(64);
 const secondDigest = "c".repeat(64);
-const diffSha256 = "d".repeat(64);
+const diff = "diff --git a/chapter.md b/chapter.md\n+Changed\n";
+const diffSha256 = createHash("sha256").update(diff).digest("hex");
 const pdfSha256 = "e".repeat(64);
+const sourceMapSha256 = "f".repeat(64);
 const changedFiles = ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"];
 
 async function fixture(t) {
@@ -74,6 +77,7 @@ function reachPreview(service, id = proposalId) {
     diffSha256,
     changedFiles,
     pdf: { artifact: `proposals/${id}/revision-1/book.pdf`, sha256: pdfSha256 },
+    sourceMap: { artifact: `proposals/${id}/revision-1/source-map.json`, sha256: sourceMapSha256 },
   }, agent, `${id}-preview`).proposal;
 }
 
@@ -196,10 +200,18 @@ test("persists proposals and their immutable transition snapshots across restart
 
 test("keeps fake proposal workspaces isolated and opaque", async () => {
   const workspace = new FakeProposalWorkspace();
-  await workspace.prepare({ proposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-one" });
-  await workspace.prepare({ proposalId: secondProposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-two" });
-  workspace.record({ proposalId, revision: 1, contentDigest, diffSha256, changedFiles });
-  workspace.record({ proposalId: secondProposalId, revision: 1, contentDigest: secondDigest, diffSha256: "f".repeat(64), changedFiles: ["books/le-monde-va-vite-pas-nous/publication/reader.typ"] });
+  await workspace.prepare({ proposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-01arz3ndektsv4rrffq69g5fav" });
+  await workspace.prepare({ proposalId: secondProposalId, bookId: "le-monde-va-vite-pas-nous", baseCommit, branch: "copilot/review-01arz3ndektsv4rrffq69g5faw" });
+  workspace.record({ proposalId, revision: 1, contentDigest, diffSha256, changedFiles, diff });
+  const secondDiff = "diff --git a/reader.typ b/reader.typ\n+Changed\n";
+  workspace.record({
+    proposalId: secondProposalId,
+    revision: 1,
+    contentDigest: secondDigest,
+    diffSha256: createHash("sha256").update(secondDiff).digest("hex"),
+    changedFiles: ["books/le-monde-va-vite-pas-nous/publication/reader.typ"],
+    diff: secondDiff,
+  });
   assert.equal((await workspace.inspect(proposalId)).contentDigest, contentDigest);
   assert.equal((await workspace.inspect(secondProposalId)).contentDigest, secondDigest);
   await workspace.discard(proposalId);

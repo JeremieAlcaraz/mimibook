@@ -7,7 +7,7 @@ import { proposalIdSchema, type ProposalId } from "../review/ids.js";
 import type { Proposal } from "./schema.js";
 import type { ProposalStorePort } from "./service.js";
 import { ProposalConflictError, ProposalNotFoundError, ProposalService } from "./service.js";
-import type { ProposalWorkspaceContext, ProposalWorkspacePort } from "./workspace.js";
+import { ProposalWorkspaceError, type ProposalWorkspaceContext, type ProposalWorkspacePort } from "./workspace.js";
 
 const systemActor = { type: "system" as const, id: "proposal-workspace-runtime" };
 
@@ -104,8 +104,37 @@ export class ProposalExecutionCoordinator {
         if (current.status !== "editing") {
           throw new ProposalConflictError(`Proposal ${proposalId} cannot record an edit from ${current.status}.`);
         }
-        const revision = await this.options.workspace.inspect(proposalId, current.revision + 1);
-        if (!revision || revision.revision !== current.revision + 1) {
+        let revision;
+        try {
+          revision = await this.options.workspace.inspect(proposalId, current.revision + 1);
+        } catch (error) {
+          if (error instanceof ProposalWorkspaceError) {
+            this.options.service.transitionProposal(
+              proposalId,
+              {
+                action: "mark_failed",
+                expectedVersion: current.version,
+                problem: {
+                  code: /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : "workspace_inspection_failed",
+                  message: error.code === "diff_too_large"
+                    ? "The proposal diff exceeds its size limit."
+                    : error.code === "binary_diff"
+                      ? "Binary proposal changes cannot be previewed."
+                      : "The proposal workspace could not produce safe revision evidence.",
+                },
+              },
+              systemActor,
+              idempotency("inspect-failed", proposalId),
+            );
+          }
+          throw error;
+        }
+        if (
+          !revision
+          || revision.revision !== current.revision + 1
+          || revision.baseCommit !== current.baseCommit
+          || revision.branch !== current.branch
+        ) {
           throw new ProposalConflictError(`Proposal ${proposalId} has no matching inspectable changes.`);
         }
         this.options.service.transitionProposal(
@@ -148,19 +177,33 @@ export class ProposalExecutionCoordinator {
           return;
         }
         const revision = await this.options.workspace.inspect(proposalId, current.revision);
-        if (!revision || revision.revision !== current.revision || current.contentDigest !== revision.contentDigest) {
+        if (
+          !revision
+          || revision.revision !== current.revision
+          || revision.baseCommit !== current.baseCommit
+          || revision.branch !== current.branch
+          || current.contentDigest !== revision.contentDigest
+        ) {
           throw new ProposalConflictError(`Proposal ${proposalId} rebuild evidence is stale.`);
         }
-        const pdfPath = join(workspaceContext.repoRoot, "apps", "book-pdf-review", "public", expectedBookId, "book.pdf");
-        const pdfStat = await lstat(pdfPath);
-        if (!pdfStat.isFile() || pdfStat.isSymbolicLink()) {
-          throw new ProposalConflictError(`Proposal ${proposalId} PDF evidence is invalid.`);
-        }
-        const artifact = relative(workspaceContext.repoRoot, pdfPath).split("\\").join("/");
-        if (!artifact || artifact.startsWith("..") || isAbsolute(artifact)) {
-          throw new ProposalConflictError(`Proposal ${proposalId} PDF evidence escaped its workspace.`);
-        }
-        const pdfSha256 = createHash("sha256").update(await readFile(pdfPath)).digest("hex");
+        const publicRoot = join(workspaceContext.repoRoot, "apps", "book-pdf-review", "public", expectedBookId);
+        const evidence = async (filename: string) => {
+          const path = join(publicRoot, filename);
+          const stat = await lstat(path);
+          if (!stat.isFile() || stat.isSymbolicLink()) {
+            throw new ProposalConflictError(`Proposal ${proposalId} preview evidence is invalid.`);
+          }
+          const artifact = relative(workspaceContext.repoRoot, path).split("\\").join("/");
+          if (!artifact || artifact.startsWith("..") || isAbsolute(artifact)) {
+            throw new ProposalConflictError(`Proposal ${proposalId} preview evidence escaped its workspace.`);
+          }
+          return {
+            artifact,
+            sha256: createHash("sha256").update(await readFile(path)).digest("hex"),
+          };
+        };
+        const pdf = await evidence("book.pdf");
+        const sourceMap = await evidence("source-map.json");
         this.options.service.transitionProposal(
           proposalId,
           {
@@ -170,7 +213,8 @@ export class ProposalExecutionCoordinator {
             contentDigest: revision.contentDigest,
             diffSha256: revision.diffSha256,
             changedFiles: revision.changedFiles,
-            pdf: { artifact, sha256: pdfSha256 },
+            pdf,
+            sourceMap,
           },
           systemActor,
           idempotency("record-preview", proposalId),

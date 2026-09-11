@@ -38,6 +38,11 @@ export const proposalPreviewSchema = z.object({
     artifact: repoRelativePathSchema,
     sha256: sha256Schema,
   }).strict(),
+  /** Optional only for backward compatibility with previews persisted before #196. */
+  sourceMap: z.object({
+    artifact: repoRelativePathSchema,
+    sha256: sha256Schema,
+  }).strict().optional(),
   completedAt: timestampSchema,
 }).strict();
 
@@ -143,6 +148,7 @@ export const proposalActionSchema = z.discriminatedUnion("action", [
     diffSha256: sha256Schema,
     changedFiles: z.array(repoRelativePathSchema).min(1).max(100),
     pdf: z.object({ artifact: repoRelativePathSchema, sha256: sha256Schema }).strict(),
+    sourceMap: z.object({ artifact: repoRelativePathSchema, sha256: sha256Schema }).strict(),
   }).strict(),
   z.object({ action: z.literal("regenerate"), expectedVersion: z.number().int().positive() }).strict(),
   z.object({ action: z.literal("reject"), expectedVersion: z.number().int().positive(), reason: nonEmptyText(4_000) }).strict(),

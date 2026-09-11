@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ProposalService } from "../dist/server/proposals/index.js";
+import { FakeProposalWorkspace, ProposalPreviewService, ProposalService, ProposalWorkspaceError } from "../dist/server/proposals/index.js";
 import {
   ReviewService,
   createReviewHttpApi,
@@ -35,10 +35,13 @@ async function fixture(t) {
   const store = openReviewStore({ databasePath: join(directory, "review.sqlite") });
   const reviewService = new ReviewService({ store, now: () => now });
   const proposalService = new ProposalService({ store, now: () => now });
+  const proposalWorkspace = new FakeProposalWorkspace(directory);
+  const proposalPreviewService = new ProposalPreviewService({ store, workspace: proposalWorkspace });
   const makeApi = (actor) => createReviewHttpApi({
     store,
     service: reviewService,
     proposalService,
+    proposalPreviewService,
     proposalBookId: "le-monde-va-vite-pas-nous",
     canonical: canonicalProvider(),
     actor,
@@ -49,7 +52,7 @@ async function fixture(t) {
     store.close();
     await rm(directory, { recursive: true, force: true });
   });
-  return { store, proposalService, humanApi: makeApi(human), agentApi: makeApi(agent) };
+  return { store, proposalService, proposalWorkspace, humanApi: makeApi(human), agentApi: makeApi(agent) };
 }
 
 function jsonRequest(api, path, method, body) {
@@ -111,6 +114,52 @@ test("creates, lists, reads, and rejects durable proposals through bounded HTTP 
   const transitions = await humanApi.request(`http://localhost/proposals/${proposalId}/transitions`);
   assert.equal(transitions.status, 200);
   assert.equal((await transitions.json()).data.length, 1);
+});
+
+test("exposes proposal previews without workspace paths and rejects unbound artifact requests", async (t) => {
+  const { humanApi } = await fixture(t);
+  await createProposal(humanApi);
+  const previewResponse = await humanApi.request(`http://localhost/proposals/${proposalId}/preview`);
+  assert.equal(previewResponse.status, 200);
+  const preview = (await previewResponse.json()).data;
+  assert.equal(preview.revision, 0);
+  assert.equal(preview.diff, null);
+  assert.equal(preview.artifacts, null);
+  assert.equal(JSON.stringify(preview).includes("/tmp/"), false);
+
+  const artifact = await humanApi.request(`http://localhost/proposals/${proposalId}/artifacts/pdf?revision=1`);
+  assert.equal(artifact.status, 400);
+  assert.equal((await artifact.json()).error.code, "validation_error");
+});
+
+test("sanitizes workspace failures before returning them to the browser", async (t) => {
+  const { humanApi, proposalService, proposalWorkspace } = await fixture(t);
+  const created = (await (await createProposal(humanApi)).json()).data.proposal;
+  const editing = proposalService.transitionProposal(
+    proposalId,
+    { action: "start_editing", expectedVersion: created.version },
+    { type: "system", id: "test" },
+    "sanitize-start",
+  ).proposal;
+  proposalService.transitionProposal(
+    proposalId,
+    {
+      action: "record_revision",
+      expectedVersion: editing.version,
+      contentDigest: "d".repeat(64),
+      changedFiles: ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"],
+    },
+    { type: "system", id: "test" },
+    "sanitize-revision",
+  );
+  proposalWorkspace.inspect = async () => {
+    throw new ProposalWorkspaceError("controller_unavailable", "failed at /srv/mimibook/workspaces/secret");
+  };
+  const response = await humanApi.request(`http://localhost/proposals/${proposalId}/preview`);
+  assert.equal(response.status, 503);
+  const payload = await response.json();
+  assert.equal(JSON.stringify(payload).includes("/srv/"), false);
+  assert.equal(payload.error.code, "controller_unavailable");
 });
 
 test("enforces actor permissions, optimistic versions, strict payloads, and not-found responses", async (t) => {

@@ -2,6 +2,8 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { ProposalPreviewError, ProposalPreviewService } from "../proposals/preview.js";
+import { ProposalWorkspaceError } from "../proposals/workspace.js";
 import {
   ProposalConflictError,
   ProposalNotFoundError,
@@ -30,6 +32,8 @@ import {
   createReviewMessageBodySchema,
   createReviewSessionBodySchema,
   proposalActionBodySchema,
+  proposalArtifactParamsSchema,
+  proposalArtifactQuerySchema,
   proposalParamsSchema,
   releaseReviewClaimBodySchema,
   reviewAnnotationParamsSchema,
@@ -66,6 +70,7 @@ export interface ReviewHttpOptions {
   createAnnotationId?: () => ReviewAnnotationId;
   createMessageId?: () => ReviewMessageId;
   proposalService?: ProposalService;
+  proposalPreviewService?: ProposalPreviewService;
   proposalBookId?: string;
   createProposalId?: () => ProposalId;
 }
@@ -125,6 +130,31 @@ function mapError(error: Error): Response {
   }
   if (error instanceof ReviewCanonicalUnavailableError) {
     return Response.json(errorPayload("canonical_inputs_unavailable", "Canonical PDF review inputs are unavailable."), { status: 503 });
+  }
+  if (error instanceof ProposalPreviewError) {
+    const status = error.code === "artifact_missing"
+      ? 404
+      : error.code === "artifact_too_large"
+        ? 413
+        : error.code === "artifact_forbidden"
+          ? 403
+          : 409;
+    return Response.json(errorPayload(error.code, error.message), { status });
+  }
+  if (error instanceof ProposalWorkspaceError) {
+    const status = ["diff_too_large"].includes(error.code)
+      ? 413
+      : ["controller_timeout", "controller_unavailable"].includes(error.code)
+        ? 503
+        : 409;
+    const message = error.code === "diff_too_large"
+      ? "The proposal diff exceeds its size limit."
+      : error.code === "binary_diff"
+        ? "Binary proposal changes cannot be previewed."
+        : status === 503
+          ? "The proposal workspace is temporarily unavailable."
+          : "The proposal workspace evidence is not available for this revision.";
+    return Response.json(errorPayload(error.code, message), { status });
   }
   if (["SQLITE_BUSY", "SQLITE_LOCKED"].some((code) => sqliteCode(error).includes(code))) {
     return Response.json(errorPayload("review_store_busy", "The review store is temporarily busy."), { status: 503 });
@@ -230,6 +260,34 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
       }
       return context.json({ data: proposal });
     });
+
+    if (options.proposalPreviewService && options.proposalBookId) {
+      api.get("/proposals/:proposalId/preview", async (context) => {
+        const { proposalId } = proposalParamsSchema.parse(context.req.param());
+        const preview = await options.proposalPreviewService!.getPreview(proposalId, options.proposalBookId!);
+        context.header("cache-control", "private, no-store");
+        return context.json({ data: preview });
+      });
+
+      api.get("/proposals/:proposalId/artifacts/:kind", async (context) => {
+        const { proposalId, kind } = proposalArtifactParamsSchema.parse(context.req.param());
+        const query = proposalArtifactQuerySchema.parse(context.req.query());
+        const artifact = await options.proposalPreviewService!.readArtifact(
+          proposalId,
+          options.proposalBookId!,
+          kind,
+          query,
+        );
+        return new Response(Uint8Array.from(artifact.bytes).buffer, {
+          headers: {
+            "cache-control": "private, no-store",
+            "content-type": artifact.contentType,
+            "x-content-type-options": "nosniff",
+            "x-mimibook-sha256": artifact.sha256,
+          },
+        });
+      });
+    }
 
     api.get("/proposals/:proposalId/transitions", (context) => {
       const { proposalId } = proposalParamsSchema.parse(context.req.param());

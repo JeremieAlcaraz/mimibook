@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -46,6 +47,9 @@ async function fixture(t, responder, options = {}) {
   return { workspace, requests, repoRoot, root };
 }
 
+const fixtureDiff = "fixture diff";
+const fixtureDiffSha256 = createHash("sha256").update(fixtureDiff).digest("hex");
+
 function success(request) {
   if (request.operation === "prepare") {
     return { ok: true, data: { proposal_id: proposalId, branch, base_commit: baseCommit, replayed: false } };
@@ -59,8 +63,8 @@ function success(request) {
       dirty: true,
       changed_files: [`books/${bookId}/manuscript/chapters/04.md`],
       content_digest: "b".repeat(64),
-      diff_sha256: "c".repeat(64),
-      diff: "fixture diff",
+      diff_sha256: fixtureDiffSha256,
+      diff: fixtureDiff,
     },
   };
 }
@@ -72,8 +76,11 @@ test("prepares and inspects only the matching opaque proposal workspace", async 
   assert.equal(context.repoRoot, canonicalRepoRoot);
   assert.equal(context.bookRoot, join(canonicalRepoRoot, "books", bookId));
   const revision = await workspace.inspect(proposalId);
+  assert.equal(revision.baseCommit, baseCommit);
+  assert.equal(revision.branch, branch);
   assert.equal(revision.contentDigest, "b".repeat(64));
-  assert.equal(revision.diffSha256, "c".repeat(64));
+  assert.equal(revision.diffSha256, fixtureDiffSha256);
+  assert.equal(revision.diff, fixtureDiff);
   assert.deepEqual(requests.map((request) => request.operation), ["prepare", "inspect"]);
   assert.equal(JSON.stringify(requests).includes(repoRoot), false);
 });

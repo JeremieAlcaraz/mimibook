@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import {
   ProposalConflictError,
   ProposalExecutionCoordinator,
   ProposalService,
+  ProposalWorkspaceError,
 } from "../dist/server/proposals/index.js";
 import { openReviewStore } from "../dist/server/review/index.js";
 
@@ -57,12 +59,14 @@ test("records edit and PDF evidence only on the matching proposal", async (t) =>
   create(service);
   create(service, secondProposalId);
   const execution = await coordinator.begin(proposalId, bookId);
+  const diff = "diff --git a/chapter.md b/chapter.md\n+Changed\n";
   workspace.record({
     proposalId,
     revision: 1,
     contentDigest: "b".repeat(64),
-    diffSha256: "c".repeat(64),
+    diffSha256: createHash("sha256").update(diff).digest("hex"),
     changedFiles,
+    diff,
   });
   await execution.lifecycle.recordEdit();
   assert.equal(store.getProposal(proposalId).revision, 1);
@@ -72,12 +76,14 @@ test("records edit and PDF evidence only on the matching proposal", async (t) =>
   const pdf = join(root, proposalId, "apps", "book-pdf-review", "public", bookId, "book.pdf");
   await mkdir(join(pdf, ".."), { recursive: true });
   await writeFile(pdf, "fixture pdf");
+  await writeFile(join(pdf, "..", "source-map.json"), "{}");
   await execution.lifecycle.finishRebuild(successfulWorker);
 
   const completed = store.getProposal(proposalId);
   assert.equal(completed.status, "preview_ready");
   assert.equal(completed.preview.contentDigest, "b".repeat(64));
-  assert.match(completed.preview.artifact ?? completed.preview.pdf.artifact, /^apps\/book-pdf-review\/public\//);
+  assert.match(completed.preview.pdf.artifact, /^apps\/book-pdf-review\/public\//);
+  assert.match(completed.preview.sourceMap.artifact, /source-map\.json$/);
   assert.equal(store.getProposal(secondProposalId).status, "draft");
   execution.release();
 });
@@ -93,16 +99,36 @@ test("rejects missing books and concurrent turns for one proposal", async (t) =>
   resumed.release();
 });
 
+test("marks bounded inspection failures as visible and non-approvable", async (t) => {
+  const { store, service, workspace } = await fixture(t);
+  create(service);
+  const failingWorkspace = {
+    prepare: (input) => workspace.prepare(input),
+    inspect: async () => { throw new ProposalWorkspaceError("diff_too_large", "The proposal diff exceeds its size limit."); },
+    discard: (id, status) => workspace.discard(id, status),
+  };
+  const coordinator = new ProposalExecutionCoordinator({ store, service, workspace: failingWorkspace });
+  const execution = await coordinator.begin(proposalId, bookId);
+  await assert.rejects(() => execution.lifecycle.recordEdit(), ProposalWorkspaceError);
+  const failed = store.getProposal(proposalId);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.problem.code, "diff_too_large");
+  assert.equal(failed.preview, null);
+  execution.release();
+});
+
 test("marks a failed rebuild as non-approvable", async (t) => {
   const { store, service, workspace, coordinator } = await fixture(t);
   create(service);
   const execution = await coordinator.begin(proposalId, bookId);
+  const diff = "diff --git a/chapter.md b/chapter.md\n+Failure\n";
   workspace.record({
     proposalId,
     revision: 1,
     contentDigest: "d".repeat(64),
-    diffSha256: "e".repeat(64),
+    diffSha256: createHash("sha256").update(diff).digest("hex"),
     changedFiles,
+    diff,
   });
   await execution.lifecycle.recordEdit();
   await execution.lifecycle.startRebuild();

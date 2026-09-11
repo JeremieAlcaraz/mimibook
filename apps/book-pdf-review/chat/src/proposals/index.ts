@@ -37,7 +37,15 @@ export {
 } from "./execution.js";
 
 export {
+  ProposalPreviewError,
+  ProposalPreviewService,
+  type ProposalPreviewArtifact,
+  type ProposalPreviewView,
+} from "./preview.js";
+
+export {
   FakeProposalWorkspace,
+  MAX_PROPOSAL_DIFF_BYTES,
   ProposalWorkspaceError,
   UnixProposalWorkspace,
   proposalWorkspaceRevisionSchema,

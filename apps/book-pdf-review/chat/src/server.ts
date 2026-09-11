@@ -8,7 +8,12 @@ import type { ChatHttpHandler } from "@jeremie/chat-http";
 
 import { createApp } from "./app.js";
 import { createMimibookLaunchpad, type MimibookRuntime } from "./launchpad.js";
-import { ProposalExecutionCoordinator, ProposalService, UnixProposalWorkspace } from "./proposals/index.js";
+import {
+  ProposalExecutionCoordinator,
+  ProposalPreviewService,
+  ProposalService,
+  UnixProposalWorkspace,
+} from "./proposals/index.js";
 import {
   ReviewMigrationError,
   ReviewService,
@@ -127,16 +132,22 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
     reviewStores.push(reviewStore);
     const reviewService = new ReviewService({ store: reviewStore });
     const proposalService = new ProposalService({ store: reviewStore });
-    const proposalCoordinator = chatEnabled && liveMode
+    const proposalWorkspace = liveMode
+      ? new UnixProposalWorkspace({
+          socketPath: process.env.MIMIBOOK_WORKSPACE_SOCKET ?? "/run/mimibook-workspaces/controller.sock",
+          workspaceRoot: process.env.MIMIBOOK_WORKSPACE_ROOT ?? "/srv/mimibook/workspaces",
+          runtimeMirror: repoRoot,
+        })
+      : undefined;
+    const proposalCoordinator = chatEnabled && proposalWorkspace
       ? new ProposalExecutionCoordinator({
           store: reviewStore,
           service: proposalService,
-          workspace: new UnixProposalWorkspace({
-            socketPath: process.env.MIMIBOOK_WORKSPACE_SOCKET ?? "/run/mimibook-workspaces/controller.sock",
-            workspaceRoot: process.env.MIMIBOOK_WORKSPACE_ROOT ?? "/srv/mimibook/workspaces",
-            runtimeMirror: repoRoot,
-          }),
+          workspace: proposalWorkspace,
         })
+      : undefined;
+    const proposalPreviewService = proposalWorkspace
+      ? new ProposalPreviewService({ store: reviewStore, workspace: proposalWorkspace })
       : undefined;
     chatHandler = chatEnabled
       ? createPdfReviewChatHandler({
@@ -154,6 +165,7 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
       store: reviewStore,
       service: reviewService,
       proposalService,
+      ...(proposalPreviewService ? { proposalPreviewService } : {}),
       proposalBookId: bookId,
       canonical: createReviewCanonicalProvider(repoRoot, bookRoot, publicRoot),
       actor: {

@@ -226,6 +226,26 @@
                   ],
                   "additionalProperties": false
                 },
+                "sourceMap": {
+                  "type": "object",
+                  "properties": {
+                    "artifact": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))(?!.*\\\\)(?!.*\\0).+$"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  },
+                  "required": [
+                    "artifact",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
                 "completedAt": {
                   "type": "string",
                   "format": "date-time",

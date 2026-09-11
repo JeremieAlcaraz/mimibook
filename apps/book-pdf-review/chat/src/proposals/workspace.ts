@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { lstat, realpath } from "node:fs/promises";
@@ -9,6 +10,8 @@ import { proposalIdSchema, type ProposalId } from "../review/ids.js";
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 const gitCommitSchema = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const bookIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
+export const MAX_PROPOSAL_DIFF_BYTES = 524_288;
+
 const repoRelativePathSchema = z.string()
   .min(1)
   .max(512)
@@ -16,11 +19,25 @@ const repoRelativePathSchema = z.string()
 
 export const proposalWorkspaceRevisionSchema = z.object({
   proposalId: proposalIdSchema,
+  baseCommit: gitCommitSchema,
+  branch: z.string().regex(/^copilot\/review-[0-9a-hjkmnp-tv-z]{26}$/),
   revision: z.number().int().positive(),
   contentDigest: sha256Schema,
   diffSha256: sha256Schema,
   changedFiles: z.array(repoRelativePathSchema).min(1).max(100),
-}).strict();
+  diff: z.string().refine(
+    (value) => Buffer.byteLength(value, "utf8") <= MAX_PROPOSAL_DIFF_BYTES,
+    "Proposal diff exceeds its size limit.",
+  ),
+}).strict().superRefine((revision, context) => {
+  const digest = createHash("sha256").update(revision.diff, "utf8").digest("hex");
+  if (digest !== revision.diffSha256) {
+    context.addIssue({ code: "custom", path: ["diffSha256"], message: "Proposal diff digest does not match its content." });
+  }
+  if (/^Binary files .+ differ$/m.test(revision.diff)) {
+    context.addIssue({ code: "custom", path: ["diff"], message: "Binary proposal changes are not previewable." });
+  }
+});
 
 export interface PrepareProposalWorkspaceInput {
   proposalId: ProposalId;
@@ -213,13 +230,27 @@ export class UnixProposalWorkspace implements ProposalWorkspacePort {
     }
     const data = inspectResponseSchema.parse(await this.request({ operation: "inspect", proposal_id: proposalId }));
     if (data.proposal_id !== proposalId || !data.dirty) return null;
-    return proposalWorkspaceRevisionSchema.parse({
+    const parsed = proposalWorkspaceRevisionSchema.safeParse({
       proposalId,
+      baseCommit: data.base_commit,
+      branch: data.branch,
       revision: expectedRevision,
       contentDigest: data.content_digest,
       diffSha256: data.diff_sha256,
       changedFiles: data.changed_files,
+      diff: data.diff,
     });
+    if (!parsed.success) {
+      const messages = parsed.error.issues.map((issue) => issue.message);
+      if (messages.some((message) => message.includes("size limit"))) {
+        throw new ProposalWorkspaceError("diff_too_large", "The proposal diff exceeds its size limit.");
+      }
+      if (messages.some((message) => message.includes("Binary"))) {
+        throw new ProposalWorkspaceError("binary_diff", "Binary proposal changes cannot be previewed.");
+      }
+      throw new ProposalWorkspaceError("inspect_invalid", "Workspace inspection evidence is invalid.");
+    }
+    return parsed.data;
   }
 
   async discard(proposalIdInput: ProposalId, terminalStatus: "rejected" | "published" | "expired"): Promise<void> {
@@ -231,18 +262,25 @@ export class UnixProposalWorkspace implements ProposalWorkspacePort {
 /** Deterministic in-memory contract implementation for product tests only. */
 export class FakeProposalWorkspace implements ProposalWorkspacePort {
   private readonly prepared = new Map<ProposalId, ProposalWorkspaceContext>();
+  private readonly preparation = new Map<ProposalId, PrepareProposalWorkspaceInput>();
   private readonly revisions = new Map<ProposalId, ProposalWorkspaceRevision>();
 
   constructor(private readonly root = "/virtual/mimibook-workspaces") {}
 
   async prepare(input: PrepareProposalWorkspaceInput): Promise<ProposalWorkspaceContext> {
     const proposalId = proposalIdSchema.parse(input.proposalId);
+    const baseCommit = gitCommitSchema.parse(input.baseCommit);
+    const expectedBranch = `copilot/review-${proposalId.slice(4).toLowerCase()}`;
+    if (input.branch !== expectedBranch) {
+      throw new ProposalWorkspaceError("branch_forbidden", "Proposal branch does not match its identifier.");
+    }
     const context = {
       proposalId,
       repoRoot: join(this.root, proposalId),
       bookRoot: join(this.root, proposalId, "books", bookIdSchema.parse(input.bookId)),
     };
     this.prepared.set(proposalId, context);
+    this.preparation.set(proposalId, { ...input, baseCommit, branch: expectedBranch });
     return context;
   }
 
@@ -255,14 +293,18 @@ export class FakeProposalWorkspace implements ProposalWorkspacePort {
   async discard(proposalIdInput: ProposalId): Promise<void> {
     const proposalId = proposalIdSchema.parse(proposalIdInput);
     this.prepared.delete(proposalId);
+    this.preparation.delete(proposalId);
     this.revisions.delete(proposalId);
   }
 
-  record(input: ProposalWorkspaceRevision): void {
-    const revision = proposalWorkspaceRevisionSchema.parse(input);
-    if (!this.prepared.has(revision.proposalId)) {
-      throw new Error(`Proposal workspace ${revision.proposalId} is not prepared.`);
-    }
+  record(input: Omit<ProposalWorkspaceRevision, "baseCommit" | "branch">): void {
+    const preparation = this.preparation.get(input.proposalId);
+    if (!preparation) throw new Error(`Proposal workspace ${input.proposalId} is not prepared.`);
+    const revision = proposalWorkspaceRevisionSchema.parse({
+      ...input,
+      baseCommit: preparation.baseCommit,
+      branch: preparation.branch,
+    });
     this.revisions.set(revision.proposalId, revision);
   }
 }

@@ -254,6 +254,7 @@ export class ProposalService {
             diffSha256: action.diffSha256,
             changedFiles: current.changedFiles,
             pdf: action.pdf,
+            sourceMap: action.sourceMap,
             completedAt: updatedAt,
           },
           approval: null,

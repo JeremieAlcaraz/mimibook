@@ -96,6 +96,17 @@ export const createProposalBodySchema = z.object({
 
 export const proposalParamsSchema = z.object({ proposalId: proposalIdSchema }).strict();
 
+export const proposalArtifactParamsSchema = z.object({
+  proposalId: proposalIdSchema,
+  kind: z.enum(["pdf", "source-map"]),
+}).strict();
+
+export const proposalArtifactQuerySchema = z.object({
+  revision: z.coerce.number().int().positive(),
+  contentDigest: z.string().regex(/^[0-9a-f]{64}$/),
+  diffSha256: z.string().regex(/^[0-9a-f]{64}$/),
+}).strict();
+
 export const proposalActionBodySchema = z.object({
   idempotencyKey: idempotencyKeySchema,
   request: proposalActionSchema,
