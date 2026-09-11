@@ -6,7 +6,9 @@ Issue: `mimibook#198`
 
 ## Result
 
-**PASS — eligible for a separately approved hosted-chat activation.**
+**INFRASTRUCTURE PASS; ACTIVATION BLOCKED.**
+
+The post-report activation attempt failed closed: Pi tried to initialize auth storage at `/srv/mimibook/.pi/agent`, but the hardened service cannot write there and no dedicated durable provider credential path has been provisioned. The runtime was immediately rolled back to chat-disabled and revalidated. End-to-end human UI certification therefore remains open.
 
 ## Live evidence
 
@@ -28,4 +30,4 @@ The final #197 suites passed 209 backend and 228 webapp tests. They cover concur
 - Publication has no caller-selected branch and is limited to the derived `copilot/*` branch.
 - Merge and `main` remain human-only.
 - Credentials remain controller-only.
-- Activation is not part of this report and requires the explicit post-PASS approval.
+- Hosted chat remains disabled until a dedicated durable, least-privilege Pi agent directory and provider credential are provisioned and the UI canary passes.
