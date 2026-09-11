@@ -14,6 +14,8 @@ const repoRelativePathSchema = z.string()
   .max(512)
   .regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\\)(?!.*\0).+$/, "Expected a repository-relative path without traversal.");
 const bookIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120);
+const idempotencyKeySchema = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/);
+const httpsUrlSchema = z.string().url().regex(/^https:\/\//).max(1_000);
 const branchSchema = z.string().regex(/^copilot\/[a-z0-9][a-z0-9._\/-]{0,180}$/, "Expected a copilot/* branch.")
   .refine((branch) => !branch.includes("..") && !branch.endsWith("/") && !branch.includes("//"), "Invalid Git branch shape.");
 
@@ -50,6 +52,11 @@ export const proposalApprovalSchema = z.object({
   revision: z.number().int().positive(),
   contentDigest: sha256Schema,
   previewDiffSha256: sha256Schema,
+  /** Optional only for approvals persisted before the #197 publication boundary. */
+  baseCommit: gitCommitSchema.optional(),
+  pdfSha256: sha256Schema.optional(),
+  sourceMapSha256: sha256Schema.optional(),
+  acceptanceKey: idempotencyKeySchema.optional(),
   approvedBy: reviewActorSchema,
   approvedAt: timestampSchema,
 }).strict();
@@ -57,7 +64,9 @@ export const proposalApprovalSchema = z.object({
 export const proposalPublicationSchema = z.object({
   commit: gitCommitSchema,
   branch: branchSchema,
-  pullRequestUrl: z.string().url().regex(/^https:\/\//).max(1_000).optional(),
+  pullRequestUrl: httpsUrlSchema.optional(),
+  commitUrl: httpsUrlSchema.optional(),
+  branchUrl: httpsUrlSchema.optional(),
   publishedAt: timestampSchema,
 }).strict();
 
@@ -109,6 +118,15 @@ export const proposalSchema = z.object({
   )) {
     issue("approval", "Approval evidence must match the current revision and preview.");
   }
+  if (proposal.approval?.baseCommit && proposal.approval.baseCommit !== proposal.baseCommit) {
+    issue("approval", "Approval base commit must match the proposal base commit.");
+  }
+  if (proposal.approval?.pdfSha256 && proposal.approval.pdfSha256 !== proposal.preview?.pdf.sha256) {
+    issue("approval", "Approval PDF digest must match the current preview.");
+  }
+  if (proposal.approval?.sourceMapSha256 && proposal.approval.sourceMapSha256 !== proposal.preview?.sourceMap?.sha256) {
+    issue("approval", "Approval source-map digest must match the current preview.");
+  }
   if (["approved", "published"].includes(proposal.status) && !proposal.approval) {
     issue("approval", `${proposal.status} requires approval evidence.`);
   }
@@ -158,6 +176,10 @@ export const proposalActionSchema = z.discriminatedUnion("action", [
     revision: z.number().int().positive(),
     contentDigest: sha256Schema,
     previewDiffSha256: sha256Schema,
+    baseCommit: gitCommitSchema,
+    pdfSha256: sha256Schema,
+    sourceMapSha256: sha256Schema,
+    acceptanceKey: idempotencyKeySchema,
   }).strict(),
   z.object({
     action: z.literal("mark_failed"),
@@ -173,7 +195,9 @@ export const proposalActionSchema = z.discriminatedUnion("action", [
     action: z.literal("publish"),
     expectedVersion: z.number().int().positive(),
     commit: gitCommitSchema,
-    pullRequestUrl: z.string().url().regex(/^https:\/\//).max(1_000).optional(),
+    pullRequestUrl: httpsUrlSchema.optional(),
+    commitUrl: httpsUrlSchema.optional(),
+    branchUrl: httpsUrlSchema.optional(),
   }).strict(),
 ]);
 

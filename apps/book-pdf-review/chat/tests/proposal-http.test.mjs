@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { FakeProposalWorkspace, ProposalPreviewService, ProposalService, ProposalWorkspaceError } from "../dist/server/proposals/index.js";
+import { FakeProposalWorkspace, ProposalPreviewService, ProposalPublicationCoordinator, ProposalService, ProposalWorkspaceError } from "../dist/server/proposals/index.js";
 import {
   ReviewService,
   createReviewHttpApi,
@@ -37,11 +37,19 @@ async function fixture(t) {
   const proposalService = new ProposalService({ store, now: () => now });
   const proposalWorkspace = new FakeProposalWorkspace(directory);
   const proposalPreviewService = new ProposalPreviewService({ store, workspace: proposalWorkspace });
+  const proposalPublicationCoordinator = new ProposalPublicationCoordinator({
+    store,
+    service: proposalService,
+    workspace: proposalWorkspace,
+    preview: proposalPreviewService,
+    repositoryUrl: "https://host.tailnet.example/jeremiealcaraz/mimibook",
+  });
   const makeApi = (actor) => createReviewHttpApi({
     store,
     service: reviewService,
     proposalService,
     proposalPreviewService,
+    proposalPublicationCoordinator,
     proposalBookId: "le-monde-va-vite-pas-nous",
     canonical: canonicalProvider(),
     actor,
@@ -162,6 +170,34 @@ test("sanitizes workspace failures before returning them to the browser", async 
   assert.equal(payload.error.code, "controller_unavailable");
 });
 
+test("keeps approval off the generic action route and requires an explicit acceptance body", async (t) => {
+  const { humanApi } = await fixture(t);
+  const created = (await (await createProposal(humanApi)).json()).data.proposal;
+  const implicit = await jsonRequest(humanApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "chat-said-yes",
+    request: {
+      action: "approve",
+      expectedVersion: created.version,
+      revision: 1,
+      contentDigest: "b".repeat(64),
+      previewDiffSha256: "c".repeat(64),
+      baseCommit: "a".repeat(40),
+      pdfSha256: "d".repeat(64),
+      sourceMapSha256: "e".repeat(64),
+      acceptanceKey: "chat-said-yes",
+    },
+  });
+  assert.equal(implicit.status, 400);
+  assert.equal((await implicit.json()).error.code, "validation_error");
+
+  const incompleteAccept = await jsonRequest(humanApi, `/proposals/${proposalId}/accept`, "POST", {
+    confirmation: "accept_exact_preview",
+    idempotencyKey: "explicit-but-incomplete",
+  });
+  assert.equal(incompleteAccept.status, 400);
+  assert.equal((await incompleteAccept.json()).error.code, "validation_error");
+});
+
 test("enforces actor permissions, optimistic versions, strict payloads, and not-found responses", async (t) => {
   const { humanApi, agentApi } = await fixture(t);
   const created = (await (await createProposal(humanApi)).json()).data.proposal;
@@ -170,24 +206,25 @@ test("enforces actor permissions, optimistic versions, strict payloads, and not-
     idempotencyKey: "human-start",
     request: { action: "start_editing", expectedVersion: created.version },
   });
-  assert.equal(humanStart.status, 403);
-  assert.equal((await humanStart.json()).error.code, "permission_denied");
+  assert.equal(humanStart.status, 400);
+  assert.equal((await humanStart.json()).error.code, "validation_error");
 
   const agentStart = await jsonRequest(agentApi, `/proposals/${proposalId}/actions`, "POST", {
     idempotencyKey: "agent-start",
     request: { action: "start_editing", expectedVersion: created.version },
   });
-  assert.equal(agentStart.status, 200);
-  assert.equal((await agentStart.json()).data.proposal.status, "editing");
+  assert.equal(agentStart.status, 400);
+  assert.equal((await agentStart.json()).error.code, "validation_error");
 
-  const stale = await jsonRequest(agentApi, `/proposals/${proposalId}/actions`, "POST", {
+  const rejected = await jsonRequest(humanApi, `/proposals/${proposalId}/actions`, "POST", {
+    idempotencyKey: "reject-before-stale",
+    request: { action: "reject", expectedVersion: created.version, reason: "Fixture rejection." },
+  });
+  assert.equal(rejected.status, 200);
+
+  const stale = await jsonRequest(humanApi, `/proposals/${proposalId}/actions`, "POST", {
     idempotencyKey: "stale",
-    request: {
-      action: "record_revision",
-      expectedVersion: created.version,
-      contentDigest: "b".repeat(64),
-      changedFiles: ["books/le-monde-va-vite-pas-nous/manuscript/chapters/04.md"],
-    },
+    request: { action: "regenerate", expectedVersion: created.version },
   });
   assert.equal(stale.status, 409);
   assert.equal((await stale.json()).error.code, "transition_conflict");

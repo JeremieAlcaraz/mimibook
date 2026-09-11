@@ -53,10 +53,26 @@ export interface ProposalWorkspaceContext {
   bookRoot: string;
 }
 
+export interface PublishProposalWorkspaceInput {
+  proposalId: ProposalId;
+  contentDigest: string;
+  diffSha256: string;
+  idempotencyKey: string;
+  title: string;
+}
+
+export interface ProposalWorkspacePublication {
+  proposalId: ProposalId;
+  branch: string;
+  commit: string;
+  replayed: boolean;
+}
+
 export interface ProposalWorkspacePort {
   prepare(input: PrepareProposalWorkspaceInput): Promise<ProposalWorkspaceContext>;
   inspect(proposalId: ProposalId, expectedRevision?: number): Promise<ProposalWorkspaceRevision | null>;
-  discard(proposalId: ProposalId, terminalStatus: "rejected" | "published" | "expired"): Promise<void>;
+  publish(input: PublishProposalWorkspaceInput): Promise<ProposalWorkspacePublication>;
+  discard(proposalId: ProposalId, terminalStatus: "rejected" | "failed" | "published"): Promise<void>;
 }
 
 export type ProposalWorkspaceRevision = z.infer<typeof proposalWorkspaceRevisionSchema>;
@@ -84,6 +100,13 @@ const prepareResponseSchema = z.object({
   proposal_id: proposalIdSchema,
   branch: z.string().regex(/^copilot\/review-[0-9a-hjkmnp-tv-z]{26}$/),
   base_commit: gitCommitSchema,
+  replayed: z.boolean(),
+}).strict();
+
+const publishResponseSchema = z.object({
+  proposal_id: proposalIdSchema,
+  branch: z.string().regex(/^copilot\/review-[0-9a-hjkmnp-tv-z]{26}$/),
+  commit: gitCommitSchema,
   replayed: z.boolean(),
 }).strict();
 
@@ -253,7 +276,28 @@ export class UnixProposalWorkspace implements ProposalWorkspacePort {
     return parsed.data;
   }
 
-  async discard(proposalIdInput: ProposalId, terminalStatus: "rejected" | "published" | "expired"): Promise<void> {
+  async publish(input: PublishProposalWorkspaceInput): Promise<ProposalWorkspacePublication> {
+    const proposalId = proposalIdSchema.parse(input.proposalId);
+    const contentDigest = sha256Schema.parse(input.contentDigest);
+    const diffSha256 = sha256Schema.parse(input.diffSha256);
+    const idempotencyKey = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/).parse(input.idempotencyKey);
+    const title = z.string().trim().min(1).max(200).refine((value) => !value.includes("\n")).parse(input.title);
+    const expectedBranch = `copilot/review-${proposalId.slice(4).toLowerCase()}`;
+    const data = publishResponseSchema.parse(await this.request({
+      operation: "publish",
+      proposal_id: proposalId,
+      content_digest: contentDigest,
+      diff_sha256: diffSha256,
+      idempotency_key: idempotencyKey,
+      title,
+    }));
+    if (data.proposal_id !== proposalId || data.branch !== expectedBranch) {
+      throw new ProposalWorkspaceError("publication_mismatch", "Workspace controller returned mismatched publication evidence.");
+    }
+    return { proposalId, branch: data.branch, commit: data.commit, replayed: data.replayed };
+  }
+
+  async discard(proposalIdInput: ProposalId, terminalStatus: "rejected" | "failed" | "published"): Promise<void> {
     const proposalId = proposalIdSchema.parse(proposalIdInput);
     await this.request({ operation: "discard", proposal_id: proposalId, terminal_status: terminalStatus });
   }
@@ -264,6 +308,7 @@ export class FakeProposalWorkspace implements ProposalWorkspacePort {
   private readonly prepared = new Map<ProposalId, ProposalWorkspaceContext>();
   private readonly preparation = new Map<ProposalId, PrepareProposalWorkspaceInput>();
   private readonly revisions = new Map<ProposalId, ProposalWorkspaceRevision>();
+  private readonly publications = new Map<ProposalId, ProposalWorkspacePublication & { idempotencyKey: string; contentDigest: string; diffSha256: string }>();
 
   constructor(private readonly root = "/virtual/mimibook-workspaces") {}
 
@@ -288,6 +333,39 @@ export class FakeProposalWorkspace implements ProposalWorkspacePort {
     const proposalId = proposalIdSchema.parse(proposalIdInput);
     if (!this.prepared.has(proposalId)) return null;
     return this.revisions.get(proposalId) ?? null;
+  }
+
+  async publish(input: PublishProposalWorkspaceInput): Promise<ProposalWorkspacePublication> {
+    const proposalId = proposalIdSchema.parse(input.proposalId);
+    const replay = this.publications.get(proposalId);
+    if (replay) {
+      if (
+        replay.idempotencyKey !== input.idempotencyKey
+        || replay.contentDigest !== input.contentDigest
+        || replay.diffSha256 !== input.diffSha256
+      ) {
+        throw new ProposalWorkspaceError("publication_conflict", "The proposal was already published from another revision.");
+      }
+      return { proposalId, branch: replay.branch, commit: replay.commit, replayed: true };
+    }
+    const preparation = this.preparation.get(proposalId);
+    const revision = this.revisions.get(proposalId);
+    if (!preparation || !revision) throw new ProposalWorkspaceError("proposal_clean", "The proposal has no changes to publish.");
+    if (revision.contentDigest !== input.contentDigest || revision.diffSha256 !== input.diffSha256) {
+      throw new ProposalWorkspaceError("proposal_stale", "The proposal changed after approval.");
+    }
+    const commit = createHash("sha1").update(JSON.stringify(input)).digest("hex");
+    const publication = {
+      proposalId,
+      branch: preparation.branch,
+      commit,
+      replayed: false,
+      idempotencyKey: input.idempotencyKey,
+      contentDigest: input.contentDigest,
+      diffSha256: input.diffSha256,
+    };
+    this.publications.set(proposalId, publication);
+    return { proposalId, branch: publication.branch, commit, replayed: false };
   }
 
   async discard(proposalIdInput: ProposalId): Promise<void> {

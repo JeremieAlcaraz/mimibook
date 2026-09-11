@@ -10,6 +10,7 @@ import { createApp } from "./app.js";
 import { createMimibookLaunchpad, type MimibookRuntime } from "./launchpad.js";
 import {
   ProposalExecutionCoordinator,
+  ProposalPublicationCoordinator,
   ProposalPreviewService,
   ProposalService,
   UnixProposalWorkspace,
@@ -149,6 +150,16 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
     const proposalPreviewService = proposalWorkspace
       ? new ProposalPreviewService({ store: reviewStore, workspace: proposalWorkspace })
       : undefined;
+    const proposalPublicationCoordinator = proposalWorkspace && proposalPreviewService
+      ? new ProposalPublicationCoordinator({
+          store: reviewStore,
+          service: proposalService,
+          workspace: proposalWorkspace,
+          preview: proposalPreviewService,
+          repositoryUrl: process.env.MIMIBOOK_GITEA_REPOSITORY_URL
+            ?? "https://host.tailnet.example/jeremiealcaraz/mimibook",
+        })
+      : undefined;
     chatHandler = chatEnabled
       ? createPdfReviewChatHandler({
           providers,
@@ -166,6 +177,7 @@ async function createBookRuntime(bookId: string): Promise<MimibookRuntime> {
       service: reviewService,
       proposalService,
       ...(proposalPreviewService ? { proposalPreviewService } : {}),
+      ...(proposalPublicationCoordinator ? { proposalPublicationCoordinator } : {}),
       proposalBookId: bookId,
       canonical: createReviewCanonicalProvider(repoRoot, bookRoot, publicRoot),
       actor: {

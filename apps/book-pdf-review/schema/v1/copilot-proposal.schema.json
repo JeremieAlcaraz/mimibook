@@ -183,6 +183,22 @@
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             },
+            "baseCommit": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "pdfSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "sourceMapSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "acceptanceKey": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+            },
             "approvedBy": {
               "type": "object",
               "properties": {
@@ -246,6 +262,16 @@
               "pattern": "^copilot\\/[a-z0-9][a-z0-9._\\/-]{0,180}$"
             },
             "pullRequestUrl": {
+              "type": "string",
+              "maxLength": 1000,
+              "pattern": "^https:\\/\\/"
+            },
+            "commitUrl": {
+              "type": "string",
+              "maxLength": 1000,
+              "pattern": "^https:\\/\\/"
+            },
+            "branchUrl": {
               "type": "string",
               "maxLength": 1000,
               "pattern": "^https:\\/\\/"

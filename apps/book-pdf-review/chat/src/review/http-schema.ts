@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { proposalActionSchema } from "../proposals/schema.js";
 import { canonicalSourceReferenceSchema } from "./canonical.js";
 import { proposalIdSchema, reviewAnnotationIdSchema, reviewSessionIdSchema } from "./ids.js";
 import {
@@ -107,7 +106,28 @@ export const proposalArtifactQuerySchema = z.object({
   diffSha256: z.string().regex(/^[0-9a-f]{64}$/),
 }).strict();
 
+const proposalHumanActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("regenerate"), expectedVersion: z.number().int().positive() }).strict(),
+  z.object({
+    action: z.literal("reject"),
+    expectedVersion: z.number().int().positive(),
+    reason: nonEmptyText(4_000),
+  }).strict(),
+]);
+
 export const proposalActionBodySchema = z.object({
   idempotencyKey: idempotencyKeySchema,
-  request: proposalActionSchema,
+  request: proposalHumanActionSchema,
+}).strict();
+
+export const acceptProposalBodySchema = z.object({
+  confirmation: z.literal("accept_exact_preview"),
+  idempotencyKey: idempotencyKeySchema,
+  expectedVersion: z.number().int().positive(),
+  baseCommit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  revision: z.number().int().positive(),
+  contentDigest: z.string().regex(/^[0-9a-f]{64}$/),
+  diffSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  pdfSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  sourceMapSha256: z.string().regex(/^[0-9a-f]{64}$/),
 }).strict();

@@ -268,7 +268,7 @@ export class ProposalService {
         return { ...base, status: "editing", ...clearReviewEvidence(current) };
       case "reject":
         requireActor(actor, ["human"], action.action);
-        requireStatus(current, action.action, ["draft", "editing", "rebuilding", "preview_ready", "approved", "failed", "conflict"]);
+        requireStatus(current, action.action, ["draft", "editing", "rebuilding", "preview_ready", "failed", "conflict"]);
         return {
           ...base,
           status: "rejected",
@@ -285,6 +285,9 @@ export class ProposalService {
           || action.revision !== current.revision
           || action.contentDigest !== current.contentDigest
           || action.previewDiffSha256 !== current.preview.diffSha256
+          || action.baseCommit !== current.baseCommit
+          || action.pdfSha256 !== current.preview.pdf.sha256
+          || action.sourceMapSha256 !== current.preview.sourceMap?.sha256
         ) {
           throw new ProposalConflictError("Approval does not match the currently displayed proposal revision and preview.");
         }
@@ -295,6 +298,10 @@ export class ProposalService {
             revision: action.revision,
             contentDigest: action.contentDigest,
             previewDiffSha256: action.previewDiffSha256,
+            baseCommit: action.baseCommit,
+            pdfSha256: action.pdfSha256,
+            sourceMapSha256: action.sourceMapSha256,
+            acceptanceKey: action.acceptanceKey,
             approvedBy: actor,
             approvedAt: updatedAt,
           },
@@ -323,6 +330,8 @@ export class ProposalService {
             commit: action.commit,
             branch: current.branch,
             ...(action.pullRequestUrl ? { pullRequestUrl: action.pullRequestUrl } : {}),
+            ...(action.commitUrl ? { commitUrl: action.commitUrl } : {}),
+            ...(action.branchUrl ? { branchUrl: action.branchUrl } : {}),
             publishedAt: updatedAt,
           },
           problem: null,

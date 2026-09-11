@@ -94,6 +94,10 @@ test("runs the guarded proposal lifecycle and publishes only the approved previe
     revision: proposal.revision,
     contentDigest,
     previewDiffSha256: "f".repeat(64),
+    baseCommit,
+    pdfSha256,
+    sourceMapSha256,
+    acceptanceKey: "wrong-preview",
   }, human, "wrong-preview"), ProposalConflictError);
 
   const approvalRequest = {
@@ -102,6 +106,10 @@ test("runs the guarded proposal lifecycle and publishes only the approved previe
     revision: proposal.revision,
     contentDigest,
     previewDiffSha256: diffSha256,
+    baseCommit,
+    pdfSha256,
+    sourceMapSha256,
+    acceptanceKey: "approve-1",
   };
   const approved = transition(service, proposalId, approvalRequest, human, "approve-1");
   assert.equal(approved.proposal.status, "approved");

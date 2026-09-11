@@ -2,6 +2,7 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { ProposalPublicationCoordinator } from "../proposals/publication.js";
 import { ProposalPreviewError, ProposalPreviewService } from "../proposals/preview.js";
 import { ProposalWorkspaceError } from "../proposals/workspace.js";
 import {
@@ -27,6 +28,7 @@ import {
   type ReviewSessionId,
 } from "./ids.js";
 import {
+  acceptProposalBodySchema,
   createProposalBodySchema,
   createReviewAnnotationBodySchema,
   createReviewMessageBodySchema,
@@ -71,6 +73,7 @@ export interface ReviewHttpOptions {
   createMessageId?: () => ReviewMessageId;
   proposalService?: ProposalService;
   proposalPreviewService?: ProposalPreviewService;
+  proposalPublicationCoordinator?: ProposalPublicationCoordinator;
   proposalBookId?: string;
   createProposalId?: () => ProposalId;
 }
@@ -144,7 +147,7 @@ function mapError(error: Error): Response {
   if (error instanceof ProposalWorkspaceError) {
     const status = ["diff_too_large"].includes(error.code)
       ? 413
-      : ["controller_timeout", "controller_unavailable"].includes(error.code)
+      : ["controller_timeout", "controller_unavailable", "git_failed", "commit_failed"].includes(error.code)
         ? 503
         : 409;
     const message = error.code === "diff_too_large"
@@ -152,7 +155,7 @@ function mapError(error: Error): Response {
       : error.code === "binary_diff"
         ? "Binary proposal changes cannot be previewed."
         : status === 503
-          ? "The proposal workspace is temporarily unavailable."
+          ? "The proposal workspace is temporarily unavailable; the operation remains safe to retry."
           : "The proposal workspace evidence is not available for this revision.";
     return Response.json(errorPayload(error.code, message), { status });
   }
@@ -297,6 +300,30 @@ export function createReviewHttpApi(options: ReviewHttpOptions): Hono {
       }
       return context.json({ data: options.store.listProposalTransitions(proposalId) });
     });
+
+    if (options.proposalPublicationCoordinator) {
+      api.post("/proposals/:proposalId/accept", async (context) => {
+        const { proposalId } = proposalParamsSchema.parse(context.req.param());
+        const proposal = options.store.getProposal(proposalId);
+        if (!proposal || (options.proposalBookId && proposal.bookId !== options.proposalBookId)) {
+          throw new ProposalNotFoundError(`Proposal ${proposalId} was not found.`);
+        }
+        const body = acceptProposalBodySchema.parse(await readJson(context));
+        return context.json({
+          data: await options.proposalPublicationCoordinator!.acceptAndPublish({
+            proposalId,
+            expectedVersion: body.expectedVersion,
+            baseCommit: body.baseCommit,
+            revision: body.revision,
+            contentDigest: body.contentDigest,
+            diffSha256: body.diffSha256,
+            pdfSha256: body.pdfSha256,
+            sourceMapSha256: body.sourceMapSha256,
+            idempotencyKey: body.idempotencyKey,
+          }, actor),
+        });
+      });
+    }
 
     api.post("/proposals/:proposalId/actions", async (context) => {
       const { proposalId } = proposalParamsSchema.parse(context.req.param());

@@ -95,6 +95,60 @@ export class ProposalPreviewService {
       };
     }
 
+    if (proposal.status === "published") {
+      return {
+        proposalId: proposal.id,
+        baseCommit: proposal.baseCommit,
+        branch: proposal.branch,
+        status: proposal.status,
+        version: proposal.version,
+        revision: proposal.revision,
+        contentDigest: proposal.contentDigest,
+        diffSha256: proposal.preview?.diffSha256 ?? null,
+        changedFiles: proposal.changedFiles,
+        diff: null,
+        stale: false,
+        problem: null,
+        rejectionReason: null,
+        completedAt: proposal.preview?.completedAt ?? null,
+        artifacts: null,
+      };
+    }
+
+    if (proposal.status === "approved") {
+      const preview = proposal.preview;
+      const approval = proposal.approval;
+      const exact = Boolean(
+        preview?.sourceMap
+        && approval?.baseCommit === proposal.baseCommit
+        && approval.revision === proposal.revision
+        && approval.contentDigest === proposal.contentDigest
+        && approval.previewDiffSha256 === preview.diffSha256
+        && approval.pdfSha256 === preview.pdf.sha256
+        && approval.sourceMapSha256 === preview.sourceMap.sha256,
+      );
+      return {
+        proposalId: proposal.id,
+        baseCommit: proposal.baseCommit,
+        branch: proposal.branch,
+        status: proposal.status,
+        version: proposal.version,
+        revision: proposal.revision,
+        contentDigest: proposal.contentDigest,
+        diffSha256: exact ? preview!.diffSha256 : null,
+        changedFiles: proposal.changedFiles,
+        diff: null,
+        stale: !exact,
+        problem: proposal.problem,
+        rejectionReason: null,
+        completedAt: exact ? preview!.completedAt : null,
+        artifacts: exact ? {
+          pdf: { url: artifactUrl(proposal, "pdf"), sha256: preview!.pdf.sha256 },
+          sourceMap: { url: artifactUrl(proposal, "source-map"), sha256: preview!.sourceMap!.sha256 },
+        } : null,
+      };
+    }
+
     if (["failed", "conflict"].includes(proposal.status) && proposal.problem) {
       return {
         proposalId: proposal.id,
@@ -172,16 +226,26 @@ export class ProposalPreviewService {
     ) {
       throw new ProposalConflictError("The requested preview artifact is stale.");
     }
-    const inspected = await this.options.workspace.inspect(proposal.id, proposal.revision);
-    if (
-      !inspected
-      || inspected.baseCommit !== proposal.baseCommit
-      || inspected.branch !== proposal.branch
-      || inspected.contentDigest !== preview.contentDigest
-      || inspected.diffSha256 !== preview.diffSha256
-      || !sameFiles(inspected.changedFiles, preview.changedFiles)
+    if (proposal.status !== "approved") {
+      const inspected = await this.options.workspace.inspect(proposal.id, proposal.revision);
+      if (
+        !inspected
+        || inspected.baseCommit !== proposal.baseCommit
+        || inspected.branch !== proposal.branch
+        || inspected.contentDigest !== preview.contentDigest
+        || inspected.diffSha256 !== preview.diffSha256
+        || !sameFiles(inspected.changedFiles, preview.changedFiles)
+      ) {
+        throw new ProposalConflictError("The requested preview artifact no longer matches its workspace.");
+      }
+    } else if (
+      proposal.approval?.baseCommit !== proposal.baseCommit
+      || proposal.approval.contentDigest !== preview.contentDigest
+      || proposal.approval.previewDiffSha256 !== preview.diffSha256
+      || proposal.approval.pdfSha256 !== preview.pdf.sha256
+      || proposal.approval.sourceMapSha256 !== preview.sourceMap.sha256
     ) {
-      throw new ProposalConflictError("The requested preview artifact no longer matches its workspace.");
+      throw new ProposalConflictError("The approved preview artifact evidence is incomplete.");
     }
     const context = await this.options.workspace.prepare({
       proposalId: proposal.id,

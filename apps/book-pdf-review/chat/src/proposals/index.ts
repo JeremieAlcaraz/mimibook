@@ -37,6 +37,12 @@ export {
 } from "./execution.js";
 
 export {
+  ProposalPublicationCoordinator,
+  type AcceptProposalInput,
+  type ProposalPublicationOutcome,
+} from "./publication.js";
+
+export {
   ProposalPreviewError,
   ProposalPreviewService,
   type ProposalPreviewArtifact,
@@ -50,7 +56,9 @@ export {
   UnixProposalWorkspace,
   proposalWorkspaceRevisionSchema,
   type PrepareProposalWorkspaceInput,
+  type PublishProposalWorkspaceInput,
   type ProposalWorkspaceContext,
+  type ProposalWorkspacePublication,
   type ProposalWorkspacePort,
   type ProposalWorkspaceRevision,
   type UnixProposalWorkspaceOptions,

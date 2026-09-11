@@ -85,6 +85,41 @@ test("prepares and inspects only the matching opaque proposal workspace", async 
   assert.equal(JSON.stringify(requests).includes(repoRoot), false);
 });
 
+test("publishes only the exact proposal through the bounded controller protocol", async (t) => {
+  const commit = "f".repeat(40);
+  const responder = (request) => request.operation === "publish"
+    ? { ok: true, data: { proposal_id: proposalId, branch, commit, replayed: false } }
+    : success(request);
+  const { workspace, requests } = await fixture(t, responder);
+  await workspace.prepare({ proposalId, bookId, baseCommit, branch });
+  const published = await workspace.publish({
+    proposalId,
+    contentDigest: "b".repeat(64),
+    diffSha256: fixtureDiffSha256,
+    idempotencyKey: "publish-fixture",
+    title: "review(book): fixture",
+  });
+  assert.deepEqual(published, { proposalId, branch, commit, replayed: false });
+  const request = requests.at(-1);
+  assert.deepEqual(request, {
+    operation: "publish",
+    proposal_id: proposalId,
+    content_digest: "b".repeat(64),
+    diff_sha256: fixtureDiffSha256,
+    idempotency_key: "publish-fixture",
+    title: "review(book): fixture",
+  });
+  assert.equal(JSON.stringify(request).includes("main"), false);
+
+  const forbidden = await fixture(t, (request) => request.operation === "publish"
+    ? { ok: true, data: { proposal_id: proposalId, branch: "copilot/review-01arz3ndektsv4rrffq69g5faw", commit, replayed: false } }
+    : success(request));
+  await assert.rejects(
+    () => forbidden.workspace.publish({ proposalId, contentDigest: "b".repeat(64), diffSha256: fixtureDiffSha256, idempotencyKey: "forbidden", title: "fixture" }),
+    (error) => error instanceof ProposalWorkspaceError && error.code === "publication_mismatch",
+  );
+});
+
 test("fails closed on controller errors and mismatched evidence", async (t) => {
   const denied = await fixture(t, () => ({ ok: false, error: { code: "workspace_forbidden", message: "Denied." } }));
   await assert.rejects(
