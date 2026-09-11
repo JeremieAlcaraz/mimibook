@@ -1,0 +1,140 @@
+import { useState } from "react";
+
+import type { UseProposalsResult } from "../hooks/useProposals";
+import { Button } from "./ui/button";
+
+const statusLabels = {
+  draft: "Prête à démarrer",
+  editing: "Modifications en cours",
+  rebuilding: "Reconstruction du PDF…",
+  preview_ready: "Aperçu prêt",
+  approved: "Approuvée",
+  rejected: "Rejetée",
+  conflict: "Conflit à résoudre",
+  failed: "Reconstruction échouée",
+  published: "Publiée",
+} as const;
+
+export interface ProposalReviewPanelProps {
+  state: UseProposalsResult;
+}
+
+export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
+  const [title, setTitle] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const proposal = state.selectedProposal;
+  const preview = state.preview;
+  const displayStatus = preview?.status ?? proposal?.status;
+  const canReject = proposal && !["rejected", "published"].includes(displayStatus ?? proposal.status);
+  const canRegenerate = proposal && ["preview_ready", "rejected", "failed", "conflict"].includes(displayStatus ?? proposal.status);
+
+  async function run(action: () => Promise<unknown>) {
+    setActionError(null);
+    try {
+      await action();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "L’action a échoué.");
+    }
+  }
+
+  return (
+    <section aria-label="Proposition Copilot" className="border-b border-border/60 bg-muted/10 p-3">
+      <div className="flex items-center gap-2">
+        <label htmlFor="proposal-select" className="text-[11px] font-medium text-muted-foreground">Proposition</label>
+        <select
+          id="proposal-select"
+          value={proposal?.id ?? ""}
+          onChange={(event) => state.select(event.target.value)}
+          disabled={!state.proposals.length || state.acting}
+          className="min-w-0 flex-1 truncate rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+        >
+          {!state.proposals.length ? <option value="">Aucune proposition</option> : null}
+          {state.proposals.map((item) => (
+            <option key={item.id} value={item.id}>{item.title} · r{item.revision}</option>
+          ))}
+        </select>
+      </div>
+
+      {!proposal ? (
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              await state.create(title);
+              setTitle("");
+            });
+          }}
+        >
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Nom de la correction"
+            aria-label="Nom de la nouvelle proposition"
+            maxLength={240}
+            className="min-w-0 flex-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+          />
+          <Button type="submit" size="xs" disabled={state.acting || !title.trim()}>Créer</Button>
+        </form>
+      ) : (
+        <div className="mt-2 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="status" aria-live="polite" className="font-medium text-foreground">
+              {preview?.stale ? "Aperçu périmé" : statusLabels[displayStatus ?? proposal.status]}
+            </p>
+            <span className="font-mono text-[10px] text-muted-foreground">r{preview?.revision ?? proposal.revision} · {proposal.baseCommit.slice(0, 10)}</span>
+          </div>
+
+          {preview?.stale ? (
+            <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-300">
+              Cet aperçu est périmé. Le nouveau diff est en cours de vérification.
+            </p>
+          ) : null}
+          {displayStatus === "rebuilding" ? (
+            <div aria-label="Reconstruction en cours" className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full w-2/3 animate-pulse rounded-full bg-primary" />
+            </div>
+          ) : null}
+          {preview?.problem ? <p role="alert" className="text-destructive">{preview.problem.message}</p> : null}
+          {preview?.rejectionReason ? <p className="text-muted-foreground">Motif : {preview.rejectionReason}</p> : null}
+
+          {preview?.changedFiles.length ? (
+            <div>
+              <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {preview.changedFiles.length} fichier{preview.changedFiles.length > 1 ? "s" : ""} modifié{preview.changedFiles.length > 1 ? "s" : ""}
+              </p>
+              <ul className="space-y-0.5" aria-label="Fichiers modifiés">
+                {preview.changedFiles.map((file) => <li key={file} className="truncate font-mono text-[10px]" title={file}>{file}</li>)}
+              </ul>
+            </div>
+          ) : null}
+
+          {preview?.diff ? (
+            <details open>
+              <summary className="cursor-pointer text-[11px] font-medium">Voir le diff</summary>
+              <pre aria-label="Diff de la proposition" className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap rounded-md bg-background p-2 font-mono text-[10px] leading-relaxed">{preview.diff}</pre>
+            </details>
+          ) : proposal.revision > 0 && !preview?.stale ? (
+            <p className="text-muted-foreground">Le diff sera disponible dès que la modification aura été vérifiée.</p>
+          ) : null}
+
+          <div className="flex justify-end gap-2 pt-1">
+            {canReject ? (
+              <Button variant="outline" size="xs" disabled={state.acting} onClick={() => void run(() => state.reject("Rejetée depuis PDF Review."))}>
+                Reject
+              </Button>
+            ) : null}
+            {canRegenerate ? (
+              <Button size="xs" disabled={state.acting} onClick={() => void run(state.regenerate)}>
+                Regenerate
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {state.loading ? <p role="status" className="mt-2 text-[10px] text-muted-foreground">Chargement des propositions…</p> : null}
+      {state.error || actionError ? <p role="alert" className="mt-2 text-[10px] text-destructive">{actionError ?? state.error}</p> : null}
+    </section>
+  );
+}

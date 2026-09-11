@@ -8,12 +8,17 @@ const fakeChats: Array<{
   onChange: (snapshot: ObservableChatSnapshot<UIMessage>) => void;
   sendMessage: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
+  getProposalId?: () => string | undefined;
 }> = [];
 
 vi.mock("../lib/chatClient", () => ({
-  createPdfReviewChat: vi.fn(({ onChange }: { onChange: (s: ObservableChatSnapshot<UIMessage>) => void }) => {
+  createPdfReviewChat: vi.fn(({ onChange, getProposalId }: {
+    onChange: (s: ObservableChatSnapshot<UIMessage>) => void;
+    getProposalId?: () => string | undefined;
+  }) => {
     const chat = {
       onChange,
+      getProposalId,
       sendMessage: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn().mockResolvedValue(undefined),
     };
@@ -69,6 +74,17 @@ describe("useChat", () => {
     act(() => chat?.onChange(snapshot));
 
     expect(onRebuildSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the selected proposal available to the chat transport", () => {
+    fakeChats.length = 0;
+    let proposalId = "prp_first";
+    const { rerender } = renderHook(() => useChat({ getResource: vi.fn(), getProposalId: () => proposalId }));
+    const chat = fakeChats[0];
+    expect(chat?.getProposalId?.()).toBe("prp_first");
+    proposalId = "prp_second";
+    rerender();
+    expect(chat?.getProposalId?.()).toBe("prp_second");
   });
 
   it("delegates sendMessage and stop to the underlying chat", () => {

@@ -62,11 +62,40 @@ describe("createReviewCoreClient", () => {
     expect(JSON.parse(init.body as string)).toEqual({ action: "close" });
   });
 
-  it("throws a ReviewCoreRequestError with the response status on failure", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(503, { error: { message: "down" } }));
+  it("lists, previews, creates, and transitions Copilot proposals through bounded routes", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { data: [] }));
+    const client = createReviewCoreClient({ fetchImpl });
+    await client.listProposals();
+    await client.getProposalPreview("prp_01ARZ3NDEKTSV4RRFFQ69G5FAV");
+    await client.createProposal("Shorten chapter four", 82, "create-ui:key");
+    await client.actOnProposal(
+      "prp_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      { action: "reject", expectedVersion: 4, reason: "Try again." },
+      "reject-ui:key",
+    );
+
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      "/__review/proposals",
+      "/__review/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAV/preview",
+      "/__review/proposals",
+      "/__review/proposals/prp_01ARZ3NDEKTSV4RRFFQ69G5FAV/actions",
+    ]);
+    expect(JSON.parse((fetchImpl.mock.calls[2]![1] as RequestInit).body as string)).toEqual({
+      title: "Shorten chapter four",
+      pageCount: 82,
+      idempotencyKey: "create-ui:key",
+    });
+    expect(JSON.parse((fetchImpl.mock.calls[3]![1] as RequestInit).body as string)).toEqual({
+      request: { action: "reject", expectedVersion: 4, reason: "Try again." },
+      idempotencyKey: "reject-ui:key",
+    });
+  });
+
+  it("throws a ReviewCoreRequestError with the response status and safe code on failure", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(503, { error: { code: "review_unavailable", message: "down" } }));
     const client = createReviewCoreClient({ fetchImpl });
     await expect(client.listSessions()).rejects.toMatchObject(
-      new ReviewCoreRequestError("down", 503),
+      new ReviewCoreRequestError("down", 503, "review_unavailable"),
     );
   });
 

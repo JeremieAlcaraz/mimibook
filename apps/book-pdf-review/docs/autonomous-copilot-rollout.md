@@ -213,7 +213,7 @@ Résultat : l’agent reçoit le worktree de la proposition comme seul contexte 
 
 Tests principaux : miroir runtime inchangé, deux propositions isolées, allowlist, stale commit, rebuild dans le bon workspace, interruption et reprise.
 
-## mimibook#196 — feedback UI immédiat
+## mimibook#196 — feedback UI immédiat, livraison actuelle
 
 Fichiers probables :
 
@@ -227,7 +227,7 @@ apps/book-pdf-review/chat/src/review/http.ts
 apps/book-pdf-review/chat/src/proposals/*
 ```
 
-Résultat : le diff et les fichiers changés apparaissent dès la nouvelle révision, sans attendre le PDF. Le rebuild affiche son progrès puis fournit le PDF correspondant. Reject et Regenerate restent sans effet Git distant.
+Résultat : le diff et les fichiers changés apparaissent dès la nouvelle révision, sans attendre le PDF. Le rebuild affiche son progrès puis fournit le PDF et la source map liés à la même révision et aux mêmes digests. Les URLs d’artefacts sont bornées et revérifiées sans exposer les chemins Buttercup. Reject et Regenerate restent sans effet Git distant, et aucun bouton Accept n’est encore présent.
 
 Tests principaux : latence diff, états loading/error/conflict, PDF jamais associé à la mauvaise révision, invalidation, accessibilité et parcours navigateur.
 

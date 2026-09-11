@@ -5,6 +5,22 @@ import App from "./App";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { LAYOUT_PROFILE_STORAGE_KEY } from "./lib/layoutProfile";
 
+vi.mock("./hooks/useProposals", () => ({
+  useProposals: () => ({
+    proposals: [],
+    selectedProposal: null,
+    preview: null,
+    loading: false,
+    acting: false,
+    error: null,
+    select: vi.fn(),
+    create: vi.fn(),
+    reject: vi.fn(),
+    regenerate: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.removeItem(LAYOUT_PROFILE_STORAGE_KEY);

@@ -12,6 +12,7 @@ import { CaptureDock } from "./components/CaptureDock";
 import { LayoutModeSelector } from "./components/LayoutModeSelector";
 import { ReviewSessionControls } from "./components/ReviewSessionControls";
 import { DocumentAIChatPanel } from "./components/DocumentAIChatPanel";
+import { ProposalReviewPanel } from "./components/ProposalReviewPanel";
 import { OptionsDialog } from "./components/OptionsDialog";
 import { OverlayScrollArea } from "./components/ui/overlay-scroll-area";
 import { useSourceMap } from "./hooks/useSourceMap";
@@ -20,6 +21,7 @@ import { useTextSelection } from "./hooks/useTextSelection";
 import { useAnnotations } from "./hooks/useAnnotations";
 import { useAnnotationThreads } from "./hooks/useAnnotationThreads";
 import { useReviewSessions } from "./hooks/useReviewSessions";
+import { useProposals } from "./hooks/useProposals";
 import { useChat } from "./hooks/useChat";
 import { useVisibleContext, computeVisibleContext } from "./hooks/useVisibleContext";
 import { orderedFiles } from "./lib/sourceMap";
@@ -71,6 +73,14 @@ export default function App() {
   const assetSessionRevision = useRef(Date.now()).current;
   const assetRevision = `${assetSessionRevision}-${pdfRevision}`;
   const reviewSessions = useReviewSessions(bookPageCount);
+  const proposals = useProposals(bookPageCount);
+  const proposalPdfUrl = proposals.preview?.artifacts?.pdf.url;
+  const proposalSourceMapUrl = proposals.preview?.artifacts?.sourceMap.url;
+  useEffect(() => {
+    if (!proposalPdfUrl || layoutProfile === "book") return;
+    setLayoutProfile("book");
+    window.localStorage.setItem(LAYOUT_PROFILE_STORAGE_KEY, "book");
+  }, [layoutProfile, proposalPdfUrl]);
   const [isSourceSidebarOpen, setIsSourceSidebarOpen] = useState(true);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [captureMode, setCaptureMode] = useState(false);
@@ -105,7 +115,9 @@ export default function App() {
   // PDF and source map are one canonical pair. A session nonce avoids a
   // browser reusing either half from an older composition, while pdfRevision
   // refreshes both together after an in-app rebuild.
-  const { blocks: sourceBlocks, fileAnchors } = useSourceMap(`/public/source-map.json?revision=${assetRevision}`);
+  const { blocks: sourceBlocks, fileAnchors } = useSourceMap(
+    proposalSourceMapUrl ?? `/public/source-map.json?revision=${assetRevision}`,
+  );
   useEffect(() => {
     let cancelled = false;
     void fetch(`${LAYOUT_PROFILES.work.pdfPath}?revision=${assetRevision}`, { method: "HEAD", cache: "no-store" })
@@ -187,6 +199,7 @@ export default function App() {
   }, []);
   const { messages, status, error, sendMessage, stop } = useChat({
     getSettings: getChatSettings,
+    getProposalId: () => proposals.selectedProposal?.id,
     onRebuildSuccess: handleAgentRebuildSuccess,
     getResource: () => {
       const context = computeVisibleContext(visiblePage, sourceBlocks);
@@ -206,6 +219,8 @@ export default function App() {
   });
   const chatEntries = buildChatEntries(messages, status, error);
   const isChatStreaming = status === "submitted" || status === "streaming";
+  const selectedProposalStatus = proposals.preview?.status ?? proposals.selectedProposal?.status;
+  const proposalCanChat = selectedProposalStatus === "draft" || selectedProposalStatus === "editing";
   const activeLayout = LAYOUT_PROFILES[layoutProfile];
   const chatContextSummary = visualCapture
     ? `Capture ready: ${activeLayout.label}, page ${visualCapture.region.page}, ${visualCapture.width}×${visualCapture.height} WebP`
@@ -463,7 +478,7 @@ export default function App() {
               needed, and both gutters stay visible.
             */}
             <PdfViewer
-              src={`${activeLayout.pdfPath}?revision=${assetRevision}`}
+              src={proposalPdfUrl ?? `${activeLayout.pdfPath}?revision=${assetRevision}`}
               layoutProfile={layoutProfile}
               onVisiblePageChange={setVisiblePage}
               onPageCount={handleBookPageCount}
@@ -538,16 +553,23 @@ export default function App() {
                 ) : null}
               </div>
             ) : (
-              <DocumentAIChatPanel
-                entries={chatEntries}
-                isStreaming={isChatStreaming}
-                contextSummary={chatContextSummary}
-                onAsk={sendMessage}
-                onStop={stop}
-                capabilities={chatCapabilities}
-                settings={chatSettings}
-                onSettingsChange={updateChatSettings}
-              />
+              <div className="flex h-full min-h-0 flex-col">
+                <ProposalReviewPanel state={proposals} />
+                <DocumentAIChatPanel
+                  entries={chatEntries}
+                  isStreaming={isChatStreaming}
+                  contextSummary={chatContextSummary}
+                  onAsk={sendMessage}
+                  onStop={stop}
+                  capabilities={chatCapabilities}
+                  settings={chatSettings}
+                  onSettingsChange={updateChatSettings}
+                  canAsk={proposalCanChat}
+                  disabledHint={proposals.selectedProposal
+                    ? "Utilisez Regenerate avant de demander une nouvelle variation…"
+                    : "Créez une proposition avant de demander une correction…"}
+                />
+              </div>
             )}
           </SidePanel>
         </div>

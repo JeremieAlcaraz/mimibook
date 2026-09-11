@@ -62,6 +62,7 @@ export interface CreatePdfReviewChatOptions {
   onObserverError?: (error: unknown) => void;
   fetch?: typeof globalThis.fetch;
   getSettings?: () => PdfReviewChatSettings | undefined;
+  getProposalId?: () => string | undefined;
 }
 
 export async function fetchPdfReviewChatCapabilities(api = "/__chat-capabilities"): Promise<PdfReviewChatCapabilities> {
@@ -77,6 +78,7 @@ export function createPdfReviewChat({
   onObserverError,
   fetch,
   getSettings,
+  getProposalId,
 }: CreatePdfReviewChatOptions): ObservableChat<UIMessage> {
   return new ObservableChat({
     transport: createPortableChatTransport({
@@ -85,16 +87,18 @@ export function createPdfReviewChat({
       ...(fetch === undefined ? {} : { fetch }),
       prepareRequest: async () => {
         const settings = getSettings?.();
-        return settings
-          ? {
-              body: {},
-              headers: {
-                "x-pdf-review-provider": settings.provider,
-                "x-pdf-review-model": settings.model,
-                "x-pdf-review-reasoning": settings.reasoning,
-              },
-            }
-          : { body: {} };
+        const proposalId = getProposalId?.();
+        return {
+          body: {},
+          headers: {
+            ...(settings ? {
+              "x-pdf-review-provider": settings.provider,
+              "x-pdf-review-model": settings.model,
+              "x-pdf-review-reasoning": settings.reasoning,
+            } : {}),
+            ...(proposalId ? { "x-mimibook-proposal-id": proposalId } : {}),
+          },
+        };
       },
     }),
     onChange,

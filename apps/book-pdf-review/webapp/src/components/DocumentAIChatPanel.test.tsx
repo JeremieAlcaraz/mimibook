@@ -124,6 +124,12 @@ describe("DocumentAIChatPanel", () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
+  it("requires a selected proposal before accepting a hosted correction", () => {
+    render(<DocumentAIChatPanel entries={[]} isStreaming={false} contextSummary="" onAsk={vi.fn()} canAsk={false} />);
+    expect(screen.getByPlaceholderText(/Créez une proposition/)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send AI question" })).toBeDisabled();
+  });
+
   it("disables the input while streaming", () => {
     render(<DocumentAIChatPanel entries={[]} isStreaming contextSummary="" onAsk={vi.fn()} />);
     expect(screen.getByPlaceholderText("Ask about this document...")).toBeDisabled();

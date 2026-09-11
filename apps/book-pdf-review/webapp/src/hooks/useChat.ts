@@ -18,6 +18,7 @@ export interface UseChatOptions {
   api?: string;
   getResource: () => PdfReviewChatResource | Promise<PdfReviewChatResource>;
   getSettings?: () => PdfReviewChatSettings;
+  getProposalId?: () => string | undefined;
   /** Called once when an agent rebuild tool reports a successful PDF rebuild. */
   onRebuildSuccess?: (output: unknown) => void;
 }
@@ -36,11 +37,13 @@ const INITIAL_SNAPSHOT: ObservableChatSnapshot<UIMessage> = {
   messages: [],
 };
 
-export function useChat({ api, getResource, getSettings, onRebuildSuccess }: UseChatOptions): UseChatResult {
+export function useChat({ api, getResource, getSettings, getProposalId, onRebuildSuccess }: UseChatOptions): UseChatResult {
   const getResourceRef = useRef(getResource);
   getResourceRef.current = getResource;
   const getSettingsRef = useRef(getSettings);
   getSettingsRef.current = getSettings;
+  const getProposalIdRef = useRef(getProposalId);
+  getProposalIdRef.current = getProposalId;
   const onRebuildSuccessRef = useRef(onRebuildSuccess);
   onRebuildSuccessRef.current = onRebuildSuccess;
   const handledRebuildCallsRef = useRef(new Set<string>());
@@ -81,6 +84,7 @@ export function useChat({ api, getResource, getSettings, onRebuildSuccess }: Use
         api,
         getResource: () => getResourceRef.current(),
         getSettings: () => getSettingsRef.current?.(),
+        getProposalId: () => getProposalIdRef.current?.(),
         onChange: handleSnapshot,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- getResource intentionally excluded: read via getResourceRef so a new inline callback each render doesn't recreate the chat client (and its message history) from scratch.

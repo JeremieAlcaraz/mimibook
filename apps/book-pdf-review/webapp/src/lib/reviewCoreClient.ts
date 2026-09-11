@@ -45,11 +45,57 @@ export interface ReviewCurrentInputs {
   source: ReviewSourceAnchor;
 }
 
+export type ProposalStatus = "draft" | "editing" | "rebuilding" | "preview_ready" | "approved" | "rejected" | "conflict" | "failed" | "published";
+
+export interface CopilotProposal {
+  schemaVersion: number;
+  id: string;
+  title: string;
+  bookId: string;
+  baseCommit: string;
+  branch: string;
+  status: ProposalStatus;
+  version: number;
+  revision: number;
+  contentDigest: string | null;
+  changedFiles: string[];
+  problem: { code: string; message: string } | null;
+  rejectionReason: string | null;
+  updatedAt: string;
+}
+
+export interface ProposalPreviewView {
+  proposalId: string;
+  baseCommit: string;
+  branch: string;
+  status: ProposalStatus;
+  version: number;
+  revision: number;
+  contentDigest: string | null;
+  diffSha256: string | null;
+  changedFiles: string[];
+  diff: string | null;
+  stale: boolean;
+  problem: { code: string; message: string } | null;
+  rejectionReason: string | null;
+  completedAt: string | null;
+  artifacts: null | {
+    pdf: { url: string; sha256: string };
+    sourceMap: { url: string; sha256: string };
+  };
+}
+
+export type ProposalHumanAction =
+  | { action: "regenerate"; expectedVersion: number }
+  | { action: "reject"; expectedVersion: number; reason: string };
+
 export class ReviewCoreRequestError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code: string | undefined;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -85,7 +131,7 @@ export function createReviewCoreClient({
   fetchImpl = fetch,
 }: ReviewCoreClientOptions = {}) {
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    type Payload = { data?: T; error?: { message?: string } };
+    type Payload = { data?: T; error?: { code?: string; message?: string } };
     const response = await fetchImpl(`${apiBase}${path}`, init);
     let payload: Payload | null = null;
     try {
@@ -97,6 +143,7 @@ export function createReviewCoreClient({
       throw new ReviewCoreRequestError(
         payload?.error?.message || `Review API request failed (${response.status}).`,
         response.status,
+        payload?.error?.code,
       );
     }
     return payload?.data as T;
@@ -119,6 +166,21 @@ export function createReviewCoreClient({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action }),
+      }),
+    listProposals: () => request<CopilotProposal[]>("/proposals"),
+    createProposal: (title: string, pageCount: number, idempotencyKey: string) =>
+      request<{ proposal: CopilotProposal; replayed: boolean }>("/proposals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, pageCount, idempotencyKey }),
+      }),
+    getProposalPreview: (proposalId: string) =>
+      request<ProposalPreviewView>(`/proposals/${encodeURIComponent(proposalId)}/preview`),
+    actOnProposal: (proposalId: string, action: ProposalHumanAction, idempotencyKey: string) =>
+      request<{ proposal: CopilotProposal; replayed: boolean }>(`/proposals/${encodeURIComponent(proposalId)}/actions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ request: action, idempotencyKey }),
       }),
   };
 }

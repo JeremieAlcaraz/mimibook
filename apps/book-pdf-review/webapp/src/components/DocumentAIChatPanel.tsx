@@ -41,6 +41,8 @@ export interface DocumentAIChatPanelProps {
   capabilities?: PdfReviewChatCapabilities;
   settings?: PdfReviewChatSettings;
   onSettingsChange?: (settings: PdfReviewChatSettings) => void;
+  canAsk?: boolean;
+  disabledHint?: string;
 }
 
 export function DocumentAIChatPanel({
@@ -52,6 +54,8 @@ export function DocumentAIChatPanel({
   capabilities,
   settings,
   onSettingsChange,
+  canAsk = true,
+  disabledHint = "Créez une proposition avant de demander une correction…",
 }: DocumentAIChatPanelProps) {
   const effectiveSettings = settings ?? DEFAULT_CHAT_SETTINGS;
   const updateSettings = onSettingsChange ?? (() => undefined);
@@ -66,10 +70,10 @@ export function DocumentAIChatPanel({
 
   const handleSubmit = useCallback(() => {
     const question = input.trim();
-    if (!question) return;
+    if (!question || !canAsk) return;
     onAsk(question);
     setInput("");
-  }, [input, onAsk]);
+  }, [canAsk, input, onAsk]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -105,6 +109,8 @@ export function DocumentAIChatPanel({
           onSubmit={handleSubmit}
           isStreaming={isStreaming}
           onStop={onStop}
+          canAsk={canAsk}
+          disabledHint={disabledHint}
         />
       </div>
     </div>
@@ -235,12 +241,16 @@ function ChatInput({
   onSubmit,
   isStreaming,
   onStop,
+  canAsk,
+  disabledHint,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   isStreaming: boolean;
   onStop?: (() => void) | undefined;
+  canAsk: boolean;
+  disabledHint: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -258,13 +268,13 @@ function ChatInput({
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Ask about this document..."
+          placeholder={canAsk ? "Ask about this document..." : disabledHint}
           rows={1}
-          disabled={isStreaming}
+          disabled={isStreaming || !canAsk}
           style={{ maxHeight: 120 }}
           className="flex-1 resize-none rounded-md bg-muted px-2.5 py-1.5 text-xs leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/50 focus:ring-1 focus:ring-primary/50"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && !isStreaming) {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && !isStreaming && canAsk) {
               e.preventDefault();
               onSubmit();
             }
@@ -286,7 +296,7 @@ function ChatInput({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={!value.trim()}
+            disabled={!value.trim() || !canAsk}
             title={`Send (${SUBMIT_HINT})`}
             aria-label="Send AI question"
             className="mb-px flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"

@@ -47,6 +47,11 @@ When `ProposalService` is configured, Review Core exposes:
 - `GET /__review/proposals/:proposalId`
 - `GET /__review/proposals/:proposalId/transitions`
 - `POST /__review/proposals/:proposalId/actions`
+- `GET /__review/proposals/:proposalId/preview`
+- `GET /__review/proposals/:proposalId/artifacts/pdf`
+- `GET /__review/proposals/:proposalId/artifacts/source-map`
+
+The preview route returns only repository-relative changed files, a bounded textual diff, revision/digest evidence, and revision-locked artifact URLs. Artifact requests repeat the revision, content digest, and diff digest; the server re-inspects the workspace and verifies the file hash before returning bytes with `private, no-store` caching. Stale, missing, binary, or oversized evidence fails explicitly and never falls back to the runtime mirror.
 
 Proposal creation accepts a title, page count, and idempotency key. The server supplies the active book ID and resolves the base commit from canonical Review Core inputs; the browser cannot choose either authority boundary.
 
@@ -60,6 +65,8 @@ In hosted mode, `/__chat` requires `x-mimibook-proposal-id`. The server never tr
 
 The resolved absolute worktree and book paths exist only inside the server process so providers can set their working directory. They are never serialized in HTTP responses, prompts, controller requests, proposal evidence, or logs. Credentials remain solely in the controller service.
 
-Each successful edit asks the controller to inspect the worktree and records its content digest and repository-relative changed files. Rebuild starts and finishes are attached to the same proposal; a successful PDF is hashed from that worktree, while a failed, aborted, or timed-out rebuild marks the proposal failed and leaves it non-approvable.
+Each successful edit asks the controller to inspect the worktree and records its content digest and repository-relative changed files. The webapp polls the matching bounded diff every 750 ms, independently of PDF generation, so observed edits normally become visible within one second. Rebuild starts and finishes are attached to the same proposal; successful PDF and source-map artifacts are both hashed from that worktree. The browser switches to those artifacts only when their revision, content digest, diff digest, and on-disk hashes still match. A failed, aborted, timed-out, binary, or oversized result marks or presents the proposal as non-approvable.
 
-The agent still has no commit or push tool. Publication remains the separate #197 boundary.
+The proposal panel exposes status, revision, base commit, changed files, textual diff, rebuild progress, Reject, and Regenerate. It deliberately contains no Accept control in #196. The chat composer remains disabled until a durable proposal is selected, and every chat request carries that proposal ID for the server-side checks from #195.
+
+The agent still has no commit or push tool. Reject and Regenerate do not publish anything. Publication remains the separate #197 boundary.
