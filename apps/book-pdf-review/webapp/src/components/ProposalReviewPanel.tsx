@@ -23,11 +23,12 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
   const [title, setTitle] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingAccept, setConfirmingAccept] = useState(false);
+  const [creating, setCreating] = useState(false);
   const proposal = state.selectedProposal;
   const preview = state.preview;
   const displayStatus = preview?.status ?? proposal?.status;
   const canReject = proposal && !["approved", "rejected", "published"].includes(displayStatus ?? proposal.status);
-  const canRegenerate = proposal && ["preview_ready", "rejected", "failed", "conflict"].includes(displayStatus ?? proposal.status);
+  const canRegenerate = proposal && preview && ["preview_ready", "rejected", "failed", "conflict"].includes(displayStatus ?? proposal.status);
   const canAccept = Boolean(
     proposal
     && preview
@@ -37,6 +38,10 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
   );
   const canRetryPublication = Boolean(proposal && preview?.artifacts && displayStatus === "approved" && !preview.stale);
   const acceptanceSignature = `${proposal?.id ?? ""}:${preview?.revision ?? 0}:${preview?.diffSha256 ?? ""}`;
+  const workspaceUnavailable = state.error?.includes("workspace evidence is not available") ?? false;
+  const visibleError = workspaceUnavailable
+    ? "Cette ancienne proposition n’a plus d’espace de travail. Créez une nouvelle proposition pour continuer."
+    : state.error;
 
   useEffect(() => setConfirmingAccept(false), [acceptanceSignature]);
 
@@ -65,9 +70,14 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             <option key={item.id} value={item.id}>{item.title} · r{item.revision}</option>
           ))}
         </select>
+        {proposal && !creating ? (
+          <Button size="xs" variant="outline" disabled={state.acting} onClick={() => setCreating(true)}>
+            Nouvelle proposition
+          </Button>
+        ) : null}
       </div>
 
-      {!proposal ? (
+      {!proposal || creating ? (
         <form
           className="mt-2 flex gap-2"
           onSubmit={(event) => {
@@ -75,6 +85,7 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             void run(async () => {
               await state.create(title);
               setTitle("");
+              setCreating(false);
             });
           }}
         >
@@ -86,6 +97,7 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
             maxLength={240}
             className="min-w-0 flex-1 rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
           />
+          {proposal ? <Button type="button" variant="outline" size="xs" disabled={state.acting} onClick={() => { setCreating(false); setTitle(""); }}>Annuler</Button> : null}
           <Button type="submit" size="xs" disabled={state.acting || !title.trim()}>Créer</Button>
         </form>
       ) : (
@@ -184,7 +196,7 @@ export function ProposalReviewPanel({ state }: ProposalReviewPanelProps) {
       )}
 
       {state.loading ? <p role="status" className="mt-2 text-[10px] text-muted-foreground">Chargement des propositions…</p> : null}
-      {state.error || actionError ? <p role="alert" className="mt-2 text-[10px] text-destructive">{actionError ?? state.error}</p> : null}
+      {visibleError || actionError ? <p role="alert" className="mt-2 text-[10px] text-destructive">{actionError ?? visibleError}</p> : null}
     </section>
   );
 }

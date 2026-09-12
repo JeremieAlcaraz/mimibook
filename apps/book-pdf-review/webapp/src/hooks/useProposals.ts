@@ -7,7 +7,7 @@ import {
 } from "../lib/reviewCoreClient";
 
 export const PROPOSAL_POLL_MS = 750;
-const terminalStatuses = new Set(["published"]);
+const terminalStatuses = new Set(["published", "rejected"]);
 
 export interface UseProposalsResult {
   proposals: CopilotProposal[];

@@ -90,6 +90,34 @@ describe("ProposalReviewPanel", () => {
     expect(current.create).toHaveBeenCalledWith("Shorten chapter four");
   });
 
+  it("starts a new proposal even when rejected history has no workspace", async () => {
+    const user = userEvent.setup();
+    const rejected = { ...proposal, status: "rejected" as const, rejectionReason: "Canary terminé." };
+    const current = state({
+      proposals: [rejected],
+      selectedProposal: rejected,
+      preview: null,
+      error: "The proposal workspace evidence is not available for this revision.",
+    });
+    render(<ProposalReviewPanel state={current} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("n’a plus d’espace de travail");
+    expect(screen.queryByRole("button", { name: "Regenerate" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Nouvelle proposition" }));
+    await user.type(screen.getByLabelText("Nom de la nouvelle proposition"), "Correction visible");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    expect(current.create).toHaveBeenCalledWith("Correction visible");
+  });
+
+  it("can cancel creating a second proposal without changing the selection", async () => {
+    const user = userEvent.setup();
+    render(<ProposalReviewPanel state={state()} />);
+    await user.click(screen.getByRole("button", { name: "Nouvelle proposition" }));
+    expect(screen.getByLabelText("Nom de la nouvelle proposition")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByLabelText("Nom de la nouvelle proposition")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
+  });
+
   it("requires a second explicit confirmation before publication", async () => {
     const user = userEvent.setup();
     const current = state();

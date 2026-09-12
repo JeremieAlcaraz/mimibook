@@ -73,6 +73,16 @@ describe("useProposals", () => {
     unmount();
   });
 
+  it("selects the newest actionable proposal instead of newer terminal history", async () => {
+    const rejected = { ...proposal, id: "prp_01ARZ3NDEKTSV4RRFFQ69G5FAW", status: "rejected" as const, updatedAt: "2026-09-13T10:00:00Z" };
+    client.listProposals.mockResolvedValue([rejected, proposal]);
+    client.getProposalPreview.mockImplementation(async (id) => ({ ...preview, proposalId: id }));
+    const { result, unmount } = renderHook(() => useProposals(82));
+    await waitFor(() => expect(result.current.selectedProposal?.id).toBe(proposal.id));
+    expect(result.current.proposals).toHaveLength(2);
+    unmount();
+  });
+
   it("reuses the exact acceptance key when a recoverable publication is retried", async () => {
     const readyPreview = {
       ...preview,
