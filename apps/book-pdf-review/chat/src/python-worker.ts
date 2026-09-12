@@ -24,13 +24,18 @@ export interface WorkerRunResult {
 
 function killProcessTree(pid: number | undefined, signal: NodeJS.Signals): void {
   if (!pid) return;
-  try {
-    if (process.platform === "win32") process.kill(pid, signal);
-    else process.kill(-pid, signal);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ESRCH") throw error;
-  }
+  const kill = (target: number) => {
+    try {
+      process.kill(target, signal);
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ESRCH") return true;
+      if (code === "EPERM") return false;
+      throw error;
+    }
+  };
+  if (process.platform === "win32" || !kill(-pid)) kill(pid);
 }
 
 export function defaultRebuildCommand(): WorkerCommand {
