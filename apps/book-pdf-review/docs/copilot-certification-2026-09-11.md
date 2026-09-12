@@ -6,9 +6,9 @@ Issue: `mimibook#198`
 
 ## Result
 
-**INFRASTRUCTURE PASS; ACTIVATION BLOCKED.**
+**PASS — hosted Copilot activated and certified end to end.**
 
-The post-report activation attempt failed closed: Pi tried to initialize auth storage at `/srv/mimibook/.pi/agent`, but the hardened service cannot write there and no dedicated durable provider credential path has been provisioned. The runtime was immediately rolled back to chat-disabled and revalidated. End-to-end human UI certification therefore remains open.
+The first activation attempt failed closed because Pi had no dedicated writable agent directory. Buttercup now uses `/var/lib/mimibook/pi-agent` with a scoped MiniMax identity outside Git, Mutagen and proposal worktrees. The human UI canary completed request, isolated edit, PDF rebuild, exact-preview acceptance and publication as commit `0f640ce24d56c74dd19fb819008bdbede3f24c18` on its derived `copilot/*` branch while `main` stayed unchanged.
 
 ## Live evidence
 
@@ -30,4 +30,4 @@ The final #197 suites passed 209 backend and 228 webapp tests. They cover concur
 - Publication has no caller-selected branch and is limited to the derived `copilot/*` branch.
 - Merge and `main` remain human-only.
 - Credentials remain controller-only.
-- Hosted chat remains disabled until a dedicated durable, least-privilege Pi agent directory and provider credential are provisioned and the UI canary passes.
+- Hosted chat is enabled with the dedicated Pi state path; merge and `main` remain human-only.
