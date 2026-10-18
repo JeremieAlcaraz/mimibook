@@ -81,17 +81,17 @@ importers:
         specifier: 2.0.10
         version: 2.0.10(hono@4.12.30)
       '@jeremie/chat-client':
-        specifier: 0.2.0
-        version: 0.2.0(ai@7.0.26(zod@4.4.3))
+        specifier: 0.3.1
+        version: 0.3.1(ai@7.0.26(zod@4.4.3))
       '@jeremie/chat-core':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.1
+        version: 0.3.1
       '@jeremie/chat-hono':
-        specifier: 0.2.0
-        version: 0.2.0(hono@4.12.30)
+        specifier: 0.3.1
+        version: 0.3.1(hono@4.12.30)
       '@jeremie/chat-http':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.1
+        version: 0.3.1
       '@openai/codex-sdk':
         specifier: 0.146.1
         version: 0.146.1
@@ -130,8 +130,8 @@ importers:
         specifier: 1.6.0
         version: 1.6.0(@types/react@19.2.3)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       '@jeremie/chat-client':
-        specifier: 0.2.0
-        version: 0.2.0(ai@7.0.26(zod@4.4.3))
+        specifier: 0.3.1
+        version: 0.3.1(ai@7.0.26(zod@4.4.3))
       ai:
         specifier: 7.0.26
         version: 7.0.26(zod@4.4.3)
@@ -996,21 +996,21 @@ packages:
     peerDependencies:
       hono: ^4
 
-  '@jeremie/chat-client@0.2.0':
-    resolution: {integrity: sha512-8sCidAF3IoQMEYRPHT2IAXUv7tzKkHeN+/VWrpVTX+iL6z4FJeOR/9laVUUtjO8Vyx3L+zOjT1KPmFcIs12dzQ==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-client/-/0.2.0/chat-client-0.2.0.tgz}
+  '@jeremie/chat-client@0.3.1':
+    resolution: {integrity: sha512-jalS/bPKCTyOx0754YjXPbfp5W0WSLoECX2SeejY5reMnXlTrTbAvKtJMuIy6BnGxvjJTUl/CmhDkm1VgvPizw==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-client/-/0.3.1/chat-client-0.3.1.tgz}
     peerDependencies:
       ai: '>=7.0.26 <8'
 
-  '@jeremie/chat-core@0.2.0':
-    resolution: {integrity: sha512-vdtH9ghk3Dh1l3RtlAyM6oJddPNh7b0fHGLLwOBEi0YLlPxvkW8br3upHAmKK/cuyXhtzoHfpH63qyxnGUgbpw==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-core/-/0.2.0/chat-core-0.2.0.tgz}
+  '@jeremie/chat-core@0.3.1':
+    resolution: {integrity: sha512-gIwPFj53p0+BwjA+Nf3WqxEzz8rPTPIe2Cu8dWsKLQU3RbQSev9j/DzHwwjE/rRzFxi+2RSRi8AmyrFrfS+vVw==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-core/-/0.3.1/chat-core-0.3.1.tgz}
 
-  '@jeremie/chat-hono@0.2.0':
-    resolution: {integrity: sha512-/n/wnPdelIbj0lGQJtuRvF8kK98bBPByT/6SPslFkVIftwoJUmaW4h2baxtF4uzUQzIGCOhSIQW1uACJt0V8kA==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-hono/-/0.2.0/chat-hono-0.2.0.tgz}
+  '@jeremie/chat-hono@0.3.1':
+    resolution: {integrity: sha512-ISHa5xALgnXtgIotSH8BiGCEPk82Iu5xJi5T6sgpBPbOaDn5CcqKBxKB114UJVeubK9kEOel02SHh0Kp6U2OEg==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-hono/-/0.3.1/chat-hono-0.3.1.tgz}
     peerDependencies:
       hono: ^4.12.0
 
-  '@jeremie/chat-http@0.2.0':
-    resolution: {integrity: sha512-/hMu69ryoTdLbRYsyvvUOAHnqkl7eNd/EJywR5US/xClNtFL/G/mVZ7Hc6K/KCssUSeVbXrFf3keQPHxpaDd9Q==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-http/-/0.2.0/chat-http-0.2.0.tgz}
+  '@jeremie/chat-http@0.3.1':
+    resolution: {integrity: sha512-i+JJ0QqoJWCXuGGUcH/moKNOjFfIE5FxgAlABR9bhOpgSJqzEVk5NwjxZXJkCRIbw0LA4qm7JLL7YYLuLkZLzg==, tarball: https://host.tailnet.example/api/packages/jeremiealcaraz/npm/%40jeremie%2Fchat-http/-/0.3.1/chat-http-0.3.1.tgz}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4152,22 +4152,22 @@ snapshots:
     dependencies:
       hono: 4.12.30
 
-  '@jeremie/chat-client@0.2.0(ai@7.0.26(zod@4.4.3))':
+  '@jeremie/chat-client@0.3.1(ai@7.0.26(zod@4.4.3))':
     dependencies:
       ai: 7.0.26(zod@4.4.3)
 
-  '@jeremie/chat-core@0.2.0':
+  '@jeremie/chat-core@0.3.1':
     dependencies:
       '@standard-schema/spec': 1.1.0
 
-  '@jeremie/chat-hono@0.2.0(hono@4.12.30)':
+  '@jeremie/chat-hono@0.3.1(hono@4.12.30)':
     dependencies:
-      '@jeremie/chat-http': 0.2.0
+      '@jeremie/chat-http': 0.3.1
       hono: 4.12.30
 
-  '@jeremie/chat-http@0.2.0':
+  '@jeremie/chat-http@0.3.1':
     dependencies:
-      '@jeremie/chat-core': 0.2.0
+      '@jeremie/chat-core': 0.3.1
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
