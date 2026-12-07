@@ -171,5 +171,7 @@ pdf-review-smoke: pdf-review-contracts pdf-review-hono-smoke
 env:
     #!/usr/bin/env bash
     set -euo pipefail
+    # Service account 1Password "agents" (Trousseau) : sans app ni Touch ID ; sinon repli sur l'app
+    if t="$(/usr/bin/security find-generic-password -s op-service-account -a agents -w 2>/dev/null)"; then export OP_SERVICE_ACCOUNT_TOKEN="$t"; fi
     gen() { op inject --account my.1password.eu --force -i "$1" -o "$2" >/dev/null && chmod 600 "$2" && echo "✅ $2"; }
     gen .env.tpl .env
