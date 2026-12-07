@@ -12,3 +12,9 @@
 /node_modules/
 /apps/**/node_modules/
 /apps/**/dist/
+
+# Secrets : générés par `just env` depuis 1Password (seuls les templates sont versionnés)
+.env*
+!*.env.tpl
+!.env*.tpl
+!.env*.example

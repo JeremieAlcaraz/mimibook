@@ -166,3 +166,10 @@ pdf-review-smoke: pdf-review-contracts pdf-review-hono-smoke
 	python3 apps/book-pdf-review/scripts/browser_reliability_smoke_check.py
 	python3 apps/book-pdf-review/scripts/reliability_smoke_check.py
 	python3 apps/book-pdf-review/scripts/ai_handoff_smoke_check.py
+
+# Génère les fichiers de secrets depuis 1Password (jamais versionnés)
+env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    gen() { op inject --account my.1password.eu --force -i "$1" -o "$2" >/dev/null && chmod 600 "$2" && echo "✅ $2"; }
+    gen .env.tpl .env
