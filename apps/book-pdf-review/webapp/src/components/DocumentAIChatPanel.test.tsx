@@ -24,7 +24,7 @@ describe("DocumentAIChatPanel", () => {
         isStreaming={false}
         contextSummary=""
         onAsk={vi.fn()}
-        settings={{ provider: "pi-coding-agent", model: "minimax/MiniMax-M3", reasoning: "auto" }}
+        settings={{ provider: "pi-coding-agent", model: "clover/gpt-5.6-luna", reasoning: "auto" }}
         onSettingsChange={onSettingsChange}
         capabilities={{
           chat: true,
@@ -32,14 +32,14 @@ describe("DocumentAIChatPanel", () => {
           providers: [{
             id: "pi-coding-agent",
             label: "Pi",
-            models: [{ id: "minimax/MiniMax-M3", label: "MiniMax M3", default: true, reasoningEfforts: [{ id: "auto", label: "Auto" }, { id: "high", label: "High" }] }],
+            models: [{ id: "clover/gpt-5.6-luna", label: "GPT 5.6 Luna", default: true, reasoningEfforts: [{ id: "auto", label: "Auto" }, { id: "high", label: "High" }] }],
             capabilities: { tools: true, streaming: true, fork: false, resume: false },
           }],
         }}
       />,
     );
     await user.selectOptions(screen.getByRole("combobox", { name: "AI reasoning" }), "high");
-    expect(onSettingsChange).toHaveBeenCalledWith({ provider: "pi-coding-agent", model: "minimax/MiniMax-M3", reasoning: "high" });
+    expect(onSettingsChange).toHaveBeenCalledWith({ provider: "pi-coding-agent", model: "clover/gpt-5.6-luna", reasoning: "high" });
   });
 
   it("shows the empty state with no entries", () => {

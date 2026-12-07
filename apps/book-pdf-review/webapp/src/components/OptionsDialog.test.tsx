@@ -13,13 +13,13 @@ describe("OptionsDialog", () => {
         <OptionsDialog
           open
           onClose={vi.fn()}
-          settings={{ provider: "pi-coding-agent", model: "minimax/MiniMax-M3", reasoning: "high" }}
+          settings={{ provider: "pi-coding-agent", model: "clover/gpt-5.6-luna", reasoning: "high" }}
           onResetChatSettings={onResetChatSettings}
         />
       </ThemeProvider>,
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText(/MiniMax-M3/)).toBeInTheDocument();
+    expect(screen.getByText(/gpt-5.6-luna/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset Chat defaults" }));
     expect(onResetChatSettings).toHaveBeenCalledTimes(1);
   });

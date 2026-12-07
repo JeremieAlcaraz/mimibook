@@ -319,7 +319,7 @@ export function createDefaultPdfReviewProviders(repoRoot: string, bookRoot = rep
     "pi-coding-agent": new PiCodingAgentProvider({
       type: "pi-coding-agent",
       cwd: bookRoot,
-      model: process.env.PDF_REVIEW_PI_MODEL ?? "minimax/MiniMax-M3",
+      model: process.env.PDF_REVIEW_PI_MODEL ?? "clover/gpt-5.6-luna",
       ...(process.env.PDF_REVIEW_PI_AGENT_DIR ? { agentDir: process.env.PDF_REVIEW_PI_AGENT_DIR } : {}),
     }),
     "claude-agent-sdk": new ClaudeAgentSDKProvider({ type: "claude-agent-sdk", cwd: bookRoot }),
