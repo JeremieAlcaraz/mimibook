@@ -74,8 +74,8 @@ def chrome_candidates() -> list[str]:
         candidates.append(env)
     candidates.extend(
         [
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
             "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
             shutil.which("chromium") or "",
             shutil.which("google-chrome") or "",
