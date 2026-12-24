@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,13 +12,24 @@ const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
 test("gateway keeps health and static routes when Review persistence cannot open", async () => {
   const directory = await mkdtemp(join(tmpdir(), "pdf-review-unavailable-store-"));
+  // The gateway needs a compiled registry, which is a build output absent from
+  // a fresh clone: serve the real apps and books next to a minimal one.
+  const fixtureRoot = await mkdtemp(join(tmpdir(), "pdf-review-fixture-root-"));
+  const bookId = "le-monde-va-vite-pas-nous";
+  await symlink(join(repoRoot, "apps"), join(fixtureRoot, "apps"));
+  await symlink(join(repoRoot, "books"), join(fixtureRoot, "books"));
+  await mkdir(join(fixtureRoot, "build", bookId), { recursive: true });
+  await writeFile(
+    join(fixtureRoot, "build", bookId, "book.registry.json"),
+    JSON.stringify({ book: { id: bookId, title: "Test book" } }),
+  );
   const child = spawn(process.execPath, ["dist/server/server.js"], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: {
       ...process.env,
       HOST: "127.0.0.1",
       PORT: "0",
-      PDF_REVIEW_REPO_ROOT: repoRoot,
+      PDF_REVIEW_REPO_ROOT: fixtureRoot,
       PDF_REVIEW_DATABASE_PATH: directory,
       OPENAI_API_KEY: "",
     },
@@ -55,5 +66,6 @@ test("gateway keeps health and static routes when Review persistence cannot open
     await Promise.race([once(child, "exit"), delay(5_000)]);
     if (child.exitCode === null) child.kill("SIGKILL");
     await rm(directory, { recursive: true, force: true });
+    await rm(fixtureRoot, { recursive: true, force: true });
   }
 });

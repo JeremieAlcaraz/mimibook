@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assessReliability, findBestMatch } from "./annotationMatch";
-import type { SourceBlock } from "./sourceMap";
+import { normalize, type SourceBlock } from "./sourceMap";
 import type { SelectionMeta } from "./textSelection";
 
 const BLOCKS: SourceBlock[] = [
@@ -72,6 +72,37 @@ function meta(overrides: Partial<SelectionMeta> = {}): SelectionMeta {
   };
 }
 
+/**
+ * Blocks of a committed chapter, split like `iter_blocks` in
+ * scripts/build_blocks.py. The generated source-map.json is not in Git, so
+ * the test reads the manuscript it is built from.
+ */
+function manuscriptBlocks(chapter: string): SourceBlock[] {
+  const file = `books/le-monde-va-vite-pas-nous/manuscript/chapters/${chapter}`;
+  const lines = readFileSync(resolve(process.cwd(), "../../..", file), "utf8").split("\n");
+  const blocks: SourceBlock[] = [];
+  let start = 0;
+  for (let index = 0; index <= lines.length; index += 1) {
+    if (lines[index]?.trim()) continue;
+    const text = lines.slice(start, index).join("\n").trim();
+    if (text && !text.startsWith("<!--")) {
+      const blockIndex = blocks.length + 1;
+      blocks.push({
+        id: `${chapter.replace(/\.md$/, "")}-b${String(blockIndex).padStart(4, "0")}`,
+        file,
+        chapter_order: 1,
+        block_index: blockIndex,
+        text,
+        normalized: normalize(text),
+        line_start: start + 1,
+        line_end: index,
+      });
+    }
+    start = index + 1;
+  }
+  return blocks;
+}
+
 describe("findBestMatch", () => {
   it("returns the block whose normalized text best overlaps the quote", () => {
     const match = findBestMatch("PDF Review test fixture", BLOCKS);
@@ -87,10 +118,10 @@ describe("findBestMatch", () => {
   });
 
   it("matches the real long introduction range across PDF-style hyphenation", () => {
-    const sourceMap = JSON.parse(readFileSync(resolve(process.cwd(), "../public/source-map.json"), "utf8")) as { blocks: SourceBlock[] };
-    const blocks = sourceMap.blocks
-      .filter((block) => block.file.endsWith("00-introduction-avant-meme-de-sortir-du-lit.md") && block.block_index >= 15 && block.block_index <= 23)
-      .sort((a, b) => a.block_index - b.block_index);
+    const blocks = manuscriptBlocks("00-introduction-avant-meme-de-sortir-du-lit.md")
+      .filter((block) => block.block_index >= 15 && block.block_index <= 23);
+    expect(blocks).toHaveLength(9);
+    expect(blocks.some((block) => block.text.includes("frustrations"))).toBe(true);
     const quote = blocks.map((block) => block.text).join("\n").replace("frustrations", "frustra-\ntions");
     const match = findBestMatch(quote, blocks);
 
